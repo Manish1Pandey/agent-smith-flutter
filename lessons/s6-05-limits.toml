@@ -1,0 +1,230 @@
+id = "s6-05"
+stage = 6
+title = "Who may ask, and how often"
+needs = "nothing"
+terms = ["rate limit", "daily cap"]
+problem = "The app has a public address. In the first night a program finds it and asks 30,000 questions. Nobody was hurt and nothing was stolen, but every question had a price."
+explain = """
+A public address is found, also when you tell nobody. So nothing that costs money may happen before three questions are answered: who is this, is it too fast, and is it too much for today?
+
+Who: each user gets a long random token. `secrets.token_urlsafe(32)` makes one. The usual place for it is the header `Authorization`, with the word Bearer, a space and the token. Compare with `secrets.compare_digest(a, b)`. A plain == stops at the first wrong letter, so its speed tells a little about the right token. As in Stage 4, an unknown token gives 401, and the user becomes part of the thread_id.
+
+Too fast: a rate limit allows, for example, 10 requests of one user in any 60 seconds. Keep the times of the last requests. Throw away those that are 60 seconds old, and count the rest. A refused request gets the status code 429 and the header `Retry-After`, with the seconds to wait.
+
+Too much: a daily cap stops the bill. Give one to each user, and one to all users together, because the bill is for all of them. This number must survive a restart, so the app keeps it in Postgres. The count for one minute may be forgotten.
+
+Know the limits of this. Tokens that you hand out suit a few people whom you know. A shop with thousands of customers needs real accounts, from a service made for that. These limits also do not stop an attack with a million requests; the hosting service must do that. So also limit the money at the service that sells you the model: set a spending limit there, or pay only a small amount in advance. It is the last wall, when your own code is wrong.
+"""
+picture = ["token: who is this? 401", "last 60 seconds: too fast? 429", "today: too much? 429", "only now ask the model"]
+change = "In the list of moments, change 61 to 59. That request is refused, because the first one is not yet 60 seconds old. A refused request is not counted, so 70 and 75 are both allowed."
+[predict]
+question = "The limit is 3 in 60 seconds. Asha asks at the seconds 0, 50 and 55. When may she ask again?"
+options = ["At second 60", "At second 110", "At second 115"]
+answer = 0
+why = "At second 60 the request from second 0 is old enough to be thrown away. Two are left, so there is room for one."
+[run]
+code = '''
+LIMIT = 3
+times = {}                                    # user -> moments of the last requests
+
+def seconds_to_wait(user, now):
+    recent = [t for t in times.get(user, []) if now - t < 60]     # throw away what is old
+    times[user] = recent
+    if len(recent) >= LIMIT:
+        return 60 - (now - recent[0])
+    recent.append(now)
+    return 0
+
+for now in [0, 10, 20, 30, 61, 70, 75]:
+    wait = seconds_to_wait("asha", now)
+    print(f"second {now}:", f"429, wait {wait} seconds" if wait else "allowed")
+print("ravi at second 75:", seconds_to_wait("ravi", 75) or "allowed")
+'''
+[break]
+code = '''
+LIMIT = 3
+count = 0                          # one number, for everybody
+
+def may_ask(user):
+    global count                   # use the number above, not a new one
+    count = count + 1
+    return count <= LIMIT
+
+for i in range(3):
+    may_ask("a fast program")
+print("Asha asks her first question. Allowed:", may_ask("asha"))
+'''
+expect = "WrongResult"
+shows = "Allowed: False"
+why = "One fast user used up the limit of everyone, so the limit itself shut out the good customers. Count for each user, and add a larger limit for all together only where the bill needs it."
+[exercise]
+task = """
+Write `make_app(answer, users, per_minute, per_day, all_per_day, now)`, which returns a FastAPI app with one address, `POST /ask`. The body is `{"text": "..."}` with 1 to 1000 letters.
+
+users is a dictionary from tokens to names. The token comes in the header `Authorization`, as `Bearer ` and the token. If it is missing, unknown, or without the word Bearer, return 401.
+
+`answer(user, text)` gives the answer as a text. Return it as `{"answer": "..."}`. If it raises an error, return 503, and do not show the error's words.
+
+One user may send at most per_minute requests in any 60 seconds. A request that is exactly 60 seconds old no longer counts. If there are too many, return 429 with the header `Retry-After`, a whole number of seconds from 1 to 60. After that time the user may ask again. A request refused by this limit is not counted.
+
+In one day a user gets at most per_day answers, and all users together at most all_per_day. After that, return 429 for the rest of the day. A question refused by any limit does not count for the day. A question whose answer failed does count, because it may have cost money.
+
+`now()` gives the time as a number of seconds. Use it, and no other clock. The number of the day is `int(now() // 86400)`, since a day has 86,400 seconds.
+"""
+starter = '''
+import secrets
+from fastapi import FastAPI, Header, HTTPException
+from pydantic import BaseModel, Field
+
+class Question(BaseModel):
+    text: str = Field(min_length=1, max_length=1000)
+
+def make_app(answer, users, per_minute, per_day, all_per_day, now):
+    app = FastAPI()
+
+    @app.post("/ask")
+    def ask(question: Question, authorization: str = Header("")):
+        return {"answer": answer("asha", question.text)}
+
+    return app
+'''
+solution = '''
+import math
+import secrets
+from fastapi import FastAPI, Header, HTTPException
+from pydantic import BaseModel, Field
+
+class Question(BaseModel):
+    text: str = Field(min_length=1, max_length=1000)
+
+def make_app(answer, users, per_minute, per_day, all_per_day, now):
+    """A service that asks who, how fast and how much, before it does anything that costs money."""
+    app = FastAPI()
+    times = {}     # user -> moments of the last requests
+    days = {}      # (day, user) -> questions. The user None stands for everybody
+
+    def find_user(authorization):
+        for token, user in users.items():
+            if secrets.compare_digest(f"Bearer {token}".encode(), authorization.encode()):
+                return user
+        raise HTTPException(401, "Please log in.")
+
+    def check_minute(user):
+        moment = now()
+        recent = times[user] = [t for t in times.get(user, []) if moment - t < 60]
+        if len(recent) >= per_minute:
+            seconds = max(1, math.ceil(60 - (moment - recent[0])))
+            raise HTTPException(429, "Too many requests.", {"Retry-After": str(seconds)})
+        recent.append(moment)
+
+    def check_day(user):
+        day = int(now() // 86400)
+        mine, everyone = days.get((day, user), 0), days.get((day, None), 0)
+        if mine >= per_day or everyone >= all_per_day:
+            raise HTTPException(429, "The limit for today is reached.")
+        days[(day, user)] = mine + 1
+        days[(day, None)] = everyone + 1
+
+    @app.post("/ask")
+    def ask(question: Question, authorization: str = Header("")):
+        user = find_user(authorization)
+        check_minute(user)
+        check_day(user)
+        try:
+            return {"answer": answer(user, question.text)}
+        except Exception:
+            raise HTTPException(503, "The assistant is not available.")
+
+    return app
+'''
+tests = '''
+from fastapi.testclient import TestClient
+clock, calls = [1000.0], []
+def answer(user, text):
+    calls.append((user, text))
+    if text == "fail":
+        raise RuntimeError("secret 10.0.0.7")
+    return f"{user}: {text}"
+def app(per_minute=1000, per_day=1000, all_per_day=1000):
+    calls.clear()
+    made = ns["make_app"](answer, {"tok-a": "asha", "tok-r": "ravi", "tok-o": "omar"}, per_minute, per_day, all_per_day, lambda: clock[0])
+    return TestClient(made, raise_server_exceptions=False)
+def ask(web, who, text="hi"):
+    return web.post("/ask", json={"text": text}, headers={"Authorization": f"Bearer tok-{who}"})
+web = app()
+r = ask(web, "a", "lamp?")
+assert r.status_code == 200 and r.json() == {"answer": "asha: lamp?"}, f"A good request should give 200 and the answer for asha. It gave {r.status_code} {r.text}."
+r = ask(web, "r")
+assert r.status_code == 200 and r.json() == {"answer": "ravi: hi"}, f"The token of ravi should give the answer for ravi. It gave {r.status_code} {r.text}."
+calls.clear()
+for headers, about in [({}, "no header"), ({"Authorization": "Bearer wrong"}, "an unknown token"), ({"Authorization": "tok-a"}, "a token without the word Bearer"), ({"Authorization": "Bearer "}, "an empty token"), ({"Authorization": "Bearer tok"}, "half a token"), ({"token": "tok-a"}, "the token in another header")]:
+    r = web.post("/ask", json={"text": "hi"}, headers=headers)
+    assert r.status_code == 401, f"With {about} the code should be 401. It was {r.status_code}."
+assert not calls, "answer was called for somebody who is not logged in."
+for text in ("", "x" * 1001):
+    r = ask(web, "a", text)
+    assert r.status_code == 422, f"A text of {len(text)} letters should give 422. It gave {r.status_code}."
+r = ask(web, "a", "fail")
+assert r.status_code == 503 and "10.0.0.7" not in r.text, f"When answer fails, return 503 without the error's words. It gave {r.status_code} {r.text}."
+
+web = app(per_minute=3)
+def at(moment, who="a"):
+    clock[0] = 5000 + moment
+    return ask(web, who)
+codes = [at(t).status_code for t in (0, 10, 50)]
+assert codes == [200] * 3, f"The first 3 requests are allowed when per_minute is 3. The codes were {codes}."
+r = at(55)
+assert r.status_code == 429, f"The fourth request in 60 seconds should give 429. It gave {r.status_code}."
+after = r.headers.get("retry-after", "")
+assert after.isdigit() and 5 <= int(after) <= 60, f"At second 55 the first request (second 0) still counts for 5 seconds. Retry-After should be from 5 to 60. It was {after!r}."
+assert at(55, "r").status_code == 200, "Ravi asked for the first time, but Asha's requests counted against him."
+assert at(59.5).status_code == 429, "At second 59.5 the three requests still count."
+r = at(60)
+assert r.status_code == 200, f"At second 60 the first request is exactly 60 seconds old and no longer counts, and refused requests never count. The code was {r.status_code}."
+r = at(61)
+assert r.status_code == 429, f"At second 61 there are 3 requests from the last 60 seconds: 10, 50 and 60. The code should be 429. It was {r.status_code}. Look at the last 60 seconds, not at a fresh start each minute."
+assert len(calls) == 5, f"Only 5 requests were allowed, but answer was called {len(calls)} times."
+r = at(61 + int(r.headers.get("retry-after", 60)))
+assert r.status_code == 200, f"After waiting as long as Retry-After says, the request should be allowed. It gave {r.status_code}."
+
+DAY = 86400
+web = app(per_day=2, all_per_day=4)
+clock[0] = 10 * DAY + 100
+def many(who, n, text="hi"):
+    out = []
+    for _ in range(n):
+        clock[0] += 100
+        out.append(ask(web, who, text).status_code)
+    return out
+got = many("a", 3)
+assert got == [200, 200, 429], f"With per_day 2 the codes should be 200, 200, 429. They were {got}."
+got = many("r", 2, "fail") + many("r", 1)
+assert got == [503, 503, 429], f"Failed answers count for the day too. Expected 503, 503, 429, got {got}."
+got = many("o", 1)
+assert got == [429], f"All together had 4 answers, and all_per_day is 4. Omar should get 429. He got {got}. "
+clock[0] = 11 * DAY - 1
+assert ask(web, "a").status_code == 429, "In the last second of the day the limit should still hold."
+clock[0] = 11 * DAY
+assert ask(web, "a").status_code == 200, "On the next day everybody should start from zero."
+web = app(per_minute=2, per_day=3, all_per_day=100)
+clock[0] = 20 * DAY
+got = [ask(web, "a").status_code for _ in range(4)]
+clock[0] += 60
+got += [ask(web, "a").status_code for _ in range(2)]
+assert got == [200, 200, 429, 429, 200, 429], f"Requests refused by the limit per minute should not count for the day. With 2 per minute and 3 per day expected 200, 200, 429, 429, then after a minute 200, 429. Got {got}."
+web = app(per_day=2)
+clock[0] = 25 * DAY
+got = many("r", 2, "fail") + many("r", 1)
+assert got == [503, 503, 429], f"A failed answer may have cost money, so it counts for the user's day. With per_day 2 expected 503, 503, 429, got {got}."
+web = app(per_day=2, all_per_day=3)
+clock[0] = 30 * DAY
+got = many("a", 5) + many("r", 2)
+assert got == [200, 200, 429, 429, 429, 200, 429], f"Asha's refused questions should not use up the limit of all. Expected 200, 200, 429, 429, 429 and for Ravi 200, 429. Got {got}."
+'''
+hints = ["Write three small functions: one finds the user or raises 401, one checks the minute, one checks the day. Call them in this order, then answer.", "For the minute, keep a list of times for each user, as in the example. Add the new time only when this limit allows the request.", "For the day, use a dictionary with the pair (day, user) as its label, and one more entry for everybody. Look at both numbers before you raise either of them."]
+[[recall]]
+q = "Why two limits, one per minute and one per day?"
+a = "The first stops haste and faulty programs. The second stops the bill from growing slowly."
+[[recall]]
+q = "Which count must survive a restart, and why?"
+a = "The count for the day. Otherwise the count starts at 0 after every restart, and more money is spent."

@@ -1,0 +1,168 @@
+id = "s3-15"
+stage = 3
+title = "Remembering across conversations"
+needs = "nothing"
+terms = ["namespace", "InMemoryStore"]
+problem = "Asha said in March that she wants deliveries in the evening. In June she starts a new conversation, and the agent asks her again."
+explain = """
+A checkpointer remembers one conversation. A store remembers facts across all of them. You often need both.
+
+You keep a fact under a namespace, a key and a value: `store.put(("likes", "asha"), "delivery", {"text": "evening"})`. The namespace is like a folder path and the key is the name in that folder. `get` reads one, and `search` lists what is in a folder.
+
+A node asks for the store with a second input: `def note(state, runtime: Runtime[Who])`. LangGraph fills it in. `runtime.store` is the store. `runtime.context` holds facts about this run, such as who is signed in, and you pass them with `context={"user": "asha"}`.
+
+Always put the user in the namespace, and take it from the context that your own program sets. Never take it from the model or from the message, because anybody can write "I am Asha".
+
+Keep little: only facts that help later. Give people a way to see and delete them. `InMemoryStore` is for learning and forgets on restart.
+"""
+picture = ["thread: this conversation", "store: every conversation", "folder per user", "read when needed"]
+picture_kind = "list"
+change = "Add `print(graph.store.search((\"likes\", \"ravi\")))` at the end. Ravi's folder is empty. Then read asha's folder in the same way."
+[predict]
+question = "Asha starts a new thread. Can the graph still find what it stored about her?"
+options = ["No, a new thread is empty", "Yes, the store does not belong to a thread"]
+answer = 1
+why = "Threads separate conversations. The store is shared by all of them, and the namespace separates people."
+[run]
+code = '''
+from typing import TypedDict
+from langgraph.graph import StateGraph, START, END
+from langgraph.runtime import Runtime
+from langgraph.store.memory import InMemoryStore
+
+class Who(TypedDict):
+    user: str
+
+class Chat(TypedDict):
+    text: str
+    reply: str
+
+def answer(state: Chat, runtime: Runtime[Who]):
+    folder = ("likes", runtime.context["user"])
+    if state["text"].startswith("remember "):   # is it text that begins with this?
+        runtime.store.put(folder, "delivery", {"text": state["text"].removeprefix("remember ")})
+        return {"reply": "I will remember that."}
+    known = runtime.store.get(folder, "delivery")
+    return {"reply": known.value["text"] if known else "I do not know yet."}
+
+plan = StateGraph(Chat, context_schema=Who)
+plan.add_node("answer", answer)
+plan.add_edge(START, "answer")
+plan.add_edge("answer", END)
+graph = plan.compile(store=InMemoryStore())
+
+print(graph.invoke({"text": "remember evening, please"}, context={"user": "asha"})["reply"])
+print(graph.invoke({"text": "when do I want it?"}, context={"user": "asha"})["reply"])
+print(graph.invoke({"text": "when do I want it?"}, context={"user": "ravi"})["reply"])
+'''
+[break]
+code = '''
+from langgraph.store.memory import InMemoryStore
+
+store = InMemoryStore()
+
+def save(user, fact):
+    store.put(("likes",), "delivery", {"text": fact})
+
+def read(user):
+    return store.get(("likes",), "delivery").value["text"]
+
+save("asha", "evening, the gate code is 4411")
+print("ravi reads:", read("ravi"))
+'''
+expect = "WrongResult"
+shows = "ravi reads: evening, the gate code is 4411"
+why = "The user is not part of the namespace, so everybody shares one folder. Ravi now has Asha's gate code."
+[exercise]
+task = """
+Build a graph called graph with a store. The state has action, fact and reply. The context has user.
+
+Action `add` saves fact for this user. Adding the same fact again, in capital or small letters, must not create a second one. reply is `saved`.
+
+Action `list` sets reply to the user's facts, in alphabetical order, with a comma and a space between them, or to `nothing saved`.
+
+Action `forget` deletes this fact for this user, in capital or small letters. Its reply is `forgotten`, also when it did not exist. Use `store.delete(folder, key)`.
+
+Facts are shown as they were last written. For any other action, reply is `unknown action`. Use the fact in small letters as its key. A user has at most 50 facts, and search needs `limit=50` to return them all.
+"""
+starter = '''
+from typing import TypedDict
+from langgraph.graph import StateGraph, START, END
+from langgraph.runtime import Runtime
+from langgraph.store.memory import InMemoryStore
+
+class Who(TypedDict):
+    user: str
+
+class Note(TypedDict):
+    action: str
+    fact: str
+    reply: str
+'''
+solution = '''
+from typing import TypedDict
+from langgraph.graph import StateGraph, START, END
+from langgraph.runtime import Runtime
+from langgraph.store.memory import InMemoryStore
+
+class Who(TypedDict):
+    user: str
+
+class Note(TypedDict):
+    action: str
+    fact: str
+    reply: str
+
+def handle(state: Note, runtime: Runtime[Who]):
+    folder = ("facts", runtime.context["user"])
+    fact = state.get("fact", "")
+    if state["action"] == "add":
+        runtime.store.put(folder, fact.lower(), {"text": fact})
+        return {"reply": "saved"}
+    if state["action"] == "forget":
+        runtime.store.delete(folder, fact.lower())
+        return {"reply": "forgotten"}
+    if state["action"] == "list":
+        facts = sorted(item.value["text"] for item in runtime.store.search(folder, limit=50))
+        return {"reply": ", ".join(facts) or "nothing saved"}
+    return {"reply": "unknown action"}
+
+plan = StateGraph(Note, context_schema=Who)
+plan.add_node("handle", handle)
+plan.add_edge(START, "handle")
+plan.add_edge("handle", END)
+graph = plan.compile(store=InMemoryStore())
+'''
+tests = '''
+graph = ns.get("graph")
+assert graph is not None, "There is no compiled graph called graph yet."
+def go(user, action, fact=""):
+    try:
+        return graph.invoke({"action": action, "fact": fact}, context={"user": user}).get("reply")
+    except AttributeError as e:
+        if graph.store is None and "NoneType" in str(e) and e.name in ("put", "search", "delete"):  # only a store has these here
+            raise AssertionError("Inside the step, the store is None. The graph was compiled without a store. Making one is not enough: the graph must be told which store to use.")
+        raise
+assert go("asha", "list") == "nothing saved", f"A new user's list should be 'nothing saved'. It is {go('asha', 'list')!r}."
+assert go("asha", "add", "tea at 5") == "saved", "After add, reply should be 'saved'."
+go("asha", "add", "blue lamps")
+assert go("asha", "list") == "blue lamps, tea at 5", f"The list should be 'blue lamps, tea at 5'. It is {go('asha', 'list')!r}."
+go("asha", "add", "Blue Lamps")
+assert go("asha", "list") == "Blue Lamps, tea at 5", f"The same fact in capitals should replace the old one. The list is {go('asha', 'list')!r}."
+assert go("ravi", "list") == "nothing saved", "Ravi can see Asha's facts."
+assert go("ravi", "forget", "tea at 5") == "forgotten", "Forgetting something unknown should still reply 'forgotten'."
+assert "tea at 5" in go("asha", "list"), "Ravi deleted one of Asha's facts."
+go("asha", "forget", "TEA AT 5")
+assert go("asha", "list") == "Blue Lamps", f"After forget, the list should be 'Blue Lamps'. It is {go('asha', 'list')!r}."
+assert go("asha", "dance") == "unknown action", "Another action should reply 'unknown action'."
+for n in range(30):
+    go("meera", "add", f"fact {n:02}")
+assert go("meera", "list").count("fact") == 30, "With 30 facts, some are missing. search returns only 10 unless you give a limit."
+'''
+hints = ["Make the folder first, from the user in runtime.context. All three actions use it.", "The key is the fact in small letters, and the value keeps the fact as it was written.", "store.search(folder, limit=50) gives items, and each has .value. Do not forget context_schema and compile(store=...)."]
+[[recall]]
+q = "What is the difference between a checkpointer and a store?"
+a = "A checkpointer remembers one conversation. A store keeps facts across all conversations."
+[[recall]]
+q = "Where must the user's name come from?"
+a = "From your own program, which knows who is signed in. Never from the message or the model."

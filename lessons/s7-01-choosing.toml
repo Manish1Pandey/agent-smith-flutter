@@ -1,0 +1,112 @@
+id = "s7-01"
+stage = 7
+title = "LangChain, LangGraph or neither"
+needs = "nothing"
+terms = []
+problem = "A friend asks for help with a program that adds up receipts. You have spent weeks on agents, and you already see a graph with six steps. The friend needs ten lines of Python."
+explain = """
+Knowing a tool also means knowing when not to use it. Begin with the simplest thing that can work, and move up only for a reason that you can name.
+
+Use plain Python when the rules are clear. It is exact, fast, cheap and easy to test. No model is needed to compare two numbers.
+
+Use one model call when the input is free text and one answer is enough, such as sorting a message. LangChain helps with the fixed shape and with changing models.
+
+Use an agent, with create_agent, when nobody can say in advance which tools are needed or in what order. You pay for that freedom with cost, waiting and surprises.
+
+Use a LangGraph graph when you know the process and must control it: pauses for people, work that survives a restart, several paths, limits at each step. Models may do some of the steps.
+
+These can be combined. Many good systems are ordinary programs with one small step that uses a model.
+"""
+picture = ["clear rules: Python", "free text, one answer: one call", "unknown steps: agent", "controlled process: graph"]
+picture_kind = "list"
+change = "Set people_approve to True for the first job. Say aloud why the answer changes."
+[predict]
+question = "A form has a number field. If it is above 1000, send it to a manager by email. What do you need?"
+options = ["An agent with an email tool", "An if statement"]
+answer = 1
+why = "The rule is exact and there is no free text. A model would only add cost and a chance of being wrong."
+[run]
+code = '''
+def advise(free_text, steps_known, people_approve):
+    if people_approve:
+        return "graph"
+    if not steps_known:
+        return "agent"
+    if free_text:
+        return "one model call"
+    return "plain Python"
+
+print("add up receipts:", advise(False, True, False))
+print("sort messages:", advise(True, True, False))
+print("research a question:", advise(True, False, False))
+print("refund with a manager:", advise(True, True, True))
+'''
+[break]
+code = '''
+from scripted import ScriptedModel
+
+# A scripted reply that shows a typical slip in arithmetic.
+model = ScriptedModel(replies=["The total is 1,948 rupees."])
+prices = [499, 650, 799, 10]
+print("model:", model.invoke(f"Add up {prices}").content, "| Python:", sum(prices))
+'''
+expect = "WrongResult"
+shows = "The total is 1,948 rupees. | Python: 1958"
+why = "A model produces likely words, and this answer looks fine. For exact work, use exact code."
+[exercise]
+task = """
+Write `choose(job)`, which returns a dictionary with use and why. job is a dictionary in which any of these labels may be missing, and a missing one counts as False: free_text, steps_unknown, approval, must_survive_restart, wrong_is_dangerous.
+
+use is `graph` if approval or must_survive_restart is true. Otherwise it is `agent` if steps_unknown is true, `model call` if free_text is true, and `python` if none of them is.
+
+why is a list of the labels that led to the choice, in the order given above. For graph, these are approval and must_survive_restart, as far as they are true. For agent and model call it is the one label, and for python the list is empty.
+
+If wrong_is_dangerous is true and use is not python, add a third label to the result: check, with the text `a person or code must check the result`.
+"""
+starter = '''
+def choose(job):
+    return {"use": "agent", "why": []}
+'''
+solution = '''
+def choose(job):
+    """Pick the simplest thing that can do the job."""
+    strong = [label for label in ("approval", "must_survive_restart") if job.get(label)]
+    if strong:
+        result = {"use": "graph", "why": strong}
+    elif job.get("steps_unknown"):
+        result = {"use": "agent", "why": ["steps_unknown"]}
+    elif job.get("free_text"):
+        result = {"use": "model call", "why": ["free_text"]}
+    else:
+        result = {"use": "python", "why": []}
+    if job.get("wrong_is_dangerous") and result["use"] != "python":
+        result["check"] = "a person or code must check the result"
+    return result
+'''
+tests = '''
+choose = ns["choose"]
+C = "a person or code must check the result"
+for job, want in [
+    ({}, {"use": "python", "why": []}),
+    ({"wrong_is_dangerous": True}, {"use": "python", "why": []}),
+    ({"free_text": True}, {"use": "model call", "why": ["free_text"]}),
+    ({"free_text": True, "steps_unknown": True}, {"use": "agent", "why": ["steps_unknown"]}),
+    ({"steps_unknown": True, "must_survive_restart": True}, {"use": "graph", "why": ["must_survive_restart"]}),
+    ({"must_survive_restart": True, "free_text": True, "approval": True, "wrong_is_dangerous": True}, {"use": "graph", "why": ["approval", "must_survive_restart"], "check": C}),
+    ({"free_text": True, "wrong_is_dangerous": True, "approval": False}, {"use": "model call", "why": ["free_text"], "check": C}),
+]:
+    before = dict(job)
+    try:
+        got = choose(job)
+    except KeyError as e:
+        raise AssertionError(f"A missing label should count as False, but {e} caused a KeyError.")
+    assert got == want, f"For {before} the result should be {want}, but it was {got}."
+    assert job == before, "choose changed the job that it was given."
+'''
+hints = ["Go from the strongest reason to the weakest, and stop at the first that applies.", "job.get(label) gives None for a missing label, and None counts as False.", "Build the result first. Add check at the end, if it is needed."]
+[[recall]]
+q = "When is plain Python the best choice?"
+a = "When the rules are clear and the result must be exact."
+[[recall]]
+q = "What do you pay for an agent's freedom?"
+a = "Cost, waiting time and surprises."

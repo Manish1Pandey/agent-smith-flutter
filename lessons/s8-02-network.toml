@@ -1,0 +1,191 @@
+id = "s8-02"
+stage = 8
+title = "A small neural network by hand"
+needs = "nothing"
+terms = ["neural network", "neuron", "activation", "backpropagation", "ReLU"]
+problem = "You ask people how much they like tea with 0, 1, 2, 3 or 4 spoons of sugar. Too little is bad, two spoons are best, and too much is bad again. In the last lesson the rule was one number times the input. Such a rule draws a straight line. It cannot go up and then down again."
+explain = """
+We need a rule that can bend. Take several very small rules and add them up. Each small rule is called a neuron, and together they are a neural network. The name comes from the brain, but what happens inside is only multiplying and adding.
+
+One neuron does three things. It multiplies the input by a number, its weight. It adds a second number, its bias. Then comes the important part: if the result is below 0, it sends 0. Otherwise it sends the result as it is. This last part is called the activation. There are several kinds, and this one has the name ReLU.
+
+The bias decides where a neuron wakes up. Look at two neurons. A has weight 1 and bias 0, so it sends the number of spoons. B has weight 1 and bias -2, so it sends 0 up to two spoons, then 1 for three and 2 for four. Now add them up, each with a weight of its own: 1 × A - 2 × B. For one spoon that is 1 - 0 = 1. For two it is 2 - 0 = 2. For four it is 4 - 4 = 0. The line goes up, and bends down exactly where B wakes up. Every neuron can add one bend.
+
+We chose those numbers by hand. The program should learn them. We could find each slope with a tiny step, as before. But then we must run the whole network again for every single number, and a big model has billions of them.
+
+There is a shorter way: send the mistake backwards. Think of a kitchen where a dish came out too salty. The cook asks each helper: how much did you add, and how much did your part count? The program asks the same. It starts at the end, with the slope for the answer. The loss of one example is mistake × mistake. For the mistake 3 it is 9, and for 3.001 it is about 9.006. The change 0.006, divided by the tiny step 0.001, is 6. It works out like this for every mistake: the slope is 2 × mistake.
+
+A neuron's share of the blame is that slope times the weight of the neuron in the sum. A neuron that sent 0 did nothing, so it gets no blame. Its blame is also the slope for its bias. The slope for its weight is its blame × the input, because the weight was multiplied by the input. And how much a neuron counts in the sum, `out` in the code, is corrected too. The slope there is 2 × mistake × what the neuron sent. This way of finding all slopes in one trip backwards is called backpropagation. The corrections themselves are gradient descent, as before. Only this time the program corrects after every single example, and not after the average of all.
+
+The code uses numpy. An `np.array` is a list of numbers that you can use all at once: `weights * 3` multiplies every number in it by 3. So one line does the work of all neurons. The network starts with random numbers. If all neurons began equal, all would get the same corrections, and they would stay copies of each other. `default_rng(5)` always gives the same random numbers, so you see what we saw.
+
+Two honest limits. A network can get stuck in a result that is not the best one, and you will see it happen. And it knows only what is between its examples. We asked about 0 to 4 spoons. What it says about 10 spoons is worth nothing.
+"""
+picture = ["spoons of sugar", "each neuron: times weight, plus bias, below 0 becomes 0", "all neurons added up: the answer", "mistake", "blame goes back to each neuron", "all weights corrected a little"]
+change = "Set NEURONS to 2. By hand, two neurons were enough. But this time the program does not find those numbers: the answers go up to about 1 and stay there. One neuron sends 0 for every number of spoons, so it never gets any blame, and it never changes again. More neurons than needed give the program more chances to find a good way. We tried 20 different random starts: 2 neurons learned the answers in 4 of them, and 8 neurons in 19."
+[predict]
+question = "By hand: A sends the number of spoons, and B sends what is above two spoons. The answer is 1 × A - 2 × B. What does the network say for three spoons?"
+options = ["1", "3", "2"]
+answer = 0
+why = "A sends 3. B sends 3 - 2 = 1. So the answer is 3 - 2 × 1 = 1. B was asleep until two spoons, and now it pulls the line down."
+[run]
+code = '''
+import numpy as np
+
+SPOONS = [0, 1, 2, 3, 4]
+LIKED = [0, 1, 2, 1, 0]
+
+def forward(x, weights, biases, out, last):
+    """The way forwards: what each neuron sends, and the answer."""
+    sent = np.maximum(0, weights * x + biases)       # below 0 becomes 0
+    return sent, np.sum(sent * out) + last           # out: how much each neuron counts. last: one more bias, for the sum
+
+print("by hand:", [int(forward(x, np.array([1, 1]), np.array([0, -2]), np.array([1, -2]), 0)[1]) for x in SPOONS])
+
+NEURONS = 8
+rate = 0.02
+random = np.random.default_rng(5)
+weights, biases, out = random.normal(size=NEURONS), random.normal(size=NEURONS), random.normal(size=NEURONS)
+last = 0.0
+
+for number in range(2001):
+    total = 0
+    for x, liked in zip(SPOONS, LIKED):
+        sent, answer = forward(x, weights, biases, out, last)
+        mistake = answer - liked
+        total += mistake * mistake
+        # The way backwards: find all slopes first, and correct afterwards.
+        slope_answer = 2 * mistake
+        blame = slope_answer * out * (sent > 0)      # a neuron that sent 0 gets no blame
+        out = out - rate * slope_answer * sent
+        last = last - rate * slope_answer
+        weights = weights - rate * blame * x
+        biases = biases - rate * blame
+    if number in (0, 20, 200, 2000):
+        print(f"round {number}: loss {round(float(total) / 5, 4)}")
+
+print("learned:", [round(float(forward(x, weights, biases, out, last)[1]), 2) + 0.0 for x in SPOONS])      # + 0.0 turns -0.0 into 0.0
+'''
+[break]
+code = '''
+import numpy as np
+
+weights, biases, out = np.array([1, 1]), np.array([0, -2]), np.array([1, -2])
+answers = []
+for x in [0, 1, 2, 3, 4]:
+    sent = weights * x + biases            # the activation was forgotten
+    answers.append(int(np.sum(sent * out)))
+print("people said: [0, 1, 2, 1, 0]")
+print("the network:", answers)
+'''
+expect = "WrongResult"
+shows = "the network: [4, 3, 2, 1, 0]"
+why = "The weights are the good ones from the example, but the answers lie on a straight line. Adding straight lines always gives one more straight line, with two neurons or with two million. The bend comes only from the activation."
+[exercise]
+task = """
+Now the input is more than one number: spoons of sugar and minutes in the pot, for example. Each neuron then has one weight for each input. It multiplies them pair by pair, adds everything up and adds its bias.
+
+Write `step(net, inputs, wanted, rate)`. It makes one correction from one example. `inputs` is a list of numbers, and `net` is a dictionary. `weights` holds one list of weights for each neuron. `biases` and `out` hold one number for each neuron. `last` is one number that is added at the end. The starter shows such a network.
+
+Return two things: the answer before the correction, and a new dictionary with the corrected numbers. Use the slopes from this lesson. The loss is mistake × mistake, and a neuron that sent 0 changes nothing of its own. Find all slopes with the old numbers, before you correct any of them. The dictionary that you were given must stay as it was. We try networks with other numbers of neurons and inputs. You may use lists or numpy.
+"""
+starter = '''
+net = {
+    "weights": [[1.0, 0.5], [0.5, -1.0], [-1.0, -1.0]],    # three neurons, two inputs
+    "biases": [0.0, 1.0, 0.5],
+    "out": [1.0, -2.0, 0.5],
+    "last": 0.1,
+}
+
+def step(net, inputs, wanted, rate):
+    answer = 0
+    return answer, net
+
+answer, better = step(net, [2.0, 1.0], wanted=1.0, rate=0.01)
+print(answer)                                          # should be 0.6
+print(better)
+print(step(better, [2.0, 1.0], wanted=1.0, rate=0.01)[0])   # should be closer to 1
+'''
+solution = '''
+net = {
+    "weights": [[1.0, 0.5], [0.5, -1.0], [-1.0, -1.0]],
+    "biases": [0.0, 1.0, 0.5],
+    "out": [1.0, -2.0, 0.5],
+    "last": 0.1,
+}
+
+def step(net, inputs, wanted, rate):
+    sent = []
+    for weights, bias in zip(net["weights"], net["biases"]):
+        raw = sum(w * x for w, x in zip(weights, inputs)) + bias
+        sent.append(max(0, raw))
+    answer = sum(s * o for s, o in zip(sent, net["out"])) + net["last"]
+
+    slope = 2 * (answer - wanted)
+    blame = [slope * o if s > 0 else 0 for s, o in zip(sent, net["out"])]
+    return answer, {
+        "weights": [[w - rate * b * x for w, x in zip(weights, inputs)] for weights, b in zip(net["weights"], blame)],
+        "biases": [bias - rate * b for bias, b in zip(net["biases"], blame)],
+        "out": [o - rate * slope * s for o, s in zip(net["out"], sent)],
+        "last": net["last"] - rate * slope,
+    }
+
+answer, better = step(net, [2.0, 1.0], wanted=1.0, rate=0.01)
+print(answer)
+print(better)
+print(step(better, [2.0, 1.0], wanted=1.0, rate=0.01)[0])
+'''
+tests = '''
+import copy
+step = ns.get("step")
+assert callable(step), "There is no function called step."
+
+def run(net, inputs):
+    total = net["last"]
+    for weights, bias, out in zip(net["weights"], net["biases"], net["out"]):
+        total += out * max(0, sum(w * x for w, x in zip(weights, inputs)) + bias)
+    return total
+
+def places(net):
+    for i, row in enumerate(net["weights"]):
+        for j in range(len(row)):
+            yield f"weight {j + 1} of neuron {i + 1}", (lambda n, i=i: n["weights"][i]), j
+    for name in ("biases", "out"):
+        for i in range(len(net[name])):
+            yield f"{name}, neuron {i + 1}", (lambda n, name=name: n[name]), i
+    yield "last", (lambda n: n), "last"
+
+def check(net, inputs, wanted, rate, words):
+    before = copy.deepcopy(net)
+    result = step(net, list(inputs), wanted, rate)
+    assert isinstance(result, tuple) and len(result) == 2, "step should return two things: the answer and the new network."
+    answer, new = result
+    assert isinstance(new, dict) and set(new) == set(before), f"{words}: the new dictionary needs the same four labels as net: weights, biases, out and last."
+    assert [len(row) for row in new["weights"]] == [len(row) for row in before["weights"]] and len(new["biases"]) == len(new["out"]) == len(before["out"]), f"{words}: the new network should have as many neurons and weights as the old one."
+    assert abs(float(answer) - run(before, inputs)) < 1e-6, f"{words}: the answer before the correction should be {round(run(before, inputs), 4)}, but it is {float(answer)}."
+    assert net == before, f"{words}: the network that was given has changed. Build a new dictionary with new lists."
+    for name, where, key in places(before):
+        up, down = copy.deepcopy(before), copy.deepcopy(before)
+        where(up)[key] += 1e-5
+        where(down)[key] -= 1e-5
+        slope = ((run(up, inputs) - wanted) ** 2 - (run(down, inputs) - wanted) ** 2) / 2e-5
+        should, got = where(before)[key] - rate * slope, float(where(new)[key])
+        assert abs(got - should) < 1e-5, f"{words}: {name} should become {round(should, 4)}, but it is {round(got, 4)}."
+
+NET = {"weights": [[1.0, 0.5], [0.5, -1.0], [-1.0, -1.0]], "biases": [0.0, 1.0, 0.5], "out": [1.0, -2.0, 0.5], "last": 0.1}
+check(NET, [2.0, 1.0], 1.0, 0.01, "The network of the starter")
+check(NET, [2.0, 1.0], -3.0, 0.1, "A large mistake and a larger rate")
+check(NET, [-1.0, -2.0], 0.0, 0.05, "Inputs below 0")
+check({"weights": [[0.5, -0.2, 1.0]], "biases": [0.3], "out": [-1.5], "last": 0.0}, [1.0, 2.0, 3.0], 2.0, 0.02, "One neuron, three inputs")
+check({"weights": [[2.0], [-1.0], [1.0], [0.5]], "biases": [0.1, 0.2, -5.0, 0.0], "out": [0.5, 1.0, 1.0, -1.0], "last": 1.0}, [1.5], 0.0, 0.03, "Four neurons, one input")
+'''
+hints = ["Work in two parts. First go forwards: what each neuron sends, then the answer. Then go backwards: 2 × mistake, then the blame of each neuron.", "blame = 2 × mistake × out of this neuron, or 0 if the neuron sent 0. A weight is corrected by rate × blame × its own input, and a bias by rate × blame.", "out is corrected by rate × 2 × mistake × what the neuron sent, and last by rate × 2 × mistake. Work out every blame before you change out, and put all results into new lists."]
+[[recall]]
+q = "Why does a network need an activation?"
+a = "Without it, any number of neurons added up is still one straight line. The activation makes the bends."
+[[recall]]
+q = "What goes backwards in backpropagation, and why is it useful?"
+a = "The blame for the mistake. One trip backwards gives the slope of every weight, so the network need not run again for each one."
+[[recall]]
+q = "Why do the neurons start with different random numbers?"
+a = "Equal neurons would get equal corrections and stay copies of each other."

@@ -1,0 +1,206 @@
+id = "s9-04"
+stage = 9
+title = "Serving many people quickly"
+needs = "training"
+files = ["SmolLM2-135M-Instruct"]
+terms = ["KV cache", "prefix caching", "throughput", "vLLM"]
+problem = "Your assistant answers one person well. On Monday morning eight people write at the same moment, and the last one waits and waits. Do you need a bigger computer? First look at what the computer does twice, and at what it could do for several people at once."
+explain = """
+A model writes one token at a time. For each new token, attention looks back at all tokens before it. It needs their keys and values, the two tables that you know from the lesson on attention. These do not change when the text grows. So the program keeps them. This store is called the KV cache, K for key and V for value. Without it, the model would read the whole text again for every new token. `generate` uses it unless you say `use_cache=False`. Part 1 of the example measures both ways. The text is the same, and only the time differs.
+
+Part 2 is about several people. A computer is good at doing the same calculation on many rows at once, so eight questions can go through the model together, as one batch. All rows must have the same length. So shorter questions are filled up at the front, because the new tokens come at the end, and the model is told to ignore the filling. Now there are two numbers to look at. One is the waiting time of a person. The other is the throughput: how many answers, or tokens, are finished in a second by all together. In a batch the throughput rises. But everybody waits until the longest answer of the batch is done. So the very first person may wait longer than before, and the last one much less.
+
+Part 3 is about long instructions. Four people ask different things, but the rules of the shop stand at the start of every prompt. The program reads this equal beginning once and keeps its cache. For each person it reads only the rest. The time that the program prints for this includes the one reading of the beginning. This is called prefix caching. A prefix is a beginning. It works only up to the first token that differs, because every token after it has looked back at that one. So begin every prompt with what is the same for all, such as the rules of the shop. The name, the date and the question come after that. A single name at the top is enough to lose the whole saving. It makes the reading shorter, and not the writing.
+
+The cache needs memory. This small model keeps 11,520 numbers for each token. Llama 3 8B, which you counted in the last stage, keeps 65,536. Every person in the batch has a cache of their own. That is why memory, and not only speed, limits how many people you can serve at once.
+
+Ollama does two of these things by itself: it uses the KV cache, and it keeps the beginning of a prompt for the next question. The number `prompt_eval_cached_count` in the reply of its server tells you how many tokens it did not read again.
+
+For several people at once, Ollama has settings. `OLLAMA_NUM_PARALLEL` says how many questions one model works on at the same time. The room for the context is needed that many times. Its documentation says that the usual value is 1, and that on Apple chips some models get a value that fits the memory. The others wait in a line. `OLLAMA_MAX_QUEUE` limits the line, normally to 512, and after that Ollama refuses with the status code 503. `OLLAMA_KEEP_ALIVE` says how long a model stays in memory without work, normally 5 minutes. After that, the next person waits until it is loaded again. Such values change, so read the page of questions and answers in Ollama's documentation before you rely on them.
+
+For many users there are special servers. vLLM is a free one with open code. It keeps equal beginnings, and it fills a place in the batch as soon as one answer is finished. Break shows why that matters.
+
+Do you need to rent a graphics card? A service takes money for each token. A rented card costs money for each hour, also at night when nobody asks. So a card is worth it only when it is busy for much of the time. In Build you calculate it. Take the prices from the pages of the providers on the day you decide, and measure the speed with your own model. Remember also that somebody must look after the rented computer, and that the texts of your users go there.
+
+What does all this not do? No answer gets better. And with other models or on graphics chips, a batch can round numbers a little differently, so now and then a word changes. That is why the program compares the answers.
+"""
+picture = ["many people ask", "rules first, name after: read the rules once", "several questions: one batch", "each new token: use the KV cache", "measure: waiting time | answers per second"]
+change = "Set NAME_FIRST to True. Now the name of the person stands before the rules. The words are the same, but the prompts are equal for only 6 tokens instead of 650. Part 3 has almost nothing to use again, and keeping the beginning saves no time worth mentioning. Then set it back to False: the rules first, and the name after them."
+[predict]
+question = "Eight people ask at the same moment. You can answer them one after the other, or all in one batch. What happens in the batch?"
+options = ["Everybody gets the answer sooner than alone, also the first person", "It takes as long as the eight answers one after the other, because the work is the same", "All eight are done sooner than one after the other, but the first person may wait longer than alone"]
+answer = 2
+why = "The computer does the calculations for many rows at once, so the whole group is done sooner. But the group stays together until its longest answer is finished. The first question here has a very short answer. Alone it would be ready at once, and in the batch it waits for the others."
+[run]
+code = '''
+import time
+import torch
+from transformers import AutoModelForCausalLM, AutoTokenizer, DynamicCache
+from smallmodels import CHAT, where
+
+NAME_FIRST = False
+SHORT = "You are a helpful assistant. Answer in one short sentence."
+RULES = "You are the helper of a lamp shop. " + " ".join(f"Lamp {n} costs {n * 3} euros and comes in {n % 5 + 2} days." for n in range(1, 41))
+QUESTIONS = ["What is the capital of France?", "What do bees make?", "What color is grass?", "What is the opposite of hot?",
+             "How many days are in a week?", "What is a clock for?", "What do cows give us?", "Where do fish live?"]
+NAMES = ["Asha", "Ravi", "Meera", "John"]
+
+tokenizer = AutoTokenizer.from_pretrained(where(CHAT), padding_side="left")
+model = AutoModelForCausalLM.from_pretrained(where(CHAT), dtype=torch.float32)
+
+def chat(system, question):
+    messages = [{"role": "system", "content": system}, {"role": "user", "content": question}]
+    return tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
+
+def answer(prompts, longest, **more):
+    """Answers for all prompts at the same time, and the seconds it took."""
+    x = tokenizer(prompts, return_tensors="pt", padding=True)      # shorter prompts are filled up at the front
+    start = time.perf_counter()
+    out = model.generate(**x, max_new_tokens=longest, do_sample=False, **more)
+    seconds = time.perf_counter() - start
+    return [tokenizer.decode(row[x["input_ids"].shape[1]:], skip_special_tokens=True) for row in out], seconds
+
+answer([chat(SHORT, "Hello")], 5)                                  # the first call is always slower, so it does not count
+
+print("1. One answer of up to 100 tokens")
+story = [chat(SHORT, "Tell me a story about a lamp.")]
+kept, fast = answer(story, 100)
+again, slow = answer(story, 100, use_cache=False)
+print(f"   with the KV cache {fast:.1f} s, without it {slow:.1f} s. Same text: {kept == again}")
+
+print("2. Eight people ask at the same moment")
+prompts = [chat(SHORT, q) for q in QUESTIONS]
+alone = [answer([p], 40) for p in prompts]
+line = sum(seconds for _, seconds in alone)
+together, batch = answer(prompts, 40)
+print(f"   one by one: the first waits {alone[0][1]:.1f} s, the last {line:.1f} s, {len(prompts) / line:.1f} answers per second")
+print(f"   in one batch: everyone waits {batch:.1f} s, {len(prompts) / batch:.1f} answers per second")
+print("   same answers:", sum(a[0] == b for (a, _), b in zip(alone, together)), "of", len(prompts))
+
+print("3. Four people, and the same long rules for each")
+def system(name):
+    who = f"You talk to {name}."
+    return f"{who} {RULES}" if NAME_FIRST else f"{RULES} {who}"
+prompts = [chat(system(name), q) for name, q in zip(NAMES, QUESTIONS)]
+plain = [answer([p], 8) for p in prompts]
+tokens = [tokenizer(p)["input_ids"] for p in prompts]
+same = 0
+while all(t[same] == tokens[0][same] for t in tokens):             # how many tokens at the start are equal for all?
+    same += 1
+start = time.perf_counter()
+cache = DynamicCache(config=model.config)
+with torch.no_grad():
+    model(torch.tensor([tokens[0][:same]], device="cpu"), cache=cache)          # read the equal beginning once
+once = time.perf_counter() - start
+size = sum(layer.keys.numel() + layer.values.numel() for layer in cache.layers)
+reused = []
+for p in prompts:
+    reused.append(answer([p], 8, cache=cache))
+    cache.crop(same - cache.get_seq_length())                      # throw away what belongs to this person only
+print(f"   the prompts have {[len(t) for t in tokens]} tokens, and the first {same} are the same")
+print(f"   all read again: {sum(s for _, s in plain):.1f} s. The beginning read once and kept: {once + sum(s for _, s in reused):.1f} s")
+print("   same answers:", sum(a[0] == b[0] for a, b in zip(plain, reused)), "of", len(prompts))
+print(f"   the cache holds {size // same:,} numbers for each token")
+'''
+[break]
+code = '''
+ANSWERS = [5, 5, 5, 100, 5, 5, 5, 100]        # tokens that each person needs. One step gives one token to everyone in the batch
+PLACES = 4                                    # so many fit into one batch
+
+now, waited = 0, []
+for first in range(0, len(ANSWERS), PLACES):
+    group = ANSWERS[first:first + PLACES]
+    now += max(group)                         # the group leaves together, when its longest answer is done
+    waited += [now] * len(group)
+
+short = [w for w, need in zip(waited, ANSWERS) if need == 5]
+print("a short answer needs 5 steps")
+print(f"people with a short answer waited {sum(short) / len(short):.0f} steps on average")
+'''
+expect = "WrongResult"
+shows = "people with a short answer waited 150 steps on average"
+why = "The computer is busy all the time, and still people wait 150 steps for 5 tokens. The finished answers stay in the batch until the longest one is done, and the next group cannot start. Servers such as vLLM give a free place to the next person at once. This is called continuous batching. Here everybody with a short answer would then be done after 5 or 10 steps. A limit for the length of an answer helps too."
+[exercise]
+task = """
+Write two functions for the plan of a server.
+
+`room(gb, model, tokens, each=2)` returns how many people fit into the memory at once, as a whole number. `gb` is the memory that is free for the KV cache, and one GB is 1e9 bytes. `model` is a dictionary with `blocks`, `pairs` and `head`. For one token, every block keeps `pairs` keys and `pairs` values, and each of them has `head` numbers. The small model of the example has 30 blocks, 3 pairs and 64 numbers in each, which makes 11,520. Every person needs room for as many tokens as `tokens` says. `each` is the number of bytes for one number. A person who fits only in part does not count.
+
+`month(answers, tokens, price, rent, hours, speed)` compares a paid service with rented cards for one month. `answers` is the number of answers in the month, and `tokens` is the length of one answer. `price` is what the service takes for one million tokens. `rent` is what one card costs for one hour. `hours` is how many hours of the month every card is rented. `speed` is how many tokens one card gives in a second, for all people together.
+
+Return a dictionary with three labels. `service` is the cost of the service. `cards` is the smallest whole number of cards that can write all tokens in these hours. Exactly enough is enough, and without answers it is 0. `rented` is the cost of these cards for all their hours, also the hours in which they do nothing.
+
+This plan spreads the work evenly over all hours. Real people come at the same time, so a real plan needs more.
+"""
+starter = '''
+def room(gb, model, tokens, each=2):
+    return 0
+
+def month(answers, tokens, price, rent, hours, speed):
+    return {"service": 0, "cards": 0, "rented": 0}
+
+# Try it. The prices are invented.
+small = {"blocks": 30, "pairs": 3, "head": 64}
+print(room(4, small, 2000))
+print(month(answers=100_000, tokens=300, price=2, rent=1.5, hours=720, speed=1000))
+'''
+solution = '''
+import math
+
+def room(gb, model, tokens, each=2):
+    """How many people have room for their KV cache at the same time."""
+    numbers = 2 * model["blocks"] * model["pairs"] * model["head"]        # keys and values of one token
+    return int(gb * 1e9 // (numbers * tokens * each))
+
+def month(answers, tokens, price, rent, hours, speed):
+    """A paid service against rented cards, for one month."""
+    total = answers * tokens
+    cards = math.ceil(total / (speed * hours * 60 * 60))
+    return {"service": total / 1e6 * price, "cards": cards, "rented": cards * rent * hours}
+'''
+tests = '''
+room, month = ns["room"], ns["month"]
+SMALL, OTHER = {"blocks": 30, "pairs": 3, "head": 64}, {"blocks": 32, "pairs": 8, "head": 128}
+for gb, model, tokens, more, want, about in [
+    (4, SMALL, 2000, {}, 86, "one person needs 11,520 numbers times 2,000 tokens times 2 bytes, which is 46,080,000 bytes. 86.8 people would fit, and a part of a person does not count"),
+    (4, SMALL, 2000, {"each": 4}, 43, "with 4 bytes for each number, half as many fit"),
+    (4, SMALL, 4000, {}, 43, "with twice as many tokens, half as many fit"),
+    (10, OTHER, 8000, {}, 9, "this model keeps 2 * 32 * 8 * 128 = 65,536 numbers for each token"),
+    (0.5, OTHER, 8000, {}, 0, "one person needs 1.05 GB here, so nobody fits"),
+    (3, {"blocks": 10, "pairs": 5, "head": 100}, 1000, {"each": 1}, 300, "one person needs exactly 0.01 GB, and exactly full still fits"),
+]:
+    call = f"room({gb}, {model}, {tokens}{', each=' + str(more['each']) if more else ''})"
+    try:
+        got = room(gb, model, tokens, **more)
+    except Exception as e:
+        raise AssertionError(f"{call} should return {want}: {about}. It stopped with {type(e).__name__}: {e}")
+    assert got == want, f"{call} should return {want}: {about}. It returned {got!r}."
+    assert type(got) is int, f"{call} should return a whole number, such as {want}. It returned {got!r}. int() makes one."
+
+for given, want, about in [
+    ((100_000, 300, 2, 1.5, 720, 1000), (60, 1, 1080), "30 million tokens cost 60 at the service. One card is far more than enough, but it costs 1.5 for each of 720 hours"),
+    ((50_000_000, 300, 2, 1.5, 720, 1000), (30000, 6, 6480), "15,000 million tokens. One card writes 2,592 million in the month, so 5.8 cards are needed, and that means 6"),
+    ((36_000, 100, 1, 2, 1, 1000), (3.6, 1, 2), "one card writes exactly 3,600,000 tokens in one hour, and exactly enough is enough"),
+    ((36_001, 100, 1, 2, 1, 1000), (3.6001, 2, 4), "this is a little more than one card can write in an hour"),
+    ((0, 300, 2, 1.5, 720, 1000), (0, 0, 0), "without answers you pay nothing and rent nothing"),
+]:
+    call = f"month(answers={given[0]}, tokens={given[1]}, price={given[2]}, rent={given[3]}, hours={given[4]}, speed={given[5]})"
+    want = dict(zip(("service", "cards", "rented"), want))
+    try:
+        got = month(*given)
+    except Exception as e:
+        raise AssertionError(f"{call} should return {want}: {about}. It stopped with {type(e).__name__}: {e}")
+    assert isinstance(got, dict) and set(got) == set(want), f"month should return a dictionary with the labels service, cards and rented. It returned {got!r}."
+    for label in want:
+        assert isinstance(got[label], (int, float)) and abs(got[label] - want[label]) < 0.001, f"{call}: {label!r} should be {want[label]}: {about}. It was {got[label]!r}."
+'''
+hints = ["Start with one of each. How many bytes does one token of one person need? How many tokens does one card write in one hour?", "For room, count keys and values: 2 * blocks * pairs * head. The sign // divides and leaves out the part after the point. For month, an hour has 3,600 seconds, and math.ceil goes up to the next whole number.", "room is int(gb * 1e9 // (numbers * tokens * each)). In month, one card writes speed * hours * 3600 tokens. Divide all tokens by that and use math.ceil. The rent is cards * rent * hours."]
+[[recall]]
+q = "What does the KV cache save?"
+a = "The keys and values of the tokens that were already read. Without it, the model would read the whole text again for every new token."
+[[recall]]
+q = "Where in a prompt do the name of the person and the date belong, if you want to use the beginning again?"
+a = "After everything that is the same for all people. The kept beginning ends at the first token that differs."
+[[recall]]
+q = "When is a rented graphics card cheaper than a service that is paid for each token?"
+a = "When it is busy for much of the time. You pay for every hour, also when nobody asks."

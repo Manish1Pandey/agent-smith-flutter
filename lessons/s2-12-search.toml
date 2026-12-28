@@ -1,0 +1,109 @@
+id = "s2-12"
+stage = 2
+title = "Finding the right piece"
+needs = "nothing"
+terms = ["embedding", "vector store"]
+problem = "You have 400 pieces of the handbook and one question. Which three pieces should the model read?"
+explain = """
+Computers compare numbers well, so we turn each text into a list of numbers. That list is called an embedding. Texts that are alike get lists that are alike.
+
+A vector store keeps these lists. When a question arrives, it turns the question into numbers too, and returns the pieces that are closest. The score says how close, and 1 is the closest.
+
+A real embedding model learns meaning, so "send back" lands near "return". The `WordVectors` used here only counts shared words. It gives the same result every time and needs no model, but it cannot see that two different words mean the same.
+
+There is one trap. A vector store always returns its closest pieces, even when none of them is about the question. Closest does not mean relevant. Decide on a lowest score you accept, and choose it by testing with real questions.
+"""
+picture = ["question", "turn into numbers", "compare with every piece", "closest pieces + scores"]
+change = "Ask \"How do I send back a lamp?\" The word return is gone, and the score falls. This is the limit of matching words."
+[predict]
+question = "The handbook says nothing about bread. You search for bread and ask for 2 pieces. How many come back?"
+options = ["0", "2"]
+answer = 1
+why = "The store returns the closest it has. It does not judge whether they are useful."
+[run]
+code = '''
+from langchain_core.documents import Document
+from langchain_core.vectorstores import InMemoryVectorStore
+from wordvectors import WordVectors
+
+store = InMemoryVectorStore(WordVectors())
+store.add_documents([
+    Document(page_content="A lamp can be returned within 7 days.", metadata={"source": "returns.txt"}),
+    Document(page_content="Delivery to Pune takes 3 days.", metadata={"source": "delivery.txt"}),
+    Document(page_content="The shop opens at 10.", metadata={"source": "hours.txt"}),
+])
+
+for piece, score in store.similarity_search_with_score("Can a lamp be returned?", k=2):
+    print(round(score, 2), piece.metadata["source"], "|", piece.page_content)
+'''
+[break]
+code = '''
+from langchain_core.documents import Document
+from langchain_core.vectorstores import InMemoryVectorStore
+from wordvectors import WordVectors
+
+store = InMemoryVectorStore(WordVectors())
+store.add_documents([Document(page_content="A lamp can be returned within 7 days.")])
+found = store.similarity_search("Do you sell bread?", k=1)
+print("found", len(found), "piece:", found[0].page_content)
+'''
+expect = "WrongResult"
+shows = "found 1 piece: A lamp"
+why = "Nothing matched, but the store still returned its closest piece. If you pass that to a model, it may build an answer about bread from a rule about lamps."
+[exercise]
+task = """
+Write `find(store, question, lowest, most=3)`. It returns a list of dictionaries such as `{"text": "...", "source": "returns.txt"}`, best first.
+
+Leave out pieces with a score below lowest. Return at most `most` results, and at most one from each source: the best one. Pieces from the same source must not use up places that other sources could fill.
+
+You may ask the store for up to 50 pieces.
+"""
+starter = '''
+def find(store, question, lowest, most=3):
+    results = []
+    for piece in store.similarity_search(question, k=most):
+        results.append({"text": piece.page_content, "source": piece.metadata["source"]})
+    return results
+'''
+solution = '''
+def find(store, question, lowest, most=3):
+    """Return the best piece of each source that is close enough."""
+    results, used = [], []
+    for piece, score in store.similarity_search_with_score(question, k=50):
+        source = piece.metadata["source"]
+        if score < lowest or source in used:
+            continue
+        used.append(source)
+        results.append({"text": piece.page_content, "source": source})
+    return results[:most]
+'''
+tests = '''
+from langchain_core.documents import Document
+from langchain_core.vectorstores import InMemoryVectorStore
+from wordvectors import WordVectors
+store = InMemoryVectorStore(WordVectors())
+rows = [("lamp return days", "a"), ("lamp return days money", "a"), ("lamp return shop door", "a"), ("lamp shop window glass", "b"), ("lamp one two three four five", "c"), ("bread", "d")]
+store.add_documents([Document(page_content=t, metadata={"source": s}) for t, s in rows])
+find = ns["find"]
+got = find(store, "lamp return days", 0.05)
+assert [g["source"] for g in got] == ["a", "b", "c"], f"Each source should appear once, best first: a, b, c. Got {[g['source'] for g in got]}."
+assert got[0] == {"text": "lamp return days", "source": "a"}, f"For source a, the best piece should be used. Got {got[0]}."
+got = [g["source"] for g in find(store, "lamp return days", 0.25)]
+assert got == ["a", "b"], f"With lowest 0.25, source c should be left out, and a and b should stay. Got {got}."
+got = [g["source"] for g in find(store, "lamp return days", 0.05, most=2)]
+assert got == ["a", "b"], f"With most=2 the result should have the two best sources, a and b. Got {got}."
+edge = dict((p.metadata["source"], s) for p, s in reversed(store.similarity_search_with_score("lamp return days", k=50)))["c"]
+assert [g["source"] for g in find(store, "lamp return days", edge)] == ["a", "b", "c"], "A piece with a score of exactly lowest should be kept."
+crowd = InMemoryVectorStore(WordVectors())
+crowd.add_documents([Document(page_content=f"lamp return days {x}", metadata={"source": "a"}) for x in range(40)] + [Document(page_content=t, metadata={"source": s}) for t, s in rows[3:5]])
+got = [g["source"] for g in find(crowd, "lamp return days", 0.05)]
+assert got == ["a", "b", "c"], f"Source a has 40 good pieces here, and they should not push out b and c. Got {got}."
+assert find(store, "purple rain", 0.1) == [], f"A question about something else should find nothing. It found {find(store, 'purple rain', 0.1)}."
+'''
+hints = ["Ask the store for many pieces with their scores, then choose from them yourself.", "Keep a list of the sources you have used. Skip a piece when its score is too low or its source is already in the list.", "Cut the list to size at the very end, with results[:most]."]
+[[recall]]
+q = "What is an embedding?"
+a = "A list of numbers for a text. Texts that are alike get lists that are alike."
+[[recall]]
+q = "Why set a lowest score?"
+a = "The store always returns its closest pieces, even when none is about the question."

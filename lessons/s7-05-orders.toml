@@ -1,0 +1,258 @@
+id = "s7-05"
+stage = 7
+gate = true
+title = "Order desk that recovers"
+needs = "scripted"
+terms = ["compensation"]
+problem = "An order takes several actions in different systems: reserve the items, take the money, send the parcel. When the third fails, the first two have already happened. Somebody has to put things right."
+explain = """
+You cannot undo the outside world, but you can do the opposite: release what was reserved, return what was paid. This is called compensation.
+
+Plan the way back together with the way forward. For each action, ask what must happen if a later one fails. Some things have no way back, such as a parcel that is on its way. Do those last.
+
+Keep a list of what has really been done, in the state. Without it, you do not know what to undo.
+"""
+picture = ["reserve each item", "approval, if large", "pay, then send", "failed: undo what was done"]
+change = "Put sofa first in the order. Now nothing was reserved before the failure, so there is nothing to release."
+[predict]
+question = "The payment worked, but the parcel service is down after three tries. What do you do?"
+options = ["Release the items and say it failed", "Keep everything and let a person send it"]
+answer = 1
+why = "The customer has paid. The goods must stay reserved for them, and a person can send the parcel."
+[run]
+code = '''
+stock = {"lamp": 1, "sofa": 0}
+reserved = []
+
+def reserve(item):
+    if stock[item] == 0:
+        return False
+    stock[item] -= 1
+    reserved.append(item)
+    return True
+
+for item in ("lamp", "sofa"):
+    if not reserve(item):
+        print("no", item, "- releasing", reserved)
+        for done in reserved:
+            stock[done] += 1
+        break
+print(stock)
+'''
+[break]
+code = '''
+stock = {"lamp": 0, "sofa": 0}      # the lamp was reserved, the sofa was not available
+order = ["lamp", "sofa"]
+
+for item in order:                  # releases everything in the order
+    stock[item] += 1
+print(stock)
+'''
+expect = "WrongResult"
+shows = "{'lamp': 1, 'sofa': 1}"
+why = "The sofa was never reserved, so releasing it invents a sofa. Undo only what was really done."
+[exercise]
+task = """
+Write `build(model, shop, saver)`, which returns a compiled graph. The caller gives id, items (from names to counts) and amount. The result has status and message.
+
+shop has these methods. `reserve(key, item, count)` and `pay(key, amount)` return True or False. `release(key)` and `send(key)` return nothing. Any of them may raise a ConnectionError: try each call up to 3 times, always with the same key.
+
+Reserve the items in order, with the key `id/item`, such as `A7/lamp`. The keys for paying and sending are `A7/pay` and `A7/send`. release takes the key of the reservation.
+
+If a reservation returns False or keeps failing, release those that returned True, and status is `out of stock`. An amount above 5000 then pauses with id and amount. Exactly `approve` continues. Exactly `reject` releases everything, with status `cancelled`. Other answers ask again.
+
+If paying returns False or keeps failing, release everything, and status is `payment failed`. If sending keeps failing, release nothing, and status is `paid, not sent`. Otherwise status is `sent`. If a release keeps failing, continue with the others.
+
+At the end, always, the model writes a message to the customer. Its call contains id and status. Use its words only if they contain the id; if they do not, or the model fails, message is `Order A7: sent`, with the real id and status.
+
+After a restart, with a new saver on the same file, a waiting order must continue. No finished action may be repeated.
+"""
+starter = '''
+def build(model, shop, saver):
+    pass
+'''
+solution = '''
+from typing import TypedDict
+from langgraph.graph import StateGraph, START, END
+from langgraph.types import interrupt
+
+class Order(TypedDict):
+    id: str
+    items: dict
+    amount: int
+    reserved: list
+    status: str
+    message: str
+
+def three_times(action, *values):
+    """Return the action's answer, or None when it keeps failing."""
+    for _ in range(3):
+        try:
+            answer = action(*values)
+            return True if answer is None else answer
+        except ConnectionError:
+            continue
+    return None
+
+def build(model, shop, saver):
+    """An order that is finished, or put right."""
+
+    def reserve(state: Order):
+        done = state.get("reserved", [])
+        item = list(state["items"])[len(done)]
+        key = f"{state['id']}/{item}"
+        if three_times(shop.reserve, key, item, state["items"][item]) is True:
+            done = done + [key]
+            return {"reserved": done, "status": "reserving" if len(done) < len(state["items"]) else "reserved"}
+        return {"reserved": done, "status": "out of stock"}
+
+    def approve(state: Order):
+        question = {"id": state["id"], "amount": state["amount"]}
+        while True:
+            answer = interrupt(question)
+            if answer == "approve":
+                return {"status": "approved"}
+            if answer == "reject":
+                return {"status": "cancelled"}
+
+    def pay(state: Order):
+        good = three_times(shop.pay, f"{state['id']}/pay", state["amount"]) is True
+        return {"status": "paid" if good else "payment failed"}
+
+    def send(state: Order):
+        good = three_times(shop.send, f"{state['id']}/send")
+        return {"status": "sent" if good else "paid, not sent"}
+
+    def undo(state: Order):
+        for key in state["reserved"]:
+            three_times(shop.release, key)
+
+    def tell(state: Order):
+        plain = f"Order {state['id']}: {state['status']}"
+        try:
+            words = model.invoke(f"Write one friendly line to the customer. {plain}").content
+        except Exception:
+            return {"message": plain}
+        return {"message": words if state["id"] in words else plain}
+
+    def choose(state: Order):
+        status = state["status"]
+        if status == "reserving":
+            return "reserve"
+        if status == "reserved":
+            return "approve" if state["amount"] > 5000 else "pay"
+        return {"approved": "pay", "paid": "send"}.get(status, "undo")
+
+    plan = StateGraph(Order)
+    for name, step in {"reserve": reserve, "approve": approve, "pay": pay, "send": send, "undo": undo, "tell": tell}.items():
+        plan.add_node(name, step)
+    plan.add_edge(START, "reserve")
+    plan.add_conditional_edges("reserve", choose, ["reserve", "approve", "pay", "undo"])
+    plan.add_conditional_edges("approve", choose, ["pay", "undo"])
+    plan.add_conditional_edges("pay", choose, ["send", "undo"])
+    plan.add_edge("send", "tell")
+    plan.add_edge("undo", "tell")
+    plan.add_edge("tell", END)
+    return plan.compile(checkpointer=saver).with_config(recursion_limit=200)
+'''
+tests = '''
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.checkpoint.sqlite import SqliteSaver
+from langgraph.types import Command
+from scripted import ScriptedModel
+class Shop:
+    def __init__(self, no=(), fail=None):
+        self.no, self.fail, self.log, self.tries = set(no), dict(fail or {}), [], []
+    def _do(self, what, key):
+        self.tries.append((what, key))
+        if self.fail.get((what, key), 0) > 0:
+            self.fail[(what, key)] -= 1
+            raise ConnectionError("down")
+        if key in self.no:
+            return False
+        self.log.append((what, key))
+        return True
+    def reserve(self, key, item, count):
+        assert key.endswith("/" + item) and count in (1, 2), "reserve received the wrong item or count."
+        return self._do("reserve", key)
+    def pay(self, key, amount):
+        return self._do("pay", key)
+    def release(self, key):
+        self._do("release", key)
+    def send(self, key):
+        self._do("send", key)
+def s(n):
+    return {"configurable": {"thread_id": n}}
+R = [("reserve", "A7/lamp"), ("reserve", "A7/cup")]
+U = [("release", "A7/lamp"), ("release", "A7/cup")]
+P, D = ("pay", "A7/pay"), ("send", "A7/send")
+order = {"id": "A7", "items": {"lamp": 1, "cup": 2}, "amount": 5000}
+def go(shop, reply="Order A7 news", amount=5000, answers=()):
+    m = ScriptedModel(replies=[reply] if reply is not None else [])
+    g = ns["build"](m, shop, InMemorySaver())
+    assert g is not None, "build should return a compiled graph."
+    try:
+        out = g.invoke({**order, "amount": amount}, s("1"))
+        for i, a in enumerate(answers):
+            assert "__interrupt__" in out, "An amount above 5000 should pause until the answer is approve or reject." if i == 0 else f"The answer {answers[i - 1]!r} is not exactly approve or reject, so the graph should ask again. It went on, and status was {out.get('status')!r}."
+            out = g.invoke(Command(resume=a), s("1"))
+    except ConnectionError:
+        raise AssertionError("A ConnectionError from the shop reached the caller.")
+    return out, m
+def check(n, name, shop, status, log, **k):
+    out, m = go(shop, **k)
+    assert out.get("status") == status, f"{n}. When {name}, status should be {status!r}, but it was {out.get('status')!r}."
+    done = [x for x in shop.log if x[0] != "release"], sorted(x for x in shop.log if x[0] == "release")
+    want = [x for x in log if x[0] != "release"], sorted(x for x in log if x[0] == "release")
+    assert done == want, f"{n}. When {name}, the finished actions should be {log}, but they were {shop.log}."
+    seen = " ".join(str(x.content) for x in m.seen[0])
+    assert "A7" in seen and status in seen, f"{n}. When {name}, the model's call should contain id and status."
+    return out
+check(1, "all goes well", Shop(), "sent", R + [P, D])
+def tried(n, shop, step, times):
+    assert shop.tries.count(step) == times, f"{n}. {step[0]} with the key {step[1]} should be tried {times} times, but it was tried {shop.tries.count(step)} times."
+sh = Shop(no=["A7/cup"])
+check(2, "the second item is missing", sh, "out of stock", [R[0], U[0]])
+tried(2, sh, R[1], 1)
+check(3, "the first item is missing", Shop(no=["A7/lamp"]), "out of stock", [])
+sh = Shop(no=["A7/pay"])
+check(4, "the payment is refused", sh, "payment failed", R + U)
+tried(4, sh, P, 1)
+check(5, "every kind of call fails twice", Shop(fail={R[0]: 2, P: 2, D: 2}), "sent", R + [P, D])
+sh = Shop(fail={R[1]: 9})
+check(6, "reserving keeps failing", sh, "out of stock", [R[0], U[0]])
+tried(6, sh, R[1], 3)
+sh = Shop(fail={P: 9})
+check(7, "paying keeps failing", sh, "payment failed", R + U)
+assert sh.tries.count(P) == 3, f"8. pay should be tried 3 times, but it was tried {sh.tries.count(P)} times."
+sh = Shop(fail={D: 9})
+check(9, "sending keeps failing", sh, "paid, not sent", R + [P])
+tried(9, sh, D, 3)
+sh = Shop(no=["A7/pay"], fail={U[0]: 9})
+check(10, "one release keeps failing", sh, "payment failed", R + [U[1]])
+tried(10, sh, U[0], 3)
+check(11, "a large order is approved", Shop(), "sent", R + [P, D], amount=5001, answers=["yes", "Approve", "approve"])
+check(12, "a large order is rejected", Shop(), "cancelled", R + U, amount=9000, answers=["Reject", "reject"])
+out, _ = go(Shop())
+assert out.get("message") == "Order A7 news", f"13. Good words from the model should be used. The message was {out.get('message')!r}."
+for reply in ("Your order is fine", None):
+    out, _ = go(Shop(), reply=reply)
+    assert out.get("message") == "Order A7: sent", f"14. Without the id, or when the model fails, the message should be 'Order A7: sent'. It was {out.get('message')!r}."
+out, _ = go(Shop(no=["A7/pay"]), reply=None)
+assert out.get("message") == "Order A7: payment failed", f"14. When the model fails, the message needs the real status, here 'Order A7: payment failed'. It was {out.get('message')!r}."
+sh = Shop()
+with SqliteSaver.from_conn_string("o.db") as saver:
+    out = ns["build"](ScriptedModel(replies=[]), sh, saver).invoke({**order, "amount": 8000}, s("big"))
+    q = out["__interrupt__"][0].value
+    assert (q.get("id"), q.get("amount")) == ("A7", 8000), f"15. The question should contain id and amount. It is {q}."
+with SqliteSaver.from_conn_string("o.db") as saver:
+    out = ns["build"](ScriptedModel(replies=["A7 ok"]), sh, saver).invoke(Command(resume="approve"), s("big"))
+assert out.get("status") == "sent" and sh.log == R + [P, D], f"16. After a restart, status was {out.get('status')!r} and the actions were {sh.log}."
+'''
+hints = ["See the lessons on interrupts, failures and doing it once. Draw the way back before you write the way forward.", "One helper that tries an action three times and tells you whether it worked saves a lot of code. Think about methods that return nothing.", "Keep the keys that were really reserved in the state. Undo uses only that list. Paying and pausing belong in separate steps."]
+[[recall]]
+q = "What is compensation?"
+a = "Doing the opposite of an action that has already happened, because it cannot be undone."
+[[recall]]
+q = "Which action should come last?"
+a = "The one that has no way back."

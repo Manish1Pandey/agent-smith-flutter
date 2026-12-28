@@ -1,0 +1,193 @@
+id = "s1-07"
+stage = 1
+title = "Answers a program can use"
+needs = "scripted"
+terms = ["structured output"]
+problem = "You ask how urgent a message is, and the model replies: \"I'd say this seems fairly urgent!\" A person understands that. Your program needs True or False."
+explain = """
+Structured output means asking for the answer in a fixed shape, usually JSON, instead of ordinary sentences.
+
+Describe the shape with a Pydantic class, as you did in Stage 0. Then `Ticket.model_validate_json(text)` reads the JSON and checks it in one step. If something is missing or wrong, it raises a ValidationError.
+
+Never skip that check. A model may add a chatty sentence, forget a label or invent a value.
+
+When the check fails, you can send the error back and ask again. `except ValidationError as error:` keeps the error under the name error, so you can put it in a text with {error}. Limit the tries, because a model may never get it right. Many models have a built-in way to do this, and LangChain will use it for you in the next stage.
+
+To show the model an example of the JSON inside an f-string, write each curly bracket twice: `f"Reply like {{ }}"` sends { }. A single one would mean a variable.
+
+Pydantic checks the shape, not the truth. `amount: 900` can be a perfect number and still be the wrong one.
+"""
+picture = ["ask for JSON", "check the shape", "good: use it | bad: show the error, ask again"]
+change = "Remove urgent from the scripted reply. Read the error: it names the missing label."
+[predict]
+question = "The reply is valid JSON with amount 900, but the customer wrote 90. Does Pydantic notice?"
+options = ["Yes", "No"]
+answer = 1
+why = "900 is a whole number, so the shape is fine. Pydantic never saw the customer's message."
+[run]
+code = '''
+from pydantic import BaseModel
+from scripted import ScriptedModel
+
+class Ticket(BaseModel):
+    customer: str
+    amount: int
+    urgent: bool
+
+model = ScriptedModel(replies=['{"customer": "Asha", "amount": 90, "urgent": true}'])
+reply = model.invoke("Reply only with JSON for customer, amount and urgent: Asha needs 90 back today")
+
+ticket = Ticket.model_validate_json(reply.content)
+if ticket.urgent:
+    print(f"Call {ticket.customer} now about {ticket.amount}")
+'''
+[break]
+code = '''
+from pydantic import BaseModel
+
+class Ticket(BaseModel):
+    customer: str
+    amount: int
+
+Ticket.model_validate_json('Sure! Here it is: {"customer": "Asha", "amount": 90}')
+'''
+expect = "ValidationError"
+why = "The friendly words before the JSON make the whole text invalid. This happens with real models, so plan for it."
+[exercise]
+task = """
+Write `read_ticket(model, text, tries=3)`, using the Ticket class given.
+
+Ask the model for the ticket, with text somewhere in the messages. If the reply fits, return the Ticket. If it does not, ask again, and include the text, the bad reply and the error in the new call.
+
+Call the model at most tries times. If no reply fits, return None.
+"""
+starter = '''
+from pydantic import BaseModel, ValidationError
+
+class Ticket(BaseModel):
+    customer: str
+    amount: int
+
+def read_ticket(model, text, tries=3):   # tries is 3, unless the caller gives another number
+    reply = model.invoke(f"Reply only with JSON for customer and amount: {text}")
+    return Ticket.model_validate_json(reply.content)
+'''
+solution = '''
+from pydantic import BaseModel, ValidationError
+
+class Ticket(BaseModel):
+    customer: str
+    amount: int
+
+def read_ticket(model, text, tries=3):
+    """Ask until the reply fits Ticket, or give up."""
+    messages = [("human", f"Reply only with JSON for customer and amount: {text}")]
+    for _ in range(tries):
+        reply = model.invoke(messages)
+        try:
+            return Ticket.model_validate_json(reply.content)
+        except ValidationError as error:
+            messages = messages + [reply, ("human", f"That did not fit. Fix it: {error}")]
+    return None
+'''
+tests = '''
+from scripted import ScriptedModel
+job, good = ns["read_ticket"], '{"customer": "Asha", "amount": 90}'
+model = ScriptedModel(replies=[good])
+ticket = job(model, "Asha wants 90")
+assert isinstance(ticket, ns["Ticket"]) and (ticket.customer, ticket.amount) == ("Asha", 90), f"Got {ticket!r}."
+assert "Asha wants 90" in str([m.content for m in model.seen[0]]), "The customer's text did not reach the model."
+model = ScriptedModel(replies=["Sure thing!", '{"customer": "Asha", "amount": "lots"}', good])
+try:
+    ticket = job(model, "Asha wants 90")
+except Exception as e:
+    raise AssertionError(f"A bad reply should lead to another try, but it stopped with {type(e).__name__}.")
+assert ticket is not None and ticket.amount == 90, "The third reply was good, but it was not used."
+second = " ".join(str(m.content) for m in model.seen[1])
+assert "Sure thing!" in second, "The second call should include the bad reply."
+assert "Asha wants 90" in second, "The second call should still include the customer's text."
+third = " ".join(str(m.content) for m in model.seen[2])
+assert ("invalid json" in second.lower() or "expecting value" in second.lower()) and "valid integer" in third, "The new call should include the error itself, not only a sentence that says there was one."
+model = ScriptedModel(replies=["no"] * 9)
+assert job(model, "x", tries=2) is None, "When no reply fits, return None."
+assert len(model.seen) == 2, f"tries was 2, but the model was called {len(model.seen)} times."
+'''
+hints = ["Keep a list of messages that grows with each failed try.", "Put the check inside try, and catch ValidationError as error. `return` inside the loop ends everything when the reply fits.", "In the except part, make messages longer with the reply and a human message that contains the error. After the loop, return None."]
+[[recall]]
+q = "Why check a model's JSON when you asked for the right shape?"
+a = "The model may add words, miss labels or use the wrong kind of value."
+[[recall]]
+q = "What can a shape check not tell you?"
+a = "Whether the values are true."
+
+[real]
+cases = 6
+goal = 5
+hidden_cases = 4
+hidden_goal = 3
+task = """
+This `read_ticket` passes every check in Build. Every reply will have the right shape. Now see whether the values are right.
+
+Six customers write as people really do. customer is the first name of the person who should get the money. amount is what should go back to them, which is not always the price they mention.
+
+Change the words sent to the model, until at least 5 of 6 are good. Inside an f-string, write {{ and }} for real curly brackets.
+"""
+starter = '''
+from pydantic import BaseModel, ValidationError
+
+class Ticket(BaseModel):
+    customer: str
+    amount: int
+
+def read_ticket(model, text, tries=3):
+    """Ask until the reply fits Ticket, or give up."""
+    messages = [("human", f"Reply only with JSON for customer and amount: {text}")]
+    for _ in range(tries):
+        reply = model.invoke(messages)
+        try:
+            return Ticket.model_validate_json(reply.content)
+        except ValidationError as error:
+            messages = messages + [reply, ("human", f"That did not fit. Fix it: {error}")]
+    return None
+'''
+solution = '''
+from pydantic import BaseModel, ValidationError
+
+class Ticket(BaseModel):
+    customer: str
+    amount: int
+
+def read_ticket(model, text, tries=3):
+    """Ask until the reply fits Ticket, or give up."""
+    messages = [("human", f"""A customer wrote to our shop. Reply only with JSON like {{"customer": "Asha", "amount": 90}}.
+customer: the first name of the person who should get the money.
+amount: the rupees that should go back to them, as a whole number. It is not always the price. Work it out when needed.
+Message: {text}""")]
+    for _ in range(tries):
+        reply = model.invoke(messages)
+        try:
+            return Ticket.model_validate_json(reply.content)
+        except ValidationError as error:
+            messages = messages + [reply, ("human", f"That did not fit. Fix it: {error}")]
+    return None
+'''
+score = '''
+def check(text, name, amount, about=None):
+    def ask():
+        t = ns["read_ticket"](model, text)
+        return "None" if t is None else f"{t.customer}, {t.amount}"
+    case(text, ask, lambda got: got.lower() == f"{name}, {amount}".lower() or f"We needed {name}, {amount}.", about=about)
+check("Asha here. Please return the 900 I paid for the lamp.", "Asha", 900)
+check("I am Ravi. The bill said 900 but you took 1,200 from my card. I want the difference back.", "Ravi", 300)
+check("hi its meera, send back two hundred and fifty rupees pls", "Meera", 250)
+check("My name is Omar. I bought 3 cups for 150 each. One came broken, refund that one.", "Omar", 150)
+check("I am writing for my mother, Lata. She paid 700 and should get it back. Thanks, Kiran", "Lata", 700)
+check("Zoya. Order 4411, paid 2000 on 12 May, need all of it back.", "Zoya", 2000)
+'''
+hidden = '''
+check("This is Nila. The shelf said 500 and I was charged 650. Return what was too much.", "Nila", 150, "an amount that must be worked out")
+check("hello, farid here. one thousand two hundred rupees should come back to me", "Farid", 1200, "an amount written in words")
+check("I am Dev. My neighbour Sara cannot type, so I write for her. She must get her 320 back.", "Sara", 320, "a person who writes for somebody else")
+check("Tara, order 88, 3 May. I paid 450 and need all of it back.", "Tara", 450, "a message with several numbers")
+'''
+why = "The Ticket class checks only the shape. A wrong amount is still a whole number, so it passes. Say what each field means, not only what it is called. For money, also check the amount against your own records in code."

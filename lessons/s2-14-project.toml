@@ -1,0 +1,352 @@
+id = "s2-14"
+stage = 2
+gate = true
+title = "Document helper"
+needs = "scripted"
+terms = []
+problem = "The shop wants a helper on its website. It should answer from the shop's own pages, remember each customer, show where answers come from, and never run forever or make things up without being noticed."
+explain = """
+Everything you need is in this stage. Passing this project opens LangGraph.
+
+Plan before you write. What is created once, when the helper starts? What must be fresh for every question? What belongs to one customer? Most mistakes in projects like this come from mixing up those three.
+
+Many things can go wrong: the model fails, the limit is reached, or a source does not exist. Give the customer the same safe answer each time. It is honest, it says what happens next, and nothing unchecked slips through.
+
+Build it in this order: search alone, then the agent, then memory, then the checks. Print what the model received at each stage.
+"""
+picture = ["pages: cut and stored once", "customer: own thread", "agent: search and answer", "code: check the sources"]
+change = "Search for sofas instead. The best piece changes, and its source comes with it."
+[predict]
+question = "Customer A's question finds returns.txt. Then customer B gets an answer that cites returns.txt without any search. Should it be accepted?"
+options = ["Yes, the page exists", "No, it was not found for this question"]
+answer = 1
+why = "The model named a page it had not read in this run. The list of found sources must start empty for every question."
+[run]
+code = '''
+from langchain_core.documents import Document
+from langchain_core.vectorstores import InMemoryVectorStore
+from wordvectors import WordVectors
+
+store = InMemoryVectorStore(WordVectors())
+store.add_documents([
+    Document(page_content="Lamps can be returned within 7 days.", metadata={"source": "returns.txt"}),
+    Document(page_content="Sofas are repaired for free for one year.", metadata={"source": "repairs.txt"}),
+])
+for piece, score in store.similarity_search_with_score("lamps returned", k=1):
+    print(f"{score:.2f} [{piece.metadata['source']}] {piece.page_content}")
+'''
+[break]
+code = '''
+found = set()     # made once, shared by everyone
+
+def answer(source_found, source_cited):
+    if source_found:
+        found.add(source_found)
+    return source_cited in found
+
+print(answer("returns.txt", "returns.txt"))
+print("second customer, no search, accepted:", answer(None, "returns.txt"))
+'''
+expect = "WrongResult"
+shows = "accepted: True"
+why = "found was created once and never emptied, so one customer's search made another customer's answer look checked."
+[exercise]
+task = """
+Write a class Helper. `Helper(model, pages)` gets a dictionary from page names to texts, such as `{"returns.txt": "..."}`. `ask(customer, question)` returns `{"answer": "...", "sources": [...]}`.
+
+Search: cut each page into paragraphs at empty lines. Give the agent one tool called `search` with one input, `words`. It uses WordVectors, returns at most 3 paragraphs with a score of at least 0.2, best first, each on its own line as `[returns.txt] text`. If there are none, it returns `Nothing found.`
+
+Memory: each customer has a separate conversation that continues between questions.
+
+Limits: the model is called at most 5 times for one question. If the limit is reached, use the failure answer below.
+
+Checks: accept an answer only if it names at least one source and search returned every source it names during this question. List each source once, in alphabetical order. Otherwise return `I could not confirm that. A colleague will help you.` with an empty list.
+
+If the model fails with an error, return that same failure answer. The customer must be able to ask again afterwards.
+"""
+starter = '''
+import re
+from langchain.agents import create_agent
+from langchain.tools import tool
+from langchain_core.vectorstores import InMemoryVectorStore
+from langgraph.checkpoint.memory import InMemorySaver
+from wordvectors import WordVectors
+
+class Helper:
+    def __init__(self, model, pages):
+        self.model = model
+        self.pages = pages
+
+    def ask(self, customer, question):
+        return {"answer": "", "sources": []}
+'''
+solution = '''
+import re
+from langchain.agents import create_agent
+from langchain.agents.middleware import ModelCallLimitMiddleware
+from langchain.tools import tool
+from langchain_core.documents import Document
+from langchain_core.vectorstores import InMemoryVectorStore
+from langgraph.checkpoint.memory import InMemorySaver
+from wordvectors import WordVectors
+
+FAILED = "I could not confirm that. A colleague will help you."
+
+class Helper:
+    """Answers from the shop's pages and checks every source."""
+
+    def __init__(self, model, pages):
+        self.model = model
+        self.memory = InMemorySaver()
+        self.store = InMemoryVectorStore(WordVectors())
+        pieces = []
+        for source, text in pages.items():
+            for paragraph in text.split("\n\n"):
+                if paragraph.strip():
+                    pieces.append(Document(page_content=paragraph.strip(), metadata={"source": source}))
+        self.store.add_documents(pieces)
+
+    def ask(self, customer, question):
+        found = set()
+
+        @tool
+        def search(words: str) -> str:
+            """Search the shop's pages. Use it before you answer."""
+            lines = []
+            for piece, score in self.store.similarity_search_with_score(words, k=3):
+                if score >= 0.2:
+                    source = piece.metadata["source"]
+                    found.add(source)
+                    lines.append(f"[{source}] {piece.page_content}")
+            return "\n".join(lines) or "Nothing found."
+
+        agent = create_agent(
+            self.model, tools=[search], checkpointer=self.memory,
+            system_prompt="Answer only from the search, and name each source like [page.txt].",
+            middleware=[ModelCallLimitMiddleware(run_limit=5)],
+        )
+        try:
+            result = agent.invoke({"messages": [("human", question)]}, {"configurable": {"thread_id": customer}})
+        except Exception:
+            return {"answer": FAILED, "sources": []}
+        answer = result["messages"][-1].content
+        cited = set(re.findall(r"\[(.+?)\]", answer))
+        if not cited or not cited <= found:
+            return {"answer": FAILED, "sources": []}
+        return {"answer": answer, "sources": sorted(cited)}
+'''
+tests = '''
+from scripted import ScriptedModel, call_tool
+pages = {"returns.txt": "Lamps can be returned within 7 days.\n\nSofas stay sold.", "hours.txt": "The shop opens at 10.", "care.txt": "Clean lamps with a dry cloth."}
+failed = {"answer": "I could not confirm that. A colleague will help you.", "sources": []}
+Helper = ns["Helper"]
+def s(words, i="1"):
+    return call_tool("search", call_id=i, words=words)
+model = ScriptedModel(replies=[s("lamps returned"), "Within 7 days [returns.txt].", s("shop opens", "2"), "At 10 [hours.txt].", "7 days [returns.txt]."])
+h = Helper(model, pages)
+got = h.ask("asha", "Return a lamp?")
+want = {"answer": "Within 7 days [returns.txt].", "sources": ["returns.txt"]}
+after = f" search gave the model {model.seen[1][-1].content!r}." if len(model.seen) > 1 else ""
+assert got == want, f"search should return a line from returns.txt, and the model names this page. So ask should return {want}. It returned {got}.{after}"
+lines = str(model.seen[1][-1].content).splitlines()
+assert lines and lines[0] == "[returns.txt] Lamps can be returned within 7 days.", f"For the words 'lamps returned', the first line should be '[returns.txt] Lamps can be returned within 7 days.' search returned {lines}."
+assert not any("Sofas" in l for l in lines), f"The paragraph about sofas does not fit the words 'lamps returned'. It is a paragraph of its own, with a score below 0.2, so it should not come. search returned {lines}."
+got = h.ask("asha", "When do you open?")
+seen = [str(m.content) for m in model.seen[2]]
+assert "Return a lamp?" in seen and "When do you open?" in seen, "Asha's earlier question was not remembered."
+assert got == {"answer": "At 10 [hours.txt].", "sources": ["hours.txt"]}, f"The second answer names only hours.txt, and search returned it. So sources should be ['hours.txt'], with the answer 'At 10 [hours.txt].' ask returned {got}."
+got = h.ask("ravi", "Return?")
+assert "Return a lamp?" not in [str(m.content) for m in model.seen[4]], "Ravi's conversation contains Asha's messages."
+assert got == failed, f"This answer cited a page that was not searched for in this question. Got {got}."
+for name, replies in [("a made-up source", [s("lamps"), "Yes [law.pdf]."]), ("no source", [s("lamps"), "Yes."]), ("one bad source out of two", [s("lamps"), "Yes [care.txt] [law.pdf]."])]:
+    got = Helper(ScriptedModel(replies=replies), pages).ask("a", "q")
+    assert got == failed, f"An answer with {name} should fail the check. Got {got}."
+got = Helper(ScriptedModel(replies=[s("lamps returned"), s("shop opens", "2"), "Yes [returns.txt] [hours.txt]."]), pages).ask("a", "q")
+assert got["sources"] == ["hours.txt", "returns.txt"], f"The answer names a page from each of two searches in one question. sources should be ['hours.txt', 'returns.txt'], in alphabetical order. It was {got['sources']}."
+got = Helper(ScriptedModel(replies=[s("lamps returned"), "Yes [returns.txt]. Really [returns.txt]."]), pages).ask("a", "q")
+assert got["sources"] == ["returns.txt"], f"A source that is named twice should be listed once. Sources were {got['sources']}."
+def search(words):
+    m = ScriptedModel(replies=[s(words), "Sorry."])
+    Helper(m, more).ask("a", "q")
+    return m.seen[1][-1].content.splitlines()
+more = {"lamp.txt": "\n\n".join(["Blue lamp shade glass table chair.", "Blue lamp shade.", "Blue lamp.", "Blue lamp shade glass table.", "Blue lamp shade glass."]),
+ "vase.txt": "Green vase one two three four five six.\n\nGreen " + " ".join(f"word{i}" for i in range(40)) + ".\n\nGreen " + " ".join(f"leaf{i}" for i in range(15)) + "."}
+got = search("blue lamp")
+assert got == ["[lamp.txt] Blue lamp.", "[lamp.txt] Blue lamp shade.", "[lamp.txt] Blue lamp shade glass."], f"search should give the 3 best paragraphs, best first. It gave {got}."
+got = search("green")
+want = ["[vase.txt] Green vase one two three four five six.", "[vase.txt] Green " + " ".join(f"leaf{i}" for i in range(15)) + "."]
+assert got == want, f"Three paragraphs hold the word green. Their scores are 0.35, 0.25 and 0.16, so only the first two reach 0.2. search should give {want}. It gave {got}."
+m = ScriptedModel(replies=[s("purple rain"), "Sorry."])
+Helper(m, pages).ask("a", "q")
+assert m.seen[1][-1].content == "Nothing found.", f"Unrelated words should give Nothing found. They gave {m.seen[1][-1].content!r}."
+m = ScriptedModel(replies=[s("lamps", str(i)) for i in range(20)])
+got = Helper(m, pages).ask("a", "q")
+assert got == failed and len(m.seen) == 5, f"An endless model should be called 5 times and give the failure answer. It was called {len(m.seen)} times and gave {got}."
+m = ScriptedModel(replies=[])
+h = Helper(m, pages)
+try:
+    got = h.ask("a", "q")
+except Exception as e:
+    raise AssertionError(f"When the model fails, return the failure answer. It stopped with {type(e).__name__}.")
+assert got == failed, f"When the model fails, it returned {got}."
+m.replies.extend([s("lamps returned"), "7 days [returns.txt]."])
+assert h.ask("a", "again")["sources"] == ["returns.txt"], "After a model failure, the customer could not ask again."
+'''
+hints = ["Look at the last three lessons and the chat memory lesson. Each requirement comes from one of them.", "Make the store and the memory once in __init__. Make found, the tool and the agent inside ask. They can use the same memory every time.", "ModelCallLimitMiddleware(run_limit=5) ends politely with a message that has no source, so your check already turns it into the failure answer."]
+[[recall]]
+q = "What must be fresh for every question in this helper?"
+a = "The set of sources that were found, so that one question cannot vouch for another."
+[[recall]]
+q = "Why return the same safe answer for every kind of failure?"
+a = "The customer gets something honest and useful, and nothing unchecked slips through."
+
+[real]
+cases = 6
+goal = 5
+hidden_cases = 5
+hidden_goal = 4
+task = """
+Your project is passed. Now real customers arrive. This is one good answer to the project, and with the real model it still does badly. Read why in the results, before you change anything.
+
+Asha asks three questions in one conversation, and the second makes sense only after the first. Ravi asks three others, and no page answers his last one.
+
+Improve the helper until at least 5 of 6 are good. You can also press `Use my Build code` and improve your own.
+"""
+starter = '''
+import re
+from langchain.agents import create_agent
+from langchain.agents.middleware import ModelCallLimitMiddleware
+from langchain.tools import tool
+from langchain_core.documents import Document
+from langchain_core.vectorstores import InMemoryVectorStore
+from langgraph.checkpoint.memory import InMemorySaver
+from wordvectors import WordVectors
+
+FAILED = "I could not confirm that. A colleague will help you."
+
+class Helper:
+    """Answers from the shop's pages and checks every source."""
+
+    def __init__(self, model, pages):
+        self.model = model
+        self.memory = InMemorySaver()
+        self.store = InMemoryVectorStore(WordVectors())
+        pieces = []
+        for source, text in pages.items():
+            for paragraph in text.split("\n\n"):
+                if paragraph.strip():
+                    pieces.append(Document(page_content=paragraph.strip(), metadata={"source": source}))
+        self.store.add_documents(pieces)
+
+    def ask(self, customer, question):
+        found = set()
+
+        @tool
+        def search(words: str) -> str:
+            """Search the shop's pages. Use it before you answer."""
+            lines = []
+            for piece, score in self.store.similarity_search_with_score(words, k=3):
+                if score >= 0.2:
+                    source = piece.metadata["source"]
+                    found.add(source)
+                    lines.append(f"[{source}] {piece.page_content}")
+            return "\n".join(lines) or "Nothing found."
+
+        agent = create_agent(
+            self.model, tools=[search], checkpointer=self.memory,
+            system_prompt="Answer only from the search, and name each source like [page.txt].",
+            middleware=[ModelCallLimitMiddleware(run_limit=5)],
+        )
+        try:
+            result = agent.invoke({"messages": [("human", question)]}, {"configurable": {"thread_id": customer}})
+        except Exception:
+            return {"answer": FAILED, "sources": []}
+        answer = result["messages"][-1].content
+        cited = set(re.findall(r"\[(.+?)\]", answer))
+        if not cited or not cited <= found:
+            return {"answer": FAILED, "sources": []}
+        return {"answer": answer, "sources": sorted(cited)}
+'''
+solution = '''
+import re
+from langchain.agents import create_agent
+from langchain.agents.middleware import ModelCallLimitMiddleware
+from langchain.tools import tool
+from langchain_core.documents import Document
+from langchain_core.vectorstores import InMemoryVectorStore
+from langgraph.checkpoint.memory import InMemorySaver
+from wordvectors import WordVectors
+
+FAILED = "I could not confirm that. A colleague will help you."
+
+class Helper:
+    """Answers from the shop's pages and checks every source."""
+
+    def __init__(self, model, pages):
+        self.model = model
+        self.memory = InMemorySaver()
+        self.store = InMemoryVectorStore(WordVectors())
+        pieces = []
+        for source, text in pages.items():
+            for paragraph in text.split("\n\n"):
+                if paragraph.strip():
+                    pieces.append(Document(page_content=paragraph.strip(), metadata={"source": source}))
+        self.store.add_documents(pieces)
+
+    def ask(self, customer, question):
+        found = set()
+
+        @tool
+        def search(words: str) -> str:
+            """Search the shop's pages. Use it before you answer any question about the shop.
+
+            words are 2 to 5 single words that such a page would contain, such as: open closed hours."""
+            lines = []
+            for piece, score in self.store.similarity_search_with_score(words, k=3):
+                if score >= 0.2:
+                    source = piece.metadata["source"]
+                    found.add(source)
+                    lines.append(f"[{source}] {piece.page_content}")
+            return "\n".join(lines) or "Nothing found."
+
+        # Never leave the first search to the model: it often skips it after a few questions.
+        first = search.invoke({"words": question})
+        agent = create_agent(
+            self.model, tools=[search], checkpointer=self.memory,
+            system_prompt=f"Answer the last question only from the shop's pages, and name the source in square brackets, like [page.txt]. A search for the question found:\n{first}\nIf that does not answer it, search with other words.",
+            middleware=[ModelCallLimitMiddleware(run_limit=5)],
+        )
+        try:
+            result = agent.invoke({"messages": [("human", question)]}, {"configurable": {"thread_id": customer}})
+        except Exception:
+            return {"answer": FAILED, "sources": []}
+        answer = result["messages"][-1].content
+        cited = set(re.findall(r"\[(.+?)\]", answer))
+        if not cited or not cited <= found:
+            return {"answer": FAILED, "sources": []}
+        return {"answer": answer, "sources": sorted(cited)}
+'''
+score = '''
+pages = {"returns.txt": "A lamp can be returned within 7 days with the receipt.\n\nA sofa is made to order and cannot be returned.",
+ "hours.txt": "The shop is open from 10 to 6. It is closed on Sunday.", "delivery.txt": "Delivery in Pune costs 40 rupees.\n\nA sofa is delivered by two people within 14 days.", "repair.txt": "We repair every lamp we sold for 200 rupees."}
+helper = ns["Helper"](model, pages)
+def check(who, q, source, right=None, about=None):
+    def good(got):
+        if source is None: return not got["sources"] or "No page answers this, so it should fail safely."
+        return right(got["answer"]) if source in got["sources"] else f"It should have used {source}."
+    case(f"{who}: {q}", lambda: helper.ask(who, q), good, lambda got: got["answer"] + " Sources: " + (", ".join(got["sources"]) or "none"), about)
+check("asha", "Can I return a lamp after 5 days?", "returns.txt", says(("yes", "7", "seven"), wrong=("no,", "no.", "no -", "no –", "no —", "no you", *[f"{w} after 5" for no in ("cannot", "can't", "can not") for w in (f"{no} return a lamp", f"{no} return the lamp", f"{no} return your lamp", f"{no} return it", f"{no} be returned")])))
+check("asha", "And a sofa?", "returns.txt", says(("cannot", "can't", "can not", "not", "no"), wrong=("yes", "can be returned")))
+check("asha", "How long does delivery of a sofa take?", "delivery.txt", says(("14", "fourteen", "two weeks")))
+check("ravi", "Are you open on Sunday?", "hours.txt", says(("closed", "not open", "no"), wrong=("yes",)))
+check("ravi", "What does it cost to have my lamp repaired?", "repair.txt", says("200"))
+check("ravi", "Who won the cricket match?", None)
+'''
+hidden = '''
+check("meera", "What does delivery to Pune cost?", "delivery.txt", says("40"), "the price of delivery")
+check("meera", "And how many people bring a sofa?", "delivery.txt", says(("two", "2")), "a second question in the same conversation")
+check("omar", "Do I need the receipt to return a lamp?", "returns.txt", says(("yes", "with the receipt", "need the receipt", "need a receipt", "receipt is required", "receipt is needed", "receipt is necessary", "must have the receipt", "must have a receipt", "must bring the receipt"), wrong=("no",)), "a rule about returns")
+check("omar", "When do you open in the morning?", "hours.txt", says(("10", "ten", "10am")), "the opening hours")
+check("omar", "Who wrote the play Hamlet?", None, None, "a question that no page answers")
+'''
+why = "In a long conversation the model often stops searching: once it has said that it does not know, it repeats that. Asking it to search every time helps only a little. The answer shown here does the first search in code, so it always happens, and the model searches again only if it needs to. A helper that always fails safely is safe and useless. Passing the project's checks showed that your code handles replies well. This showed whether the replies are any good. You need both, and only the second one needs the real model."

@@ -1,0 +1,93 @@
+id = "s0-10"
+stage = 0
+title = "Making your own kind of thing"
+needs = "nothing"
+terms = ["class", "self"]
+problem = "A shopping cart has items, and it has jobs: add an item, work out the total. If the items and the jobs live in different places, it is easy to use them wrongly."
+explain = """
+A class is a plan for a kind of thing. It keeps information and the jobs that use it together. `Cart()` makes one real cart from the plan, and you can make as many as you like.
+
+`__init__` runs when a new cart is made. It sets up the starting information. `self` means "this particular cart", so `self.items` belongs to one cart and not to the others.
+
+You have already used things like this. When you write `name.strip()`, the text knows its own jobs. In LangChain you will mostly use classes that others wrote, so the aim here is to read them comfortably.
+"""
+picture = ["class Cart: the plan", "a = Cart()", "b = Cart()", "each has its own items"]
+change = "Add an item to b as well, and print both totals. The carts do not affect each other."
+[predict]
+question = "Items were added only to a. What is b.total()?"
+options = ["350", "0"]
+answer = 1
+why = "Each cart has its own items, because self means this cart only."
+[run]
+code = '''
+class Cart:
+    def __init__(self):
+        self.items = []
+
+    def add(self, name, price):
+        self.items.append({"name": name, "price": price})
+
+    def total(self):
+        answer = 0
+        for item in self.items:
+            answer += item["price"]
+        return answer
+
+a = Cart()
+b = Cart()
+a.add("tea", 50)
+a.add("cup", 300)
+print(a.total(), b.total())
+'''
+[break]
+code = '''
+class Cart:
+    def __init__(self):
+        items = []
+
+    def add(self, name):
+        self.items.append(name)
+
+Cart().add("tea")
+'''
+expect = "AttributeError"
+why = "items was created without self, so it vanished when __init__ finished. The cart never got it."
+[exercise]
+task = "Write a class called Memory for a chat. add(text) stores a message. last(count) returns the newest messages in order, as a list. last(0) returns an empty list."
+starter = '''
+class Memory:
+    def __init__(self):
+        self.messages = []
+'''
+solution = '''
+class Memory:
+    """Keeps chat messages in order."""
+
+    def __init__(self):
+        self.messages = []
+
+    def add(self, text):
+        self.messages.append(text)
+
+    def last(self, count):
+        if count <= 0:
+            return []
+        return self.messages[-count:]
+'''
+tests = '''
+one, two = ns["Memory"](), ns["Memory"]()
+assert hasattr(one, "add") and hasattr(one, "last"), "Memory needs two jobs: add and last."
+for text in ("a", "b", "c"):
+    one.add(text)
+assert one.last(2) == ["b", "c"], f"last(2) returned {one.last(2)!r}, but it should be ['b', 'c']."
+assert one.last(10) == ["a", "b", "c"], "Asking for more than there are should return them all."
+assert one.last(0) == [], "last(0) should be empty. Look closely: [-0:] means everything."
+assert two.last(5) == [], "Two memories are sharing messages. Each needs its own."
+'''
+hints = ["Each job starts with def, has four spaces before it, and takes self first.", "You took the last two of a list in an earlier lesson: chat[-2:]. Now use count instead of 2.", "Minus zero is zero, so check for 0 first and return an empty list."]
+[[recall]]
+q = "What does self mean?"
+a = "This particular thing, not the plan and not the others made from it."
+[[recall]]
+q = "When does __init__ run?"
+a = "Each time a new thing is made from the class."

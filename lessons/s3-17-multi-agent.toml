@@ -1,0 +1,185 @@
+id = "s3-17"
+stage = 3
+title = "Several agents, or just one?"
+needs = "scripted"
+terms = ["supervisor", "handoff"]
+problem = "Your agent has 30 tools for billing, delivery and repairs. It often picks the wrong one, and the instructions are three pages long."
+explain = """
+You can give each area its own agent, with few tools and short instructions. Somebody must then decide who works.
+
+A supervisor is a step that reads the conversation and names the next worker, or says it is done. Workers always report back to it. In a handoff, a worker passes the case directly to another. A supervisor is easier to follow. Handoffs save a step.
+
+The supervisor may be a model, so treat its choice as unknown input. Accept only names you know. Count the rounds, because two agents can pass a case back and forth forever.
+
+First ask whether you need this at all. Every extra agent adds model calls, waiting, cost, and places where information gets lost. Try one agent with better tool descriptions and fewer tools first. Split when parts need different rules or permissions, or when testing shows that one agent keeps mixing things up.
+"""
+picture = ["supervisor", "billing or delivery", "report back", "done"]
+change = "Make the supervisor choose repairs, which does not exist. The graph ends in a safe way instead of crashing."
+[predict]
+question = "Your single agent sometimes picks the wrong tool. What do you try first?"
+options = ["Five agents and a supervisor", "Better tool descriptions and fewer tools, then test"]
+answer = 1
+why = "It is cheaper and simpler, and it often solves the problem. Split when a test shows that it does not."
+[run]
+code = '''
+import operator
+from typing import Annotated, TypedDict
+from langgraph.graph import StateGraph, START, END
+from scripted import ScriptedModel
+
+boss = ScriptedModel(replies=["billing", "delivery", "done"])
+workers = {"billing": "refund of 200 paid", "delivery": "new lamp sent"}
+
+class Case(TypedDict):
+    request: str
+    reports: Annotated[list, operator.add]
+    choice: str
+    rounds: int
+
+def supervisor(state: Case):
+    prompt = f"Request: {state['request']}. Reports: {state['reports']}. Next: billing, delivery or done?"
+    return {"choice": boss.invoke(prompt).content.strip(), "rounds": state["rounds"] + 1}
+
+def choose(state: Case):
+    if state["choice"] in workers and state["rounds"] <= 5:
+        return state["choice"]
+    return END
+
+def make_worker(name):
+    return lambda state: {"reports": [f"{name}: {workers[name]}"]}
+
+plan = StateGraph(Case)
+plan.add_node("supervisor", supervisor)
+plan.add_edge(START, "supervisor")
+for name in workers:
+    plan.add_node(name, make_worker(name))
+    plan.add_edge(name, "supervisor")
+plan.add_conditional_edges("supervisor", choose, [*workers, END])   # * puts the names of all workers in this list
+graph = plan.compile()
+print(graph.invoke({"request": "broken lamp", "reports": [], "rounds": 0})["reports"])
+'''
+[break]
+code = '''
+from typing import TypedDict
+from langgraph.graph import StateGraph, START
+
+class Case(TypedDict):
+    text: str
+
+plan = StateGraph(Case)
+plan.add_node("billing", lambda state: {"text": "this is about delivery"})
+plan.add_node("delivery", lambda state: {"text": "this is about billing"})
+plan.add_edge(START, "billing")
+plan.add_edge("billing", "delivery")
+plan.add_edge("delivery", "billing")
+plan.compile().invoke({"text": "help"}, {"recursion_limit": 20})
+'''
+expect = "GraphRecursionError"
+why = "Each agent believes that the other should help, and nobody counts. With real models, every round costs money. Count the rounds and end with a person."
+[exercise]
+task = """
+Write `build(boss, workers, most)`. boss is a model. workers is a dictionary from names to functions; each takes the request and the reports so far, and returns text.
+
+Return a compiled graph. The caller gives only request. The result has reports, a list of `(name, text)` pairs, and status.
+
+A step called `supervisor` asks boss. Its message must contain the request, all worker names and the texts of all reports so far. Boss answers with one worker's name or `done`, perhaps with outside spaces or capital letters.
+
+`done` ends with status `done`. An unknown answer is asked again once, straight away; if the second is also unknown, end with status `confused`. When workers have run most times in total and boss wants another, end with status `too long`. A worker that raises an error adds the report `failed`, and boss decides what to do.
+"""
+starter = '''
+import operator
+from typing import Annotated, TypedDict
+from langgraph.graph import StateGraph, START, END
+
+def build(boss, workers, most):
+    pass
+'''
+solution = '''
+import operator
+from typing import Annotated, TypedDict
+from langgraph.graph import StateGraph, START, END
+
+class Case(TypedDict):
+    request: str
+    reports: Annotated[list, operator.add]
+    choice: str
+    status: str
+
+def build(boss, workers, most):
+    """A supervisor with known names, a limit and an honest ending."""
+
+    def supervisor(state: Case):
+        prompt = (f"Request: {state['request']}\nReports so far: {state['reports']}\n"
+                  f"Answer with one word: {', '.join(workers)} or done.")
+        for _ in range(2):
+            choice = boss.invoke(prompt).content.strip().lower()
+            if choice == "done":
+                return {"choice": "", "status": "done"}
+            if choice in workers:
+                if len(state["reports"]) >= most:
+                    return {"choice": "", "status": "too long"}
+                return {"choice": choice, "status": "working"}
+        return {"choice": "", "status": "confused"}
+
+    def make_worker(name):
+        def work(state: Case):
+            try:
+                text = workers[name](state["request"], state["reports"])
+            except Exception:
+                text = "failed"
+            return {"reports": [(name, text)]}
+        return work
+
+    plan = StateGraph(Case)
+    plan.add_node("supervisor", supervisor)
+    plan.add_edge(START, "supervisor")
+    for name in workers:
+        plan.add_node(name, make_worker(name))
+        plan.add_edge(name, "supervisor")
+    plan.add_conditional_edges("supervisor", lambda s: s["choice"] or END, [*workers, END])
+    return plan.compile().with_config(recursion_limit=2 * most + 5)
+'''
+tests = '''
+from scripted import ScriptedModel
+def down(request, reports):
+    raise ConnectionError("x")
+workers = {"billing": lambda q, r: f"paid for {q}", "delivery": lambda q, r: f"sent after {len(r)}", "repair": down}
+def go(most, *says):
+    boss = ScriptedModel(replies=list(says))
+    graph = ns["build"](boss, workers, most)
+    assert graph is not None, "build should return a compiled graph."
+    try:
+        out = graph.invoke({"request": "lamp 7"})
+    except ConnectionError:
+        raise AssertionError("A worker that failed stopped the whole graph.")
+    except KeyError as e:
+        label = e.args[0] if e.args else None
+        if label != "request" and type(graph.channels.get(label)).__name__ == "LastValue":
+            raise AssertionError(f"The graph stopped with KeyError: {label!r}. The caller gives only request, so your other labels without a reducer have no value until a step writes one." + (" A label with a reducer that joins lists starts as an empty list. In your state, reports has no reducer." if label == "reports" else ""))
+        raise
+    return [tuple(r) for r in out["reports"]], out["status"], boss
+reports, status, boss = go(5, "billing", " Delivery ", "DONE")
+assert reports == [("billing", "paid for lamp 7"), ("delivery", "sent after 1")] and status == "done", f"Got reports {reports} and status {status!r}."
+first, last = (" ".join(str(m.content) for m in boss.seen[i]) for i in (0, 2))
+assert all(w in first for w in ("lamp 7", "billing", "delivery", "repair")), "The supervisor's message should contain the request and every worker's name."
+assert "paid for lamp 7" in last and "sent after 1" in last, "The supervisor's message should contain all reports so far."
+assert go(5, "done")[:2] == ([], "done"), "If boss says done at once, there are no reports."
+reports, status, boss = go(5, "the chef", "billing", "done")
+assert status == "done" and len(reports) == 1, f"After one unknown answer, ask again. Got {reports} and {status!r}."
+reports, status, boss = go(5, "chef", "cook", "billing")
+assert (reports, status) == ([], "confused") and len(boss.seen) == 2, f"After two unknown answers, end with confused. Got {status!r} after {len(boss.seen)} calls."
+reports, status, boss = go(2, *["billing"] * 9)
+assert len(reports) == 2 and status == "too long", f"most was 2, but {len(reports)} workers ran and the status was {status!r}."
+assert go(2, "billing", "billing", "done")[1] == "done", "Boss may still say done after the last allowed worker."
+reports, status, _ = go(5, "repair", "done")
+assert reports == [("repair", "failed")] and status == "done", f"A failing worker should add the report failed. Got {reports}."
+reports, status, _ = go(30, *["billing"] * 40)
+assert len(reports) == 30 and status == "too long", "It should also work when most is 30."
+'''
+hints = ["Let the supervisor's step do all the judging and write choice and status. The router then only reads choice.", "Use a loop of two tries inside the supervisor for unknown answers. Return as soon as the answer is known.", "The number of workers that have run is the length of reports. If you set a recursion limit, make it larger than 2 * most."]
+[[recall]]
+q = "What must you limit when several agents work together?"
+a = "The number of rounds, because they can pass a case back and forth forever."
+[[recall]]
+q = "When is one agent better?"
+a = "Nearly always at first. Split when tests show that it mixes things up, or when parts need different permissions."

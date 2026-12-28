@@ -1,0 +1,184 @@
+id = "s8-20"
+stage = 8
+title = "Small pieces to find, large pieces to read"
+needs = "model"
+models = ["embeddinggemma"]
+terms = ["parent piece"]
+problem = "The logbook now has three notes on each page. You store whole pages, and the search finds the right page for only 9 of 22 questions. You store single sentences instead, and ask which item was broken on arrival. The search finds: It arrived without trouble. That sentence says the opposite, and it belongs to another bill."
+explain = """
+In Stage 2 you cut texts into pieces, and one size had to do two jobs. The search wants small pieces. The model that answers wants large ones.
+
+Why small ones for the search? An embedding turns a whole piece into one list of numbers. If a page speaks about a parcel, a broken shade and a payment, its numbers are a mixture of all three. They are not very close to any single question.
+
+Why large ones for the model? A single sentence often makes no sense alone. `She kept the old foot and the cable.` Who is she, and which bill is this about? The sentences around it say so.
+
+So use both sizes. Search in small pieces. Store with each one the name of the larger text it came from. This larger text is called the parent piece. When a small piece is found, hand its parent to the model. It is like the index at the end of a book: you look for one word, and then you read the page.
+
+Small pieces have one more problem. The sentence `The glass was in pieces when she opened the box` does not say which bill it is about. That was in the next sentence, and we cut it off. So write a few words in front of each sentence before it becomes numbers: `About bill 4861: The glass was in pieces ...` A title or a heading often does the job, and it costs nothing. If a text has no such words, a model can write a line for each piece. That is one call per piece, and the line can be wrong.
+
+In our logbook, sentences alone found the right page first for 15 of 22 questions, and sentences with their bill for 20. Most of this gain came from the 12 questions that name a bill: there it went from 7 to 11. For the other 10 it went from 8 to 9. So the added words help when people ask with those words.
+
+But look at the price too. The model now reads three notes where one was needed. Long parents cost more tokens, and the right sentence can drown in them. If your texts are short and each has one subject, you may not need any of this. Measure it, as in Stage 5.
+"""
+picture = ["page with three notes", "cut into sentences, each with its bill and its page", "search compares the small pieces", "found sentence -> its page", "the model reads the whole page"]
+change = "Set PER_PAGE to 1, so each page holds one note about one matter. Now whole pages find the right one for 17 of 22, and are better than sentences alone with 13. The sentences with their bill still lead with 19, but only by two questions."
+[predict]
+question = "You search with single sentences and want to give the model two pages. You ask the search for the 2 best sentences and take their pages. How many different pages does the model get?"
+options = ["Always 2", "1 or 2", "Always 1"]
+answer = 1
+why = "Both sentences can come from the same page. Then the model gets one page, or the same page twice if you do not check. Ask for more small pieces than you need pages."
+[run]
+code = '''
+import re
+from langchain_core.vectorstores import InMemoryVectorStore
+from langchain_ollama import OllamaEmbeddings
+from shopnotes import NOTES, QUESTIONS                # the logbook: 12 notes, and 22 questions with the right note
+
+PER_PAGE = 3
+names, pages, page_of = list(NOTES), {}, {}
+for i, name in enumerate(names):
+    page = f"page {i // PER_PAGE + 1}"                # // divides and drops the rest, so 0, 1, 2 give page 1
+    page_of[name] = page
+    pages[page] = (pages.get(page, "") + " " + NOTES[name]).strip()
+
+whole, alone, named = [], [], []                      # three ways to fill the search: (text to search, its page)
+for page, text in pages.items():
+    whole.append((text, page))
+for name in names:
+    bill = re.search(r"bill \d+", NOTES[name]).group()             # group() gives the text that was found
+    for sentence in re.split(r"(?<=\.) ", NOTES[name]):            # cuts at a space that has a full stop before it
+        alone.append((sentence, page_of[name]))
+        named.append((f"About {bill}: {sentence}", page_of[name]))
+
+question = "Which item was broken on arrival?"
+print(question, "The answer is on", page_of["note-02"])
+for kind, pieces in [("whole pages", whole), ("sentences alone", alone), ("sentences with their bill", named)]:
+    store = InMemoryVectorStore(OllamaEmbeddings(model="embeddinggemma"))
+    store.add_texts([text for text, page in pieces], metadatas=[{"page": page} for text, page in pieces])
+    right = sum(store.similarity_search(q["question"], k=1)[0].metadata["page"] == page_of[q["note"]] for q in QUESTIONS)
+    best = store.similarity_search(question, k=1)[0]
+    print(f"\n{kind}: {len(pieces)} pieces, right page first for {right} of {len(QUESTIONS)}")
+    print("   found:", best.page_content[:75], "->", best.metadata["page"])
+
+print("\nThe search compared one sentence. The model that answers gets its whole page:")
+print("  ", pages[best.metadata["page"]])
+'''
+[break]
+code = '''
+PAGES = {"page 1": "Bill 4861: a new shade. She kept the foot. She was happy.", "page 2": "Bill 4186: he paid twice.", "page 3": "Bill 4682: a present."}
+found = [("She kept the foot.", "page 1"), ("She was happy.", "page 1"), ("He paid twice.", "page 2"), ("A present.", "page 3")]     # best first
+
+prompt = []
+for sentence, page in found[:2]:          # two pages should be enough
+    prompt.append(PAGES[page])
+print("pages sent:", len(prompt), "| different pages:", len(set(prompt)))
+'''
+expect = "WrongResult"
+shows = "pages sent: 2 | different pages: 1"
+why = "Two sentences of one page were found, so the same page is sent twice and page 2 never arrives. You pay for the same text two times and lose a place. Go through more small pieces, and take each parent only once, until you have enough different ones."
+[exercise]
+task = """
+Write two functions.
+
+`cut(notes)` gets a list of notes such as `{"page": "page 1", "about": "bill 4861", "text": "The glass was broken. Can we help? Yes!"}`. It returns the small pieces, one for each sentence, in the same order: `{"find": "About bill 4861: The glass was broken.", "page": "page 1"}`. A sentence ends with a full stop, a question mark or an exclamation mark, followed by a space or by the end of the text. A dot inside `2.5` does not end a sentence. No piece is empty.
+
+`read(found, pages, most=2, room=600)` decides what the model gets. found is a list of such small pieces, best first. pages is a dictionary from the name of a page to its whole text. room is the number of letters that all texts together may have.
+
+Go through found from the start, until you have `most` texts. A page that you already gave is skipped, also if you gave only a sentence of it. If the whole page fits into the room that is left, give the page: `{"page": "page 1", "text": the whole text}`. If it does not fit, give the small piece alone, with the text from find. If that does not fit either, go on to the next small piece. Exactly full is still fine.
+
+Return the list in the order in which you chose. len(text) counts the letters. Change nothing in found or pages.
+"""
+starter = '''
+import re
+
+def cut(notes):
+    return [{"find": note["text"], "page": note["page"]} for note in notes]
+
+def read(found, pages, most=2, room=600):
+    return [{"page": f["page"], "text": pages[f["page"]]} for f in found[:most]]
+
+# Try it:
+pieces = cut([{"page": "page 1", "about": "bill 4861", "text": "The glass was broken. We sent a new shade."}])
+print(pieces)
+print(read(pieces, {"page 1": "The glass was broken. We sent a new shade."}))
+'''
+solution = '''
+import re
+
+def cut(notes):
+    """One small piece for each sentence, with what it is about and its page."""
+    pieces = []
+    for note in notes:
+        for sentence in re.split(r"(?<=[.!?])\s+", note["text"].strip()):
+            if sentence:
+                pieces.append({"find": f"About {note['about']}: {sentence}", "page": note["page"]})
+    return pieces
+
+def read(found, pages, most=2, room=600):
+    """Whole pages where they fit, single sentences where they do not."""
+    chosen, used = [], set()
+    for piece in found:
+        if len(chosen) == most:
+            break
+        if piece["page"] in used:
+            continue
+        for text in (pages[piece["page"]], piece["find"]):
+            if len(text) <= room:
+                chosen.append({"page": piece["page"], "text": text})
+                used.add(piece["page"])
+                room -= len(text)
+                break
+    return chosen
+'''
+tests = '''
+import copy
+cut, read = ns["cut"], ns["read"]
+def try_cut(notes, want, about):
+    try:
+        got = cut(copy.deepcopy(notes))
+    except Exception as e:
+        raise AssertionError(f"cut({notes}) stopped with {type(e).__name__}: {e}")
+    assert got == want, f"{about} cut({notes}) should give {want}. It gave {got}."
+n = {"page": "page 1", "about": "bill 4861", "text": "The glass was broken. Can we help? Yes! It costs 2.5 percent."}
+try_cut([n], [{"find": "About bill 4861: " + s, "page": "page 1"} for s in ("The glass was broken.", "Can we help?", "Yes!", "It costs 2.5 percent.")], "Each sentence is one piece and keeps its last sign. The dot in 2.5 does not end a sentence.")
+try_cut([{"page": "page 2", "about": "bill 7", "text": "He paid."}, {"page": "page 1", "about": "bill 8", "text": "She waited. "}],
+        [{"find": "About bill 7: He paid.", "page": "page 2"}, {"find": "About bill 8: She waited.", "page": "page 1"}], "Each piece belongs to its own page and its own bill, and a space at the end is no sentence.")
+try_cut([{"page": "page 1", "about": "bill 9", "text": "no full stop here"}, {"page": "page 1", "about": "bill 10", "text": ""}], [{"find": "About bill 9: no full stop here", "page": "page 1"}], "A text can end without a full stop, and an empty text gives no piece.")
+try_cut([], [], "Without notes there are no pieces.")
+
+P = {"A": "a" * 100, "B": "b" * 300, "C": "c" * 50, "D": "d" * 700}
+def piece(page, letters=20):
+    return {"find": page.lower() * letters, "page": page}
+def short(got):
+    return [(g["page"], len(g["text"])) for g in got]
+def try_read(found, want, about, **more):
+    before, pages = copy.deepcopy(found), dict(P)
+    try:
+        got = read(found, pages, **more)
+    except Exception as e:
+        raise AssertionError(f"{about} read stopped with {type(e).__name__}: {e}")
+    assert isinstance(got, list) and all(isinstance(g, dict) and set(g) == {"page", "text"} for g in got), f"read should return a list of dictionaries with page and text. It returned {got!r}."
+    names = [f["page"] for f in found]
+    assert short(got) == want, f"{about} The found pieces came from the pages {names}, with {more or 'most=2 and room=600'}. Pages and lengths should be {want}. They were {short(got)}."
+    assert all(g["text"] in (P[g["page"]], *[f["find"] for f in found if f["page"] == g["page"]]) for g in got), "Each text should be the whole page or the text from find, without a change."
+    assert found == before and pages == P, "read should not change found or pages."
+try_read([piece("A"), piece("A"), piece("B"), piece("C")], [("A", 100), ("B", 300)], "Two pieces come from page A, but A should be given once, and then comes B.")
+try_read([piece("C"), piece("A"), piece("B")], [("C", 50), ("A", 100), ("B", 300)], "The order of found decides.", most=3)
+try_read([piece("D"), piece("D"), piece("A")], [("D", 20), ("A", 100)], "Page D has 700 letters and does not fit, so its sentence of 20 letters is given. After that D counts as given.")
+try_read([piece("A"), piece("B"), piece("C")], [("A", 100), ("B", 20), ("C", 50)], "After A, 100 letters are left. B with 300 does not fit, but its sentence does. Then C fits.", most=3, room=200)
+try_read([piece("A"), piece("B")], [("A", 100), ("B", 300)], "Exactly full is still fine.", room=400)
+try_read([piece("B", 60), piece("B", 30), piece("C")], [("B", 30)], "The first sentence of B has 60 letters and does not fit into 40. The second one has 30 and fits. Then only 10 letters are left.", room=40)
+try_read([piece("D", 90), piece("C")], [("C", 50)], "Neither D nor its sentence fits, so D is left out and does not count.", most=1, room=60)
+try_read([], [], "Nothing was found.")
+try_read([piece("A")], [], "most is 0, so nothing is given.", most=0)
+'''
+hints = ["read is one loop over found with three things to remember: what you chose, which pages are used, and how much room is left.", "For cut, `re.split(r\"(?<=[.!?])\\s+\", text)` cuts at spaces after one of the three signs. Take care of an empty text.", "In read: skip used pages. Try the whole page first, then the sentence. When one of them fits, append it, mark the page as used and take its length from room. Stop when len(chosen) == most."]
+[[recall]]
+q = "Why are small pieces easier to find than large ones?"
+a = "A piece becomes one list of numbers. With one matter in it, these numbers fit a question about that matter. With many matters, they are a mixture."
+[[recall]]
+q = "Why does the model get the parent piece and not the sentence that was found?"
+a = "A sentence alone often leaves open who, what and when. The text around it says that."
+[[recall]]
+q = "What do a few words of context in front of a small piece do?"
+a = "They bring back what the cut took away, such as the bill or the heading, so that the search can match it."

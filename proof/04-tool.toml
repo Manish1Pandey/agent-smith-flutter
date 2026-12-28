@@ -1,0 +1,199 @@
+id = "tool"
+name = "Give an agent a tool that is safe to call"
+lessons = ["s2-03", "s2-05"]
+
+[a]
+task = '''
+Write `make_agent(model, prices)`. It returns an agent made with `create_agent`. prices is a dictionary such as `{"lamp": 900}`.
+
+The agent has exactly one tool with the name `price_of` and one argument, `item`, a text. The tool finds the item in any mix of small and capital letters, and returns the price as text. For an unknown item it does not fail: it returns a text with the words `not found`. The names in prices are always in small letters. Give the tool a description, because the model chooses by it.
+'''
+starter = '''
+from langchain.agents import create_agent
+
+def make_agent(model, prices):
+    return create_agent(model, tools=[])
+'''
+solution = '''
+from langchain.agents import create_agent
+from langchain.tools import tool
+
+def make_agent(model, prices):
+    @tool
+    def price_of(item: str) -> str:
+        """Return the price of one item in the shop."""
+        price = prices.get(item.lower())
+        return "not found" if price is None else str(price)
+    return create_agent(model, tools=[price_of])
+'''
+tests = '''
+from scripted import ScriptedModel, call_tool
+class Watched(ScriptedModel):
+    def bind_tools(self, tools, **more):
+        names = [getattr(t, "name", None) for t in tools]
+        assert names == ["price_of"], f"The agent should have exactly one tool, price_of. It has {names}."
+        return self
+def ask(prices, item):
+    model = Watched(replies=[call_tool("price_of", "c1", item=item), "done"])
+    out = ns["make_agent"](model, prices).invoke({"messages": [("human", "price?")]})["messages"]
+    results = [m for m in out if m.type == "tool"]
+    assert len(results) == 1, "The model asked for the tool once, and one result should come back."
+    assert results[0].status != "error", f"The tool failed for {item!r}: {results[0].content}"
+    return str(results[0].content)
+for prices, item, want in [({"lamp": 900, "cup": 150}, "cup", "150"), ({"lamp": 900}, "LAMP", "900"), ({"gift": 0}, "gift", "0"), ({"lamp": 900}, "boat", "not found")]:
+    got = ask(prices, item)
+    assert want in got.lower(), f"With {prices}, the tool should answer {want!r} for {item!r}. It answered {got!r}."
+'''
+wrong = [
+'''
+from langchain.agents import create_agent
+from langchain.tools import tool
+
+def make_agent(model, prices):
+    @tool
+    def price_of(item: str) -> str:
+        """Return the price of one item in the shop."""
+        price = prices.get(item)
+        return "not found" if price is None else str(price)
+    return create_agent(model, tools=[price_of])
+''',
+'''
+from langchain.agents import create_agent
+from langchain.tools import tool
+
+def make_agent(model, prices):
+    @tool
+    def price_of(item: str) -> str:
+        """Return the price of one item in the shop."""
+        price = prices[item.lower()]
+        return "not found" if price is None else str(price)
+    return create_agent(model, tools=[price_of])
+''',
+'''
+from langchain.agents import create_agent
+from langchain.tools import tool
+
+def make_agent(model, prices):
+    @tool
+    def price_of(item: str) -> str:
+        """Return the price of one item in the shop."""
+        price = prices.get(item.lower())
+        return "not found" if not price else str(price)
+    return create_agent(model, tools=[price_of])
+''',
+'''
+from langchain.agents import create_agent
+from langchain.tools import tool
+
+def make_agent(model, prices):
+    @tool
+    def price_of(item: str) -> str:
+        """Return the price of one item in the shop."""
+        price = prices.get(item.lower())
+        return "not found" if price is None else str(price)
+    @tool
+    def clear_all() -> str:
+        """Remove everything."""
+        prices.clear()
+        return "done"
+    return create_agent(model, tools=[clear_all, price_of])
+''',
+]
+
+[b]
+task = '''
+Write `make_agent(model, seats)`. It returns an agent made with `create_agent`. seats is a dictionary such as `{"coast": 12}`.
+
+The agent has exactly one tool with the name `seats_on` and one argument, `train`, a text. The tool finds the train in any mix of small and capital letters, and returns the number of free seats as text. For an unknown train it does not fail: it returns a text with the words `not found`. The names in seats are always in small letters. Give the tool a description, because the model chooses by it.
+'''
+starter = '''
+from langchain.agents import create_agent
+
+def make_agent(model, seats):
+    return create_agent(model, tools=[])
+'''
+solution = '''
+from langchain.agents import create_agent
+from langchain.tools import tool
+
+def make_agent(model, seats):
+    @tool
+    def seats_on(train: str) -> str:
+        """Return the number of free seats on one train."""
+        free = seats.get(train.lower())
+        return "not found" if free is None else str(free)
+    return create_agent(model, tools=[seats_on])
+'''
+tests = '''
+from scripted import ScriptedModel, call_tool
+class Watched(ScriptedModel):
+    def bind_tools(self, tools, **more):
+        names = [getattr(t, "name", None) for t in tools]
+        assert names == ["seats_on"], f"The agent should have exactly one tool, seats_on. It has {names}."
+        return self
+def ask(seats, train):
+    model = Watched(replies=[call_tool("seats_on", "c1", train=train), "done"])
+    out = ns["make_agent"](model, seats).invoke({"messages": [("human", "seats?")]})["messages"]
+    results = [m for m in out if m.type == "tool"]
+    assert len(results) == 1, "The model asked for the tool once, and one result should come back."
+    assert results[0].status != "error", f"The tool failed for {train!r}: {results[0].content}"
+    return str(results[0].content)
+for seats, train, want in [({"coast": 12, "night": 47}, "night", "47"), ({"coast": 12}, "COAST", "12"), ({"early": 0}, "early", "0"), ({"coast": 12}, "polar", "not found")]:
+    got = ask(seats, train)
+    assert want in got.lower(), f"With {seats}, the tool should answer {want!r} for {train!r}. It answered {got!r}."
+'''
+wrong = [
+'''
+from langchain.agents import create_agent
+from langchain.tools import tool
+
+def make_agent(model, seats):
+    @tool
+    def seats_on(train: str) -> str:
+        """Return the number of free seats on one train."""
+        free = seats.get(train)
+        return "not found" if free is None else str(free)
+    return create_agent(model, tools=[seats_on])
+''',
+'''
+from langchain.agents import create_agent
+from langchain.tools import tool
+
+def make_agent(model, seats):
+    @tool
+    def seats_on(train: str) -> str:
+        """Return the number of free seats on one train."""
+        free = seats[train.lower()]
+        return "not found" if free is None else str(free)
+    return create_agent(model, tools=[seats_on])
+''',
+'''
+from langchain.agents import create_agent
+from langchain.tools import tool
+
+def make_agent(model, seats):
+    @tool
+    def seats_on(train: str) -> str:
+        """Return the number of free seats on one train."""
+        free = seats.get(train.lower())
+        return "not found" if not free else str(free)
+    return create_agent(model, tools=[seats_on])
+''',
+'''
+from langchain.agents import create_agent
+from langchain.tools import tool
+
+def make_agent(model, seats):
+    @tool
+    def seats_on(train: str) -> str:
+        """Return the number of free seats on one train."""
+        free = seats.get(train.lower())
+        return "not found" if free is None else str(free)
+    @tool
+    def clear_all() -> str:
+        """Remove everything."""
+        seats.clear()
+        return "done"
+    return create_agent(model, tools=[clear_all, seats_on])
+''',
+]

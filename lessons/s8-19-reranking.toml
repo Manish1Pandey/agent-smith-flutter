@@ -1,0 +1,264 @@
+id = "s8-19"
+stage = 8
+title = "A second, careful look"
+needs = "training"
+files = ["ms-marco-MiniLM-L6-v2"]
+terms = ["reranking", "cross-encoder"]
+problem = "A customer asks: how much is delivery for a small order? Your search finds four sentences. The first is about sofas, because it also has the word order. The one with the price is in fourth place. If you hand only three to the model, it never sees the price."
+explain = """
+Think of a library. The catalogue gives you ten books in a second. Then you open each of the ten and look inside. You would never open every book in the building, and you would not trust the catalogue alone.
+
+A search by words or by meaning is like the catalogue. The numbers of every text are made before anybody asks. That is why it is fast. But it also means that no program ever read the question and the text together.
+
+A cross-encoder does just that. It is a small model that gets one question and one text at the same time, and returns a single number: how well does this text fit this question? It cannot write. It also cannot prepare anything, because every new question has to be read again with every text. With a million texts, that is a million readings for one question.
+
+So use both. The cheap search finds many texts, for example 10 or 50. The careful model scores only these, and you sort them by its score. This second sorting is called reranking. Then the best three go to the model that writes the answer.
+
+Our model has about 23 million weights. It learned from questions that real people typed into a search engine, with pieces of web pages. The questions about our help page look like that, and there it puts the right sentence first for 14 of 14. (We wrote these questions ourselves, and 14 are few.) The logbook of Stage 5 is different: notes about bill 4861 and bill 4816. There the order gets worse, not better. So the same model can help with one kind of text and do harm with another. A model that somebody else trained is good at what it was trained for, and your texts may be different. Measure with your own texts before you keep the model.
+
+Two more limits. Reranking cannot bring back a text that the cheap search did not find. And the score is no promise. Our help page says nothing about a dimmer. Yet the best sentence for that question gets 2.6, and the right answer about Delhi gets only 1.5. So a lowest score that a text must reach stops many useless texts, but not all. Choose it with your own questions, some of them without an answer. This model also learned from English only.
+"""
+picture = ["question", "cheap search: 10 texts out of all", "careful model reads question and text together", "sorted by its score", "best 3 go on"]
+change = "Set MANY to 3. The help page falls from 14 to 13. For one question the right sentence is in fourth place of the cheap search, so the careful model never reads it. The logbook goes from 11 to 12, because the careful model has fewer chances to spoil the order."
+[predict]
+question = "The cheap search hands over 3 texts, and the right one is not among them. A very good model now reranks these 3. What do you get?"
+options = ["The right text, because the model is very good", "The same 3 texts in another order", "An error, because the right text is missing"]
+answer = 1
+why = "Reranking only sorts what it was given. If the right text is often missing, let the cheap search hand over more, or repair the cheap search."
+[run]
+code = '''
+import re
+import torch
+from rank_bm25 import BM25Okapi
+from shopnotes import NOTES, QUESTIONS                 # the logbook of Stage 5: 12 notes and 22 questions
+from smallmodels import RERANK, where
+from transformers import AutoModelForSequenceClassification, AutoTokenizer
+
+HELP = ["Lamps can be returned within 7 days if you still have the receipt.", "The money for a returned lamp is paid back by UPI within 4 days.",
+        "A returned lamp must be clean and in its box.", "Sofas are made to order, so a sofa cannot be returned.",
+        "If a lamp arrives broken, we send a new one free of charge.", "After the first year, a lamp repair costs 200 rupees.",
+        "Delivery in Pune takes 2 days, and delivery to other towns takes 5 days.", "Delivery costs 40 rupees, and it is free for orders above 500 rupees.",
+        "The courier calls you one hour before the delivery.", "The shop is open from 10 to 6 on weekdays and from 10 to 2 on Saturday.",
+        "The shop is closed on Sunday and on public holidays.", "The desk lamp uses a bulb of at most 9 watts.",
+        "The desk lamp is 40 centimetres high and weighs 1 kilogram.", "Clean the shade of the lamp with a dry cloth, and never with water."]
+# each question with the start of the sentence that answers it
+ASKED = [("How long after buying a lamp can I return it?", "Lamps can"), ("When do I get my money back for a returned lamp?", "The money"),
+         ("In what state must a lamp be when I return it?", "A returned"), ("Can I return a sofa?", "Sofas"),
+         ("What happens if my lamp is broken when it arrives?", "If a lamp"), ("How much does it cost to repair a lamp after two years?", "After the"),
+         ("How long does delivery to Delhi take?", "Delivery in"), ("How much is delivery for a small order?", "Delivery costs"),
+         ("Will somebody call before the delivery?", "The courier"), ("When does the shop close on Saturday?", "The shop is open"),
+         ("Is the shop open on a holiday?", "The shop is closed"), ("Which bulb do I need for the desk lamp?", "The desk lamp uses"),
+         ("How heavy is the desk lamp?", "The desk lamp is"), ("How do I clean a lamp shade?", "Clean")]
+COMMON = set("a an and at by did do does for from had happened has how i if in is it my of on or the to was we what when which who will with".split())
+
+def words(text):
+    return [w for w in re.findall(r"\w+", text.lower()) if w not in COMMON]
+
+def cheap(question, texts):
+    """The search by words of Stage 5, best first."""
+    scores = dict(zip(texts, BM25Okapi([words(t) for t in texts]).get_scores(words(question))))
+    return sorted([t for t in texts if scores[t] > 0], key=scores.get, reverse=True)
+
+tokenizer = AutoTokenizer.from_pretrained(where(RERANK))
+reader = AutoModelForSequenceClassification.from_pretrained(where(RERANK))
+
+def score(pairs):
+    """One number for each pair of question and text. Higher means that the text fits the question better."""
+    inputs = tokenizer(pairs, padding=True, truncation=True, return_tensors="pt")     # padding fills short pairs up to the same length
+    with torch.no_grad():
+        return reader(**inputs).logits[:, 0].tolist()                                # [:, 0] is the first number of each row
+
+MANY = 10
+def careful(question, texts):
+    found = cheap(question, texts)[:MANY]
+    points = dict(zip(found, score([(question, t) for t in found]))) if found else {}
+    return [(t, points[t]) for t in sorted(found, key=points.get, reverse=True)]
+
+question = "How much is delivery for a small order?"
+print(question)
+for text in cheap(question, HELP)[:4]:
+    print("   by words   ", text)
+for text, points in careful(question, HELP)[:4]:
+    print(f"   {points:9.1f}  ", text)
+
+logbook = [(q["question"], NOTES[q["note"]]) for q in QUESTIONS]
+for name, texts, asked in [("help page", HELP, ASKED), ("logbook", list(NOTES.values()), logbook)]:
+    before = after = 0
+    for q, start in asked:
+        first, best = cheap(q, texts), careful(q, texts)
+        before += bool(first) and first[0].startswith(start)
+        after += bool(best) and best[0][0].startswith(start)
+    print(f"{name}: right text first by words {before} of {len(asked)}, after reranking {after}")
+
+for q in ("Does the desk lamp have a dimmer?", "How long does delivery to Delhi take?"):
+    text, points = careful(q, HELP)[0]
+    print(f"{q}\n   {points:9.1f}   {text}")
+'''
+[break]
+code = '''
+# Results of the example, with the texts cut short. The question: How much is delivery for a small order?
+CHEAP = ["Sofas are made to order.", "Delivery in Pune takes 2 days.", "The courier calls you one hour before.", "Delivery costs 40 rupees."]
+CAREFUL = {"Sofas are made to order.": -11.3, "Delivery in Pune takes 2 days.": -8.9, "The courier calls you one hour before.": -9.3, "Delivery costs 40 rupees.": 2.5}
+
+most = 3
+found = CHEAP[:most]                                         # we want 3 in the end, so we ask for 3
+best = sorted(found, key=CAREFUL.get, reverse=True)
+print("sent to the model:", best)
+'''
+expect = "WrongResult"
+shows = "sent to the model: ['Delivery in Pune takes 2 days.'"
+why = "The program asks the cheap search for as many texts as it needs at the end. Then the careful model has nothing to choose from: the same three texts go on, only in another order. The price in fourth place is lost. You need two numbers: many for the cheap search, and few at the end."
+[exercise]
+task = """
+Write `find(question, search, score, most=3, many=20, lowest=None)`.
+
+`search(question, many)` is the cheap search. It returns a list of texts, best first, and never more than many. The same text can be in it twice. `score(pairs)` is the careful model. It gets a list of pairs `(question, text)` and returns one number for each pair, in the same order.
+
+Return a list of dictionaries such as `{"text": "...", "score": 2.5}`, the highest score first. Texts with the same score keep the order of the cheap search. Return at most `most` of them, and each text only once.
+
+If lowest is a number, leave out every text whose score is below it. A score of exactly lowest is good enough.
+
+The careful model is slow to start. So call score once, with all pairs together, and each text only once. If the cheap search finds nothing, return an empty list and do not call score at all.
+
+The careful model may also be down. If score raises an error, return the first texts of the cheap search instead, at most `most`, each once, with None as the score. lowest does not count then. An error in search goes upwards.
+
+We check with small stand-ins, so no model is opened.
+"""
+starter = '''
+def find(question, search, score, most=3, many=20, lowest=None):
+    texts = search(question, most)
+    return [{"text": t, "score": None} for t in texts]
+
+# Try it with stand-ins:
+def search(question, many):
+    return ["Sofas are made to order.", "Delivery takes 2 days.", "Delivery costs 40 rupees."][:many]
+
+def score(pairs):
+    return [5.0 if "rupees" in text else -5.0 for question, text in pairs]
+
+print(find("How much is delivery?", search, score, most=1))
+'''
+solution = '''
+def find(question, search, score, most=3, many=20, lowest=None):
+    """Many texts from the cheap search, put in order by the careful model."""
+    texts = list(dict.fromkeys(search(question, many)))      # each text once, in the same order
+    if not texts:
+        return []
+    try:
+        points = score([(question, t) for t in texts])
+    except Exception:
+        return [{"text": t, "score": None} for t in texts[:most]]
+    found = [{"text": t, "score": p} for t, p in zip(texts, points) if lowest is None or p >= lowest]
+    return sorted(found, key=lambda f: f["score"], reverse=True)[:most]
+'''
+tests = '''
+find = ns["find"]
+POINTS = {"sofa": -11.0, "days": -8.9, "courier": -9.3, "price": 2.5, "free": 0.0, "copy": 2.5}
+class Shop:
+    def __init__(self, texts, down=False):
+        self.texts, self.down, self.asked, self.calls, self.odd = texts, down, [], [], []
+    def search(self, question, many):
+        self.asked.append((question, many))
+        return list(self.texts)[:many]
+    def score(self, pairs):
+        pairs = list(pairs)
+        self.calls.append(pairs)
+        if self.down:
+            raise ConnectionError("the careful model is down")
+        self.odd = [p for p in pairs if not (isinstance(p, (tuple, list)) and len(p) == 2 and p[0] == "How much?" and p[1] in POINTS)]
+        return [0.0 if p in self.odd else POINTS[p[1]] for p in pairs]
+def nothing_there(e):
+    """What is None in the exact part of the line that failed. Another None in the same line may be right, so it is not named."""
+    import ast, dis
+    last, t = None, e.__traceback__
+    while t:
+        if t.tb_frame.f_code.co_filename == "your_code.py":
+            last = t
+        t = t.tb_next
+    if last is None or "NoneType" not in str(e):
+        return ""
+    ran, seen = last.tb_frame.f_code, {**last.tb_frame.f_globals, **last.tb_frame.f_locals}
+    spot = list(ran.co_positions())[last.tb_lasti // 2]
+    loop = dis.opname[ran.co_code[last.tb_lasti]] == "GET_ITER"
+    tree, parts = ast.parse(code), []
+    for n in ast.walk(tree):
+        if not isinstance(n, (ast.expr, ast.AugAssign)) or (n.lineno, n.end_lineno, n.col_offset, n.end_col_offset) != spot:
+            continue
+        if loop:
+            parts.append(n)
+        elif isinstance(n, ast.Subscript):
+            parts.append(n.slice if "indices must" in str(e) else n.value)
+        elif isinstance(n, ast.Attribute):
+            parts.append(n.value)
+        elif isinstance(n, ast.Compare) and len(n.ops) == 1:
+            parts += n.comparators if isinstance(n.ops[0], (ast.In, ast.NotIn)) else [n.left, *n.comparators]
+        elif isinstance(n, ast.BinOp):
+            parts += [n.left, n.right]
+        elif isinstance(n, ast.AugAssign):
+            parts += [n.target, n.value]
+        elif isinstance(n, ast.Call) and "not callable" in str(e):
+            parts.append(n.func)
+        elif isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and (n.func.id == "score" or n.func.id not in seen and n.func.id in ("sorted", "list", "tuple", "set", "len", "sum", "min", "max", "zip", "enumerate", "reversed")):
+            parts += n.args
+    def sorts(n):
+        return isinstance(n, ast.Call) and getattr(n.func, "attr", "") == "sort"
+    more = "sort() changes the list itself and gives nothing back."
+    text = "".join(f" Line {n.lineno} uses the result of sort(). {more}" for n in parts if sorts(n))
+    names = list(dict.fromkeys(n.id for n in parts if isinstance(n, ast.Name) and seen.get(n.id, 0) is None))
+    if names:
+        text += f" In line {last.tb_lineno}, {' and '.join(names)} {'is' if len(names) == 1 else 'are'} None."
+    for a in ast.walk(tree):
+        if isinstance(a, ast.Assign) and sorts(a.value) and getattr(a.targets[0], "id", "") in names:
+            text += f" Line {a.lineno} puts the result of sort() into {a.targets[0].id}. {more}"
+    return text
+def go(texts, down=False, **more):
+    shop = Shop(texts, down)
+    try:
+        got = find("How much?", shop.search, shop.score, **more)
+    except Exception as e:
+        raise AssertionError(f"With the cheap results {texts} and {more}, find stopped with {type(e).__name__}: {e}." + (" When score raises an error, find should fall back to the cheap order." if down else "") + nothing_there(e))
+    assert not shop.odd, f"Each pair for score should be (question, text), with the question first. One pair was {shop.odd[0]!r}."
+    assert isinstance(got, list) and all(isinstance(g, dict) and set(g) == {"text", "score"} for g in got), f"find should return a list of dictionaries with text and score. It returned {got!r}."
+    return [(g["text"], g["score"]) for g in got], shop
+
+got, shop = go(["sofa", "days", "courier", "price"], most=3)
+assert not shop.asked or any("price" in shop.texts[:many] for _, many in shop.asked), f"The right text is in fourth place of the cheap search, and most is 3. It should still win. But the cheap search was asked for only {max(many for _, many in shop.asked)} texts, so find never saw it."
+assert got == [("price", 2.5), ("days", -8.9), ("courier", -9.3)], f"The scores are sofa -11.0, days -8.9, courier -9.3 and price 2.5, so the best 3 are price, days, courier. find gave {got}." + (" None as a score is for the time when score is down, and here it was not down." if any(p is None for _, p in got) else "")
+assert shop.asked == [("How much?", 20)], f"The cheap search should be called once, with the question and many, which is 20 if nobody says otherwise. The calls were {shop.asked}."
+assert len(shop.calls) == 1, f"score should be called once, with all pairs together. It was called {len(shop.calls)} times."
+got, shop = go(["sofa", "days", "courier", "price"], most=2, many=3)
+assert shop.asked == [("How much?", 3)] and got == [("days", -8.9), ("courier", -9.3)], f"With many=3, only the first 3 cheap results are read, and the best 2 are days and courier. find gave {got}."
+got, shop = go(["days", "price", "days", "sofa", "price"], most=4)
+assert got == [("price", 2.5), ("days", -8.9), ("sofa", -11.0)], f"days and price are twice in the cheap results, but each text should come back once. find gave {got}."
+assert len(shop.calls[0]) == 3, f"There are 3 different texts, so score should get 3 pairs. It got {len(shop.calls[0])}."
+got, _ = go(["copy", "sofa", "price"])
+assert got[:2] == [("copy", 2.5), ("price", 2.5)], f"copy and price have the same score, so they keep the order of the cheap search: copy first. find gave {got}."
+got, _ = go(["price", "sofa", "copy"])
+assert got[:2] == [("price", 2.5), ("copy", 2.5)], f"price and copy have the same score, so they keep the order of the cheap search: price first. find gave {got}."
+got, _ = go(["sofa", "free", "price", "days"], lowest=0)
+assert got == [("price", 2.5), ("free", 0.0)], f"With lowest=0, only scores of 0 or more stay, and exactly 0 is good enough. find gave {got}."
+got, _ = go(["sofa", "days"], lowest=0)
+assert got == [], f"No text reaches lowest=0, so the list should be empty. find gave {got}."
+got, shop = go([])
+assert got == [] and shop.calls == [], f"The cheap search found nothing. find should return [] and not call score. It returned {got}, and score was called {len(shop.calls)} times."
+got, shop = go(["sofa", "sofa", "days", "courier", "price"], down=True, most=3, lowest=0)
+assert got == [("sofa", None), ("days", None), ("courier", None)], f"score is down, so the first 3 different texts of the cheap search should come back, with None as the score. find gave {got}."
+def broken(question, many):
+    raise ConnectionError("the shop is closed")
+try:
+    find("How much?", broken, Shop([]).score)
+except ConnectionError:
+    pass
+else:
+    raise AssertionError("The cheap search raised an error, and find hid it. That error should go upwards.")
+'''
+hints = ["Two numbers, two jobs: many goes to the cheap search, and most cuts the list at the very end.", "`dict.fromkeys(texts)` keeps each text once and in order. Put only the call of score into try, so that an error in search still goes upwards.", "Join texts and numbers with zip(texts, points), leave out the low ones, and then use sorted with key=lambda f: f[\"score\"] and reverse=True. sorted keeps the earlier order for equal scores, also with reverse=True."]
+[[recall]]
+q = "Why not let the careful model score every text you have?"
+a = "It must read the question together with each text, and nothing can be prepared before. With many texts, one question would take far too long."
+[[recall]]
+q = "What can reranking never repair?"
+a = "A right text that the cheap search did not hand over."
+[[recall]]
+q = "The careful model improved the help page and made the logbook worse. What do you learn from that?"
+a = "It is good at texts like those it was trained on. Only a test with your own questions shows if it helps you."

@@ -1,0 +1,158 @@
+id = "s3-05"
+stage = 3
+title = "Trying again, but not forever"
+needs = "nothing"
+terms = ["recursion limit"]
+problem = "The first draft of an answer is too long. You want the graph to shorten it and check again until it fits. But what if it never fits?"
+explain = """
+A loop is an edge that goes back to an earlier step. A router decides each time: go round again, or leave.
+
+Every loop needs two ways out. One is success. The other is a limit that you count yourself, in the state, such as tries. When the limit is reached, leave in an honest way: say that it did not work.
+
+LangGraph has a recursion limit as a last safety net. It counts steps, not rounds, and when it is reached the run stops with a GraphRecursionError. You can set it for one run: `graph.invoke(start, {"recursion_limit": 10})`. Without a setting it is about 10,000 steps in this version, so set a lower one if a runaway loop would be expensive.
+
+Do not use the safety net as your normal way out. It is an error, so the customer gets nothing. Your own counter lets you return the best result so far.
+"""
+picture = ["write", "check: fits?", "no: back to write | yes, or 3 tries: END"]
+change = "Set limit to 5 letters. It can never fit, and the counter ends the loop after 3 tries."
+[predict]
+question = "The loop has two steps, and the recursion limit is 10. About how many rounds can it make?"
+options = ["10", "5"]
+answer = 1
+why = "The limit counts steps. Two steps in each round means about half as many rounds."
+[run]
+code = '''
+from typing import TypedDict
+from langgraph.graph import StateGraph, START, END
+
+class Draft(TypedDict):
+    text: str
+    limit: int
+    tries: int
+
+def shorten(state: Draft):
+    words = state["text"].split()
+    return {"text": " ".join(words[:-1]), "tries": state["tries"] + 1}   # drop the last word
+
+def choose(state: Draft):
+    if len(state["text"]) <= state["limit"] or state["tries"] >= 3:
+        return END
+    return "shorten"
+
+plan = StateGraph(Draft)
+plan.add_node("shorten", shorten)
+plan.add_conditional_edges(START, choose, ["shorten", END])
+plan.add_conditional_edges("shorten", choose, ["shorten", END])
+graph = plan.compile()
+
+result = graph.invoke({"text": "your lamp will arrive tomorrow morning", "limit": 28, "tries": 0})
+print(result)
+print("fits:", len(result["text"]) <= result["limit"])
+'''
+[break]
+code = '''
+from typing import TypedDict
+from langgraph.graph import StateGraph, START, END
+
+class Draft(TypedDict):
+    text: str
+
+def shorten(state: Draft):
+    return {"text": state["text"]}      # does not get shorter
+
+def choose(state: Draft):
+    return END if len(state["text"]) < 5 else "shorten"
+
+plan = StateGraph(Draft)
+plan.add_node("shorten", shorten)
+plan.add_edge(START, "shorten")
+plan.add_conditional_edges("shorten", choose, ["shorten", END])
+plan.compile().invoke({"text": "too long"}, {"recursion_limit": 10})
+'''
+expect = "GraphRecursionError"
+why = "Nothing changes, so the router gives the same answer each time. The safety net stopped it, but the result is lost."
+[exercise]
+task = """
+Write `build(fix, is_good, most)`, which returns a compiled graph. The state has text, tries (whole number) and status.
+
+fix(text) returns improved text, and is_good(text) returns True or False. The caller starts with only text.
+
+If the text is already good, do not call fix. Otherwise call fix and check again, at most `most` times. When it ends, status is `good` or `gave up`, tries is how often fix was called, and text is the newest version.
+
+It must also work when most is 40.
+"""
+starter = '''
+from typing import TypedDict
+from langgraph.graph import StateGraph, START, END
+
+class Draft(TypedDict):
+    text: str
+    tries: int
+    status: str
+
+def build(fix, is_good, most):
+    pass
+'''
+solution = '''
+from typing import TypedDict
+from langgraph.graph import StateGraph, START, END
+
+class Draft(TypedDict):
+    text: str
+    tries: int
+    status: str
+
+def build(fix, is_good, most):
+    """Improve text until it is good or the tries run out."""
+
+    def check(state: Draft):
+        tries = state.get("tries", 0)
+        if is_good(state["text"]):
+            return {"status": "good", "tries": tries}
+        if tries >= most:
+            return {"status": "gave up", "tries": tries}
+        return {"status": "working", "tries": tries}
+
+    def improve(state: Draft):
+        return {"text": fix(state["text"]), "tries": state["tries"] + 1}
+
+    def choose(state: Draft):
+        return "improve" if state["status"] == "working" else END
+
+    plan = StateGraph(Draft)
+    plan.add_node("check", check)
+    plan.add_node("improve", improve)
+    plan.add_edge(START, "check")
+    plan.add_conditional_edges("check", choose, ["improve", END])
+    plan.add_edge("improve", "check")
+    return plan.compile().with_config(recursion_limit=2 * most + 5)
+'''
+tests = '''
+calls = []
+def cut(text):
+    calls.append(text)
+    return text[:-1]
+build = ns["build"]
+def go(text, size, most):
+    calls.clear()
+    graph = build(cut, lambda t: len(t) <= size, most)
+    assert graph is not None, "build should return a compiled graph."
+    got = graph.invoke({"text": text})
+    return got.get("text"), got.get("tries"), got.get("status")
+for args, want in [(("abc", 3, 5), ("abc", 0, "good")), (("abcde", 3, 5), ("abc", 2, "good")), (("abcde", 3, 2), ("abc", 2, "good")), (("abcde", 0, 2), ("abc", 2, "gave up")), (("abc", 1, 0), ("abc", 0, "gave up"))]:
+    got = go(*args)
+    assert got == want, f"With text {args[0]!r}, a good size of {args[1]} and most {args[2]}, the result should be {want}, but it was {got}."
+    assert len(calls) == want[1], f"fix should be called {want[1]} times, but it was called {len(calls)} times."
+try:
+    got = go("x" * 50, 5, 40)
+except Exception as e:
+    raise AssertionError(f"With most 40 it stopped with {type(e).__name__}. If you set a recursion limit, it counts steps, so it must be above 2 * most.")
+assert got == ("x" * 10, 40, "gave up"), f"With most 40 it should give up after 40 tries. It returned {got[1]} tries and {got[2]!r}."
+'''
+hints = ["Two steps are enough: one that checks and sets the status, and one that calls fix.", "The caller does not give tries, so read it with state.get(\"tries\", 0). Check is_good before you check the limit.", "Two steps per round means that most rounds need more than 2 * most steps. The usual limit is far above that. If you set a tighter one with compile().with_config(recursion_limit=...), leave room for 2 * most + 5."]
+[[recall]]
+q = "Which two ways out does every loop need?"
+a = "Success, and a limit you count yourself."
+[[recall]]
+q = "Why not rely on the recursion limit?"
+a = "It ends the run with an error, so you lose the best result so far."

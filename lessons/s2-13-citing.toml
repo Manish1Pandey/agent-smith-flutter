@@ -1,0 +1,237 @@
+id = "s2-13"
+stage = 2
+title = "Answers you can check"
+needs = "scripted"
+terms = ["citation", "RAG"]
+problem = "Your helper says lamps can be returned within 7 days. The customer asks where that is written. If the model names a page that does not exist, you look worse than if you had said nothing."
+explain = """
+Now join the parts: an agent, and a tool that searches the documents. Finding text first and then answering from it is often called RAG, short for retrieval-augmented generation.
+
+Let the tool return the source next to each piece, such as `[returns.txt] A lamp can be returned...`. Tell the model to name the source of its answer in the same square brackets. That is a citation.
+
+A model can also invent a source, and an invented one looks as good as a real one. So check in code. Collect the sources your search really returned in this run, then compare them with those in the answer.
+
+`re.findall(r"\\[(.+?)\\]", text)` finds everything between square brackets. The r before the quote tells Python to leave the backslashes alone.
+
+This proves that the source was really found. It does not prove that the sentence matches it. For that, a person or a second check must compare them.
+"""
+picture = ["search returns [source] text", "model answers with [source]", "code compares", "known: accept | unknown: reject"]
+change = "Change the source in the scripted answer to rules.txt, which was never found. The check catches it."
+[predict]
+question = "The answer cites returns.txt, which was found, but says 30 days when the page says 7. Does this check notice?"
+options = ["Yes", "No"]
+answer = 1
+why = "It compares only the names of sources. The words themselves are not compared."
+[run]
+code = '''
+import re
+from langchain.agents import create_agent
+from langchain.tools import tool
+from scripted import ScriptedModel, call_tool
+
+PAGES = {"returns.txt": "A lamp can be returned within 7 days.", "hours.txt": "Open from 10 to 6."}
+found = set()     # a set is like a list, but keeps each value once
+
+@tool
+def search(words: str) -> str:
+    """Search the handbook. Use it before you answer any question about shop rules."""
+    lines = []
+    for source, text in PAGES.items():
+        if words.lower() in text.lower():
+            found.add(source)
+            lines.append(f"[{source}] {text}")
+    return "\n".join(lines) or "Nothing found."
+
+model = ScriptedModel(replies=[call_tool("search", words="lamp"), "Within 7 days [returns.txt]."])
+agent = create_agent(model, tools=[search], system_prompt="Answer only from the search, and name the source like [page.txt].")
+answer = agent.invoke({"messages": [("human", "Can I return a lamp?")]})["messages"][-1].content
+
+cited = set(re.findall(r"\[(.+?)\]", answer))
+print(answer)
+print("every source is real:", bool(cited) and cited <= found)
+# bool(...) turns it into True or False: an empty set gives False. <= asks: is every one of these in there?
+'''
+[break]
+code = '''
+import re
+found = {"returns.txt"}
+answer = "Within 30 days [policy-2024.pdf]."
+cited = set(re.findall(r"\[(.+?)\]", answer))
+print("has a source:", len(cited) > 0)
+'''
+expect = "WrongResult"
+shows = "has a source: True"
+why = "The code checks that a source is named, but not that it was found. The page was invented, and it passed."
+[exercise]
+task = """
+Write `ask(model, pages, question)`. It builds an agent and returns a dictionary such as `{"answer": "...", "sources": ["returns.txt"]}`.
+
+Give the agent one tool called `search`, with one input called `words`. It returns every page whose text contains words, in capital or small letters, as `[source] text`, one on each line. When nothing matches, or words is empty or only spaces, it returns exactly `Nothing found.`
+
+Then check the answer. If it names at least one source, and every source it names was returned by search during this call, return the answer with its sources, each one once and in alphabetical order. Otherwise return `I could not find that in our pages.` with an empty list.
+"""
+starter = '''
+import re
+from langchain.agents import create_agent
+from langchain.tools import tool
+
+def ask(model, pages, question):
+    agent = create_agent(model, tools=[])
+    result = agent.invoke({"messages": [("human", question)]})
+    answer = result["messages"][-1].content
+    return {"answer": answer, "sources": re.findall(r"\[(.+?)\]", answer)}
+'''
+solution = '''
+import re
+from langchain.agents import create_agent
+from langchain.tools import tool
+
+def ask(model, pages, question):
+    """Answer from the pages, and only with sources that were really found."""
+    found = set()
+
+    @tool
+    def search(words: str) -> str:
+        """Search the shop's pages. Use it before you answer."""
+        lines = []
+        for source, text in pages.items():
+            if words.strip() and words.lower() in text.lower():
+                found.add(source)
+                lines.append(f"[{source}] {text}")
+        return "\n".join(lines) or "Nothing found."
+
+    rules = "Answer only from the search, and name each source like [page.txt]."
+    agent = create_agent(model, tools=[search], system_prompt=rules)
+    result = agent.invoke({"messages": [("human", question)]})
+    answer = result["messages"][-1].content
+    cited = set(re.findall(r"\[(.+?)\]", answer))
+    if not cited or not cited <= found:
+        return {"answer": "I could not find that in our pages.", "sources": []}
+    return {"answer": answer, "sources": sorted(cited)}
+'''
+tests = '''
+from scripted import ScriptedModel, call_tool
+ask = ns["ask"]
+pages = {"b.txt": "Lamp: 7 days.", "a.txt": "A lamp costs 900.", "c.txt": "Open at 10."}
+no = {"answer": "I could not find that in our pages.", "sources": []}
+def go(*replies):
+    model = ScriptedModel(replies=list(replies))
+    return ask(model, pages, "q"), model
+got, model = go(call_tool("search", words="LAMP"), "7 days [b.txt], 900 [a.txt].")
+assert model.seen[-1][-1].type == "tool", "The model asked for the tool search, but no tool ran. Does the agent know your tool?"
+seen = str(model.seen[-1][-1].content)
+assert seen.splitlines() == ["[b.txt] Lamp: 7 days.", "[a.txt] A lamp costs 900."], f"search should return both lamp pages, one on each line. It returned {seen!r}."
+assert got == {"answer": "7 days [b.txt], 900 [a.txt].", "sources": ["a.txt", "b.txt"]}, f"Got {got}."
+got, _ = go(call_tool("search", words="lamp"), "7 days [b.txt], really 7 [b.txt].")
+assert got["sources"] == ["b.txt"], f"A source that is named twice should be listed once. Got {got['sources']}."
+names = [f"{letter}.txt" for letter in "hdbgafce"]
+reply = "Lamps: " + " ".join(f"[{name}]" for name in names)
+got = ask(ScriptedModel(replies=[call_tool("search", words="lamp"), reply]), {name: "Lamp." for name in names}, "q")
+assert got == {"answer": reply, "sources": sorted(names)}, f"With eight sources, sources should be in alphabetical order: {sorted(names)}. Got {got}."
+for name, replies in [("a made-up source", [call_tool("search", words="lamp"), "30 days [law.pdf]."]), ("one real and one made-up source", [call_tool("search", words="lamp"), "7 [b.txt] [law.pdf]"]), ("a real page that was never searched for", [call_tool("search", words="lamp"), "At 10 [c.txt]."]), ("no source", [call_tool("search", words="lamp"), "7 days."]), ("no search at all", ["7 days [b.txt]."])]:
+    got, _ = go(*replies)
+    assert got == no, f"An answer with {name} should be rejected, but ask returned {got}."
+for words in ("bread", "", " ", "  "):
+    _, model = go(call_tool("search", words=words), "Sorry.")
+    assert model.seen[-1][-1].content == "Nothing found.", f"Searching for {words!r} should return Nothing found. It returned {model.seen[-1][-1].content!r}."
+'''
+hints = ["The example has nearly every part. The new work is putting them inside one function, so nothing is shared between calls.", "Create found inside ask, before the tool. Each call then starts with an empty one.", "Two things make an answer bad: cited is empty, or cited <= found is not true. Check both with or, and use sorted(cited) for the order."]
+[[recall]]
+q = "Why check sources in code?"
+a = "A model can invent one, and it looks just like a real one."
+[[recall]]
+q = "What does a source check not prove?"
+a = "That the answer says the same thing as the source."
+
+[real]
+cases = 6
+goal = 5
+hidden_cases = 4
+hidden_goal = 3
+task = """
+This `ask` passes every check in Build, where the script always searched for a word that was on the page. The real model chooses its own words, such as `return lamp`, and no page contains exactly that.
+
+You may change everything inside `ask`: how search compares words, what its docstring asks for, and the rules. Keep the check of the sources.
+
+Six customers ask. For five of them a page has the answer. Reach at least 5 of 6.
+"""
+starter = '''
+import re
+from langchain.agents import create_agent
+from langchain.tools import tool
+
+def ask(model, pages, question):
+    """Answer from the pages, and only with sources that were really found."""
+    found = set()
+
+    @tool
+    def search(words: str) -> str:
+        """Search the shop's pages. Use it before you answer."""
+        lines = []
+        for source, text in pages.items():
+            if words.strip() and words.lower() in text.lower():
+                found.add(source)
+                lines.append(f"[{source}] {text}")
+        return "\n".join(lines) or "Nothing found."
+
+    rules = "Answer only from the search, and name each source like [page.txt]."
+    agent = create_agent(model, tools=[search], system_prompt=rules)
+    result = agent.invoke({"messages": [("human", question)]})
+    answer = result["messages"][-1].content
+    cited = set(re.findall(r"\[(.+?)\]", answer))
+    if not cited or not cited <= found:
+        return {"answer": "I could not find that in our pages.", "sources": []}
+    return {"answer": answer, "sources": sorted(cited)}
+'''
+solution = '''
+import re
+from langchain.agents import create_agent
+from langchain.tools import tool
+
+def ask(model, pages, question):
+    """Answer from the pages, and only with sources that were really found."""
+    found = set()
+
+    @tool
+    def search(words: str) -> str:
+        """Search the shop's pages. Use it before you answer any question about the shop.
+
+        words are 2 to 5 single words that such a page would contain, such as: open closed hours."""
+        lines = []
+        for source, text in pages.items():
+            if any(w in text.lower() for w in words.lower().split() if len(w) > 3):
+                found.add(source)
+                lines.append(f"[{source}] {text}")
+        return "\n".join(lines) or "Nothing found."
+
+    rules = "Answer only from the search, and name the source in square brackets, like [page.txt]. If the pages do not answer the question, say so and name no source."
+    agent = create_agent(model, tools=[search], system_prompt=rules)
+    result = agent.invoke({"messages": [("human", question)]})
+    answer = result["messages"][-1].content
+    cited = set(re.findall(r"\[(.+?)\]", answer))
+    if not cited or not cited <= found:
+        return {"answer": "I could not find that in our pages.", "sources": []}
+    return {"answer": answer, "sources": sorted(cited)}
+'''
+score = '''
+pages = {"returns.txt": "A lamp can be returned within 7 days with the receipt.", "hours.txt": "The shop is open from 10 to 6, and closed on Sunday.",
+ "delivery.txt": "Delivery in Pune costs 40 rupees. It is free above 500 rupees.", "repair.txt": "We repair every lamp we sold for 200 rupees."}
+def check(q, source, right=None, about=None):
+    def good(got):
+        if source is None: return not got["sources"] or "No page answers this, so there should be no source."
+        return right(got["answer"]) if source in got["sources"] else f"It should have used {source}."
+    case(q, lambda: ns["ask"](model, pages, q), good, lambda got: got["answer"] + " Sources: " + (", ".join(got["sources"]) or "none"), about)
+check("How long can I return a lamp?", "returns.txt", says(("7", "seven", "week")))
+check("Are you open on Sunday?", "hours.txt", says(("closed", "not open", "no"), wrong=("yes",)))
+check("What does delivery to Pune cost?", "delivery.txt", says("40"))
+check("What does it cost to have my lamp repaired?", "repair.txt", says("200"))
+check("When do you close in the evening?", "hours.txt", says(("6", "six", "6pm", "18")))
+check("Do you have a job for me?", None)
+'''
+hidden = '''
+check("Is delivery free when I buy for 700 rupees?", "delivery.txt", says(("free", "yes", "no charge", "no delivery fee", "no cost"), wrong=("not free", "isn't free", "no, delivery", "no, it costs")), "a rule about delivery")
+check("When do you open in the morning?", "hours.txt", says(("10", "ten", "10am")), "the opening hours")
+check("Do I need the receipt to return a lamp?", "returns.txt", says(("yes", "with the receipt", "need the receipt", "need a receipt", "receipt is required", "receipt is needed", "receipt is necessary", "must have the receipt", "must have a receipt", "must bring the receipt"), wrong=("no",)), "a rule about returns")
+check("Is the manager married?", None, None, "a question that no page answers")
+'''
+why = "The model was not the weak part. The search was. When an agent answers badly, look first at what it searched for and what came back. The check of the sources did its work: a poor search led to no answer, not to an invented one."

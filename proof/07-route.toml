@@ -1,0 +1,305 @@
+id = "route"
+name = "Repeat a step until it is good, and stop in time"
+lessons = ["s3-04", "s3-05"]
+
+[a]
+task = '''
+Write `make_app(write)`. write is a function: it gets the number of the try, starting at 1, and returns a text. `make_app` returns a compiled graph. The input is `{}`.
+
+The graph calls write and keeps the text in `draft` and the number of tries in `tries`. A text with at most 20 characters is good: set `status` to `accepted` and stop. If it is longer, try again. After the third long text, stop with the `status` `given up`. Never call write a fourth time.
+'''
+starter = '''
+from typing import TypedDict
+from langgraph.graph import StateGraph, START, END
+
+class State(TypedDict):
+    draft: str
+    tries: int
+    status: str
+
+def make_app(write):
+    return None
+'''
+solution = '''
+from typing import TypedDict
+from langgraph.graph import StateGraph, START, END
+
+class State(TypedDict):
+    draft: str
+    tries: int
+    status: str
+
+def make_app(write):
+    def attempt(state):
+        n = state.get("tries", 0) + 1
+        return {"draft": write(n), "tries": n}
+
+    def choose(state):
+        if len(state["draft"]) <= 20:
+            return "accept"
+        return "give_up" if state["tries"] == 3 else "attempt"
+
+    plan = StateGraph(State)
+    plan.add_node("attempt", attempt)
+    plan.add_node("accept", lambda state: {"status": "accepted"})
+    plan.add_node("give_up", lambda state: {"status": "given up"})
+    plan.add_edge(START, "attempt")
+    plan.add_conditional_edges("attempt", choose, ["attempt", "accept", "give_up"])
+    plan.add_edge("accept", END)
+    plan.add_edge("give_up", END)
+    return plan.compile()
+'''
+tests = '''
+for sizes, want in [([5], ("accepted", 1)), ([20], ("accepted", 1)), ([21, 8], ("accepted", 2)), ([30, 30, 20], ("accepted", 3)), ([30, 31, 32, 1], ("given up", 3))]:
+    asked = []
+    def write(n):
+        asked.append(n)
+        return "x" * sizes[n - 1]
+    app = ns["make_app"](write)
+    assert hasattr(app, "invoke"), "make_app should return the compiled graph."
+    out = app.invoke({})
+    got = (out.get("status"), out.get("tries"))
+    assert got == want, f"With texts of {sizes} characters, status and tries should be {want}. They were {got}."
+    assert asked == list(range(1, want[1] + 1)), f"With texts of {sizes} characters, write should be called with {list(range(1, want[1] + 1))}. It was called with {asked}."
+    assert out["draft"] == "x" * sizes[want[1] - 1], "draft should hold the newest text."
+'''
+wrong = [
+'''
+from typing import TypedDict
+from langgraph.graph import StateGraph, START, END
+
+class State(TypedDict):
+    draft: str
+    tries: int
+    status: str
+
+def make_app(write):
+    def attempt(state):
+        n = state.get("tries", 0) + 1
+        return {"draft": write(n), "tries": n}
+
+    def choose(state):
+        if len(state["draft"]) < 20:
+            return "accept"
+        return "give_up" if state["tries"] == 3 else "attempt"
+
+    plan = StateGraph(State)
+    plan.add_node("attempt", attempt)
+    plan.add_node("accept", lambda state: {"status": "accepted"})
+    plan.add_node("give_up", lambda state: {"status": "given up"})
+    plan.add_edge(START, "attempt")
+    plan.add_conditional_edges("attempt", choose, ["attempt", "accept", "give_up"])
+    plan.add_edge("accept", END)
+    plan.add_edge("give_up", END)
+    return plan.compile()
+''',
+'''
+from typing import TypedDict
+from langgraph.graph import StateGraph, START, END
+
+class State(TypedDict):
+    draft: str
+    tries: int
+    status: str
+
+def make_app(write):
+    def attempt(state):
+        n = state.get("tries", 0) + 1
+        return {"draft": write(n), "tries": n}
+
+    def choose(state):
+        if len(state["draft"]) <= 20:
+            return "accept"
+        return "give_up" if state["tries"] == 4 else "attempt"
+
+    plan = StateGraph(State)
+    plan.add_node("attempt", attempt)
+    plan.add_node("accept", lambda state: {"status": "accepted"})
+    plan.add_node("give_up", lambda state: {"status": "given up"})
+    plan.add_edge(START, "attempt")
+    plan.add_conditional_edges("attempt", choose, ["attempt", "accept", "give_up"])
+    plan.add_edge("accept", END)
+    plan.add_edge("give_up", END)
+    return plan.compile()
+''',
+'''
+from typing import TypedDict
+from langgraph.graph import StateGraph, START, END
+
+class State(TypedDict):
+    draft: str
+    tries: int
+    status: str
+
+def make_app(write):
+    def attempt(state):
+        n = state.get("tries", 0) + 1
+        return {"draft": write(n), "tries": n}
+
+    def choose(state):
+        if len(state["draft"]) <= 20:
+            return "accept"
+        return "accept" if state["tries"] == 3 else "attempt"
+
+    plan = StateGraph(State)
+    plan.add_node("attempt", attempt)
+    plan.add_node("accept", lambda state: {"status": "accepted"})
+    plan.add_node("give_up", lambda state: {"status": "given up"})
+    plan.add_edge(START, "attempt")
+    plan.add_conditional_edges("attempt", choose, ["attempt", "accept", "give_up"])
+    plan.add_edge("accept", END)
+    plan.add_edge("give_up", END)
+    return plan.compile()
+''',
+]
+
+[b]
+task = '''
+Write `make_app(search)`. search is a function: it gets the number of the try, starting at 1, and returns a text. `make_app` returns a compiled graph. The input is `{}`.
+
+The graph calls search and keeps the text in `found` and the number of tries in `tries`. A text with at least 10 characters is good: set `status` to `enough` and stop. If it is shorter, try again. After the fourth short text, stop with the `status` `nothing found`. Never call search a fifth time.
+'''
+starter = '''
+from typing import TypedDict
+from langgraph.graph import StateGraph, START, END
+
+class State(TypedDict):
+    found: str
+    tries: int
+    status: str
+
+def make_app(search):
+    return None
+'''
+solution = '''
+from typing import TypedDict
+from langgraph.graph import StateGraph, START, END
+
+class State(TypedDict):
+    found: str
+    tries: int
+    status: str
+
+def make_app(search):
+    def attempt(state):
+        n = state.get("tries", 0) + 1
+        return {"found": search(n), "tries": n}
+
+    def choose(state):
+        if len(state["found"]) >= 10:
+            return "accept"
+        return "give_up" if state["tries"] == 4 else "attempt"
+
+    plan = StateGraph(State)
+    plan.add_node("attempt", attempt)
+    plan.add_node("accept", lambda state: {"status": "enough"})
+    plan.add_node("give_up", lambda state: {"status": "nothing found"})
+    plan.add_edge(START, "attempt")
+    plan.add_conditional_edges("attempt", choose, ["attempt", "accept", "give_up"])
+    plan.add_edge("accept", END)
+    plan.add_edge("give_up", END)
+    return plan.compile()
+'''
+tests = '''
+for sizes, want in [([15], ("enough", 1)), ([10], ("enough", 1)), ([9, 18], ("enough", 2)), ([3, 3, 4, 10], ("enough", 4)), ([1, 2, 3, 4, 30], ("nothing found", 4))]:
+    asked = []
+    def search(n):
+        asked.append(n)
+        return "x" * sizes[n - 1]
+    app = ns["make_app"](search)
+    assert hasattr(app, "invoke"), "make_app should return the compiled graph."
+    out = app.invoke({})
+    got = (out.get("status"), out.get("tries"))
+    assert got == want, f"With texts of {sizes} characters, status and tries should be {want}. They were {got}."
+    assert asked == list(range(1, want[1] + 1)), f"With texts of {sizes} characters, search should be called with {list(range(1, want[1] + 1))}. It was called with {asked}."
+    assert out["found"] == "x" * sizes[want[1] - 1], "found should hold the newest text."
+'''
+wrong = [
+'''
+from typing import TypedDict
+from langgraph.graph import StateGraph, START, END
+
+class State(TypedDict):
+    found: str
+    tries: int
+    status: str
+
+def make_app(search):
+    def attempt(state):
+        n = state.get("tries", 0) + 1
+        return {"found": search(n), "tries": n}
+
+    def choose(state):
+        if len(state["found"]) > 10:
+            return "accept"
+        return "give_up" if state["tries"] == 4 else "attempt"
+
+    plan = StateGraph(State)
+    plan.add_node("attempt", attempt)
+    plan.add_node("accept", lambda state: {"status": "enough"})
+    plan.add_node("give_up", lambda state: {"status": "nothing found"})
+    plan.add_edge(START, "attempt")
+    plan.add_conditional_edges("attempt", choose, ["attempt", "accept", "give_up"])
+    plan.add_edge("accept", END)
+    plan.add_edge("give_up", END)
+    return plan.compile()
+''',
+'''
+from typing import TypedDict
+from langgraph.graph import StateGraph, START, END
+
+class State(TypedDict):
+    found: str
+    tries: int
+    status: str
+
+def make_app(search):
+    def attempt(state):
+        n = state.get("tries", 0) + 1
+        return {"found": search(n), "tries": n}
+
+    def choose(state):
+        if len(state["found"]) >= 10:
+            return "accept"
+        return "give_up" if state["tries"] == 5 else "attempt"
+
+    plan = StateGraph(State)
+    plan.add_node("attempt", attempt)
+    plan.add_node("accept", lambda state: {"status": "enough"})
+    plan.add_node("give_up", lambda state: {"status": "nothing found"})
+    plan.add_edge(START, "attempt")
+    plan.add_conditional_edges("attempt", choose, ["attempt", "accept", "give_up"])
+    plan.add_edge("accept", END)
+    plan.add_edge("give_up", END)
+    return plan.compile()
+''',
+'''
+from typing import TypedDict
+from langgraph.graph import StateGraph, START, END
+
+class State(TypedDict):
+    found: str
+    tries: int
+    status: str
+
+def make_app(search):
+    def attempt(state):
+        n = state.get("tries", 0) + 1
+        return {"found": search(n), "tries": n}
+
+    def choose(state):
+        if len(state["found"]) >= 10:
+            return "accept"
+        return "accept" if state["tries"] == 4 else "attempt"
+
+    plan = StateGraph(State)
+    plan.add_node("attempt", attempt)
+    plan.add_node("accept", lambda state: {"status": "enough"})
+    plan.add_node("give_up", lambda state: {"status": "nothing found"})
+    plan.add_edge(START, "attempt")
+    plan.add_conditional_edges("attempt", choose, ["attempt", "accept", "give_up"])
+    plan.add_edge("accept", END)
+    plan.add_edge("give_up", END)
+    return plan.compile()
+''',
+]

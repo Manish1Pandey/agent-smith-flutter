@@ -1,0 +1,83 @@
+id = "s1-01"
+stage = 1
+title = "A machine that guesses the next word"
+needs = "nothing"
+terms = ["training"]
+problem = "People say an AI model understands, thinks or searches. If you believe the wrong story, its mistakes will surprise you. Build a tiny one yourself and you will know what is really happening."
+explain = """
+Read this and finish it: "Good ...". You probably thought of morning. You have seen those words together many times.
+
+A language model does the same job. It looks at the words so far and guesses what comes next, adds that word, and guesses again.
+
+Learning from examples is called training. Our tiny model trains by counting which word follows which. A real model does not keep a table of counts. It adjusts billions of numbers, and it looks at all the earlier words instead of just one. The job is still to guess what comes next.
+
+`counts` below is a dictionary inside a dictionary. The outside label is a word, and the inside holds the words that came after it. `zip(words, words[1:])` walks through the words in pairs.
+"""
+picture = ["words so far", "guess the next word", "add it", "guess again"]
+change = "Add the sentence `good night` three times to the text. Watch the guess after good change. The model has no opinion; it follows its examples."
+[predict]
+question = "In the text, good is followed by morning twice and by night once. What does the model guess after good?"
+options = ["morning", "night", "It asks which one you want"]
+answer = 0
+why = "It has seen morning more often, so morning is the likelier guess."
+[run]
+code = '''
+text = "good morning asha . good morning ravi . good night asha"
+words = text.split()   # cut the text at its spaces
+
+counts = {}
+for word, following in zip(words, words[1:]):
+    after = counts.setdefault(word, {})   # get the inside dictionary, or start one
+    after[following] = after.get(following, 0) + 1
+
+print(counts["good"])
+
+best = None
+for word, count in counts["good"].items():   # items() gives each label with its value
+    if best is None or count > counts["good"][best]:
+        best = word
+print("good", best)
+'''
+[break]
+code = '''
+counts = {"good": {"morning": 2, "night": 1}}
+print(counts["hello"])
+'''
+expect = "KeyError"
+why = "Our tiny model has never seen hello, so it has nothing to say. A real model almost never stops like this. It produces something likely, even when it knows little about the subject."
+[exercise]
+task = "Write `continue_text(counts, word, steps)`. It returns a list that starts with word and then adds the most common next word, up to steps times. If a word has nothing after it, stop early. When two words are equally common, use the one that comes first in the dictionary."
+starter = '''
+def continue_text(counts, word, steps):
+    return [word]
+'''
+solution = '''
+def continue_text(counts, word, steps):
+    """Keep adding the most common next word."""
+    answer = [word]
+    for _ in range(steps):
+        after = counts.get(answer[-1])
+        if not after:
+            break
+        best = None
+        for following, count in after.items():
+            if best is None or count > after[best]:
+                best = following
+        answer.append(best)
+    return answer
+'''
+tests = '''
+job = ns["continue_text"]
+counts = {"i": {"like": 3, "am": 1}, "like": {"tea": 2, "milk": 2}, "tea": {}, "am": {"late": 1}}
+cases = [(("i", 1), ["i", "like"]), (("i", 2), ["i", "like", "tea"]), (("i", 9), ["i", "like", "tea"]), (("am", 5), ["am", "late"]), (("zebra", 3), ["zebra"]), (("i", 0), ["i"])]
+for (word, steps), want in cases:
+    got = job(counts, word, steps)
+    assert got == want, f"continue_text(counts, {word!r}, {steps}) should return {want}, but it returned {got!r}."
+'''
+hints = ["Each new guess depends only on the last word in your list so far.", "`for _ in range(steps):` repeats a set number of times. Inside it, look up the last word with get.", "If the lookup gives nothing, use break to leave the loop. Otherwise find the biggest count, as in the example, and append it."]
+[[recall]]
+q = "What job does a language model do, again and again?"
+a = "It guesses what comes next from the words so far."
+[[recall]]
+q = "Why might a model state something false?"
+a = "It produces what is likely after the words so far. Likely and true are not the same."

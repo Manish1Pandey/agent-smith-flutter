@@ -1,0 +1,83 @@
+id = "s0-08"
+stage = 0
+title = "When things go wrong"
+needs = "nothing"
+terms = ["exception"]
+problem = "A customer types `three` where you expected 3, and your whole program stops. Nobody else can order until someone restarts it."
+explain = """
+When Python cannot continue, it raises an exception. If nobody handles it, the program stops.
+
+`int("3")` turns the text 3 into the whole number 3. If the text is not a whole number, it raises a ValueError.
+
+Put the risky line inside `try:`. Then say what to do about one kind of problem: `except ValueError:`.
+
+Catch only the problem you expect. If you catch everything, you also hide your own mistakes, and the program quietly gives wrong answers.
+
+You can also raise one yourself: `raise ValueError("amount must be above 0")`. It is better to stop early with a clear message than to continue with bad information.
+"""
+picture = ["try: read the number", "worked: use it | ValueError: use a safe answer"]
+change = "Change the text to 3 and run it. The except part is skipped."
+[predict]
+question = "int(\"three\") cannot work. What is shown?"
+options = ["The program stops with an error", "Please type a number", "3"]
+answer = 1
+why = "The ValueError is caught, so Python runs the except part and carries on."
+[run]
+code = '''
+text = "three"
+try:
+    count = int(text)
+    print(f"You ordered {count}")
+except ValueError:
+    print("Please type a number")
+print("Ready for the next customer")
+'''
+[break]
+code = '''
+text = "three"
+try:
+    count = int(text)
+except KeyError:
+    print("Please type a number")
+'''
+expect = "ValueError"
+why = "The code was ready for a KeyError, but a ValueError happened. An except only catches the kind it names."
+[exercise]
+task = "Write read_amount(text). It returns the number as an int. If the text is not a whole number, it returns None. If the number is 0 or less, it raises a ValueError."
+starter = '''
+def read_amount(text):
+    return int(text)
+'''
+solution = '''
+def read_amount(text):
+    """Return a positive whole number, or None when text is not a number."""
+    try:
+        amount = int(text)
+    except ValueError:
+        return None
+    if amount <= 0:
+        raise ValueError("amount must be above 0")
+    return amount
+'''
+tests = '''
+job = ns["read_amount"]
+assert job("25") == 25, "read_amount('25') should return 25."
+try:
+    got = job("lots")
+except ValueError:
+    raise AssertionError("read_amount('lots') should return None, but it stopped with a ValueError.")
+assert got is None, f"read_amount('lots') should return None, but it returned {got!r}."
+for bad in ("0", "-5"):
+    try:
+        got = job(bad)
+    except ValueError:
+        continue
+    raise AssertionError(f"read_amount({bad!r}) should raise a ValueError, but it returned {got!r}.")
+'''
+hints = ["Only the int(text) line is risky, so only that line goes inside try.", "Do the check for 0 or less after the try and except, not inside them. Otherwise you catch your own error.", "In the except part, write return None. After it, use an if with raise ValueError."]
+[[recall]]
+q = "Why should you not catch every kind of error?"
+a = "It hides your own mistakes, and the program carries on with wrong answers."
+[[recall]]
+q = "When should you raise an error yourself?"
+a = "When information is wrong and continuing would cause harm later."

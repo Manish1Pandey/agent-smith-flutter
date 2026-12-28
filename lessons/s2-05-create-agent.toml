@@ -1,0 +1,137 @@
+id = "s2-05"
+stage = 2
+title = "The same loop, ready made"
+needs = "scripted"
+terms = ["create_agent"]
+problem = "Your hand-made loop works. Next you want live progress, memory, limits and approvals. Writing all of that yourself for every project is a poor use of your time."
+explain = """
+`create_agent` builds the loop from the last lesson. You give it a model, a list of tools and a `system_prompt` with your rules. It passes the tool descriptions to the model for you.
+
+You call it with a dictionary that holds messages, and you get a dictionary back. `result["messages"]` is the whole conversation, and the last message is the answer.
+
+It already handles two problems. If the model asks for a tool that does not exist, or gives the wrong inputs, the agent sends the problem back so that the model can try again.
+
+It does not catch errors from inside your tool. If your function raises a KeyError, the whole run stops. That is deliberate: it could be a real bug, and hiding it would be worse. For problems you expect, return clear text.
+
+Underneath, the result is a LangGraph graph. You will build graphs yourself in the next stage.
+"""
+picture = ["model + tools + rules", "create_agent", "invoke with messages", "last message: answer"]
+change = "Ask for a sofa in the scripted request. The tool returns clear text, so the run continues."
+[predict]
+question = "Your tool raises an unexpected KeyError during a run. What happens?"
+options = ["The model is told and tries again", "The whole run stops with the error"]
+answer = 1
+why = "Errors from inside a tool are not caught unless you ask for it. Bad inputs from the model are."
+[run]
+code = '''
+from langchain.agents import create_agent
+from langchain.tools import tool
+from scripted import ScriptedModel, call_tool
+
+PRICES = {"lamp": 900, "cup": 150}
+
+@tool
+def price(item: str) -> str:
+    """Price of an item in rupees. item is one word, such as lamp."""
+    if item not in PRICES:
+        return f"We do not sell {item}."
+    return f"{item} costs {PRICES[item]} rupees."
+
+model = ScriptedModel(replies=[call_tool("price", item="lamp"), "The lamp is 900 rupees."])
+agent = create_agent(model, tools=[price], system_prompt="You help customers of Lamp House.")
+
+result = agent.invoke({"messages": [("human", "How much is the lamp?")]})
+for m in result["messages"]:
+    print(m.type, "|", m.content or m.tool_calls)
+'''
+[break]
+code = '''
+from langchain.agents import create_agent
+from langchain.tools import tool
+from scripted import ScriptedModel, call_tool
+
+@tool
+def price(item: str) -> int:
+    """Price of an item in rupees."""
+    return {"lamp": 900}[item]
+
+agent = create_agent(ScriptedModel(replies=[call_tool("price", item="sofa"), "Sorry"]), tools=[price])
+agent.invoke({"messages": [("human", "How much is a sofa?")]})
+'''
+expect = "KeyError"
+why = "A customer asked about something you do not sell, which is ordinary. The tool should return text for that, as in the example above."
+[exercise]
+task = """
+Write `build(model, stock)`, which returns an agent made with create_agent. stock is a dictionary such as `{"lamp": {"price": 900, "left": 2}}`.
+
+Give it two tools. `price(item)` returns text that contains the price. `left(item)` returns text that contains how many are left. For an item that is not in the stock dictionary, both return text that contains `not sold`. An item with 0 left is still sold here. Items may arrive in capital letters.
+
+The system prompt must contain the name `Lamp House`. Two agents built with different stock must not affect each other. Write both tools inside build: a function written inside another can use its values, such as stock.
+"""
+starter = '''
+from langchain.agents import create_agent
+from langchain.tools import tool
+
+def build(model, stock):
+    return create_agent(model, tools=[])
+'''
+solution = '''
+from langchain.agents import create_agent
+from langchain.tools import tool
+
+def build(model, stock):
+    """Build a shop helper that knows this stock."""
+
+    @tool
+    def price(item: str) -> str:
+        """Price of an item in rupees. item is one word, such as lamp."""
+        found = stock.get(item.lower())
+        if found is None:
+            return f"{item} is not sold here."
+        return f"{item} costs {found['price']} rupees."
+
+    @tool
+    def left(item: str) -> str:
+        """How many of an item are left in the shop. item is one word."""
+        found = stock.get(item.lower())
+        if found is None:
+            return f"{item} is not sold here."
+        return f"There are {found['left']} left."
+
+    return create_agent(model, tools=[price, left], system_prompt="You help customers of Lamp House.")
+'''
+tests = '''
+from scripted import ScriptedModel, call_tool
+build = ns["build"]
+def go(stock, *calls):
+    model = ScriptedModel(replies=[*calls, "done"])
+    agent = build(model, stock)
+    result = agent.invoke({"messages": [("human", "q")]})
+    return model, [m.content for m in result["messages"] if m.type == "tool"]
+one = {"lamp": {"price": 900, "left": 2}}
+model, said = go(one, call_tool("price", item="lamp"), call_tool("left", call_id="2", item="LAMP"))
+assert len(said) == 2 and "900" in said[0], f"price for a lamp should mention 900. The tools said {said}."
+assert "2" in said[1], f"left for LAMP should mention 2. It said {said[1]!r}."
+_, upper = go(one, call_tool("price", item="LAMP"))
+assert "900" in upper[0], f"price for LAMP should mention 900. It said {upper[0]!r}."
+first = model.seen[0][0]
+assert first.type == "system" and "Lamp House" in first.content, "The system prompt should contain Lamp House."
+try:
+    _, said = go(one, call_tool("price", item="sofa"), call_tool("left", call_id="2", item="sofa"))
+except Exception as e:
+    raise AssertionError(f"An item that is not sold stopped the agent with {type(e).__name__}.")
+assert all("not sold" in s for s in said), f"For a sofa both tools should say not sold. They said {said}."
+_, said = go({"lamp": {"price": 5, "left": 0}}, call_tool("left", item="lamp"))
+assert "0" in said[0] and "not sold" not in said[0], f"With 0 left, a lamp is still sold here, so left should mention 0. It said {said[0]!r}."
+a = build(ScriptedModel(replies=[call_tool("price", item="lamp"), "x"]), one)
+build(ScriptedModel(replies=[]), {"lamp": {"price": 5, "left": 0}})
+said = [m.content for m in a.invoke({"messages": [("human", "q")]})["messages"] if m.type == "tool"]
+assert "900" in said[0], "Building a second agent changed the first one's prices."
+'''
+hints = ["Write both tools inside build. A function written inside another can use its values, such as stock.", "stock.get(item.lower()) gives None when the item is not there. Check that before you use it.", "Finish with create_agent(model, tools=[price, left], system_prompt=...) and return it."]
+[[recall]]
+q = "Which problems does create_agent send back to the model by itself?"
+a = "A tool name that does not exist, and inputs that do not fit."
+[[recall]]
+q = "Which problem stops the run?"
+a = "An error raised inside your tool, unless you handle it."

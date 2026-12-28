@@ -1,0 +1,115 @@
+id = "s1-04"
+stage = 1
+title = "When the conversation gets too long"
+needs = "nothing"
+terms = ["token", "context window"]
+problem = "You send the whole conversation each time, so every question is bigger than the last. After a long chat the model becomes slower, costs more, and at some point cannot take it all."
+explain = """
+Models do not read letters or whole words. They read small pieces called tokens. A short common word is often one token, and a long or rare word is several. Models with a price usually charge by the token.
+
+The most a model can handle at once is its context window. Your messages and its reply must both fit inside.
+
+What happens when you go over depends on the service. Some refuse with an error. Others quietly drop part of the text, which is worse, because the answer just gets strange.
+
+So you decide what to keep. A common choice is to keep the system message and the newest messages. Here we count words to keep the arithmetic easy. A real program counts tokens.
+"""
+picture = ["rules: always keep", "old messages: drop first", "newest messages: keep", "room for the reply"]
+change = "Raise limit to 20 and run it again. Older messages come back when there is room."
+[predict]
+question = "The limit is 10 words. In what order should the program choose messages to keep?"
+options = ["Oldest first", "Newest first, after the system message", "Shortest first"]
+answer = 1
+why = "The rules must stay, and the newest messages matter most for the next reply."
+[run]
+code = '''
+chat = [
+    ("system", "Be brief."),
+    ("human", "My order number is 4411."),
+    ("ai", "Thank you."),
+    ("human", "The lamp arrived broken."),
+    ("ai", "Sorry about that."),
+]
+
+def count(message):
+    return len(message[1].split())   # words, standing in for tokens
+
+limit = 10
+rules, rest = chat[0], chat[1:]   # two names at once: the first message, and all the others
+room = limit - count(rules)
+kept = []
+for message in reversed(rest):        # newest first
+    if count(message) > room:
+        break
+    kept.insert(0, message)           # put it at the front, to keep the order
+    room -= count(message)
+
+for message in [rules] + kept:
+    print(message)
+'''
+[break]
+code = '''
+chat = [("system", "Never promise a refund."), ("human", "Hi"), ("ai", "Hello"), ("human", "Refund me!")]
+recent = chat[-3:]
+# any(...) asks: is this true for at least one of them?
+print("rules sent:", any(role == "system" for role, words in recent))
+'''
+expect = "WrongResult"
+shows = "rules sent: False"
+why = "Keeping only the last messages threw away the system message. The model now has no rule about refunds, and nothing warned you."
+[exercise]
+task = "Write `fit(chat, limit)`. chat is a list of (role, text) pairs, and its first pair is always the system message. Count words, as in the example. Return the system message and as many of the newest messages as fit, in their original order. Then apply one more rule: the first message after the system message must be from human, so drop messages from the front until it is. If the system message alone is longer than limit, raise a ValueError. Do not change the list you were given."
+starter = '''
+def fit(chat, limit):
+    return chat
+'''
+solution = '''
+def count(message):
+    return len(message[1].split())
+
+def fit(chat, limit):
+    """Keep the rules and the newest messages that fit."""
+    rules, rest = chat[0], chat[1:]
+    room = limit - count(rules)
+    if room < 0:
+        raise ValueError("the system message does not fit")
+    kept = []
+    for message in reversed(rest):
+        if count(message) > room:
+            break
+        kept.insert(0, message)
+        room -= count(message)
+    while kept and kept[0][0] != "human":   # != means: is not equal to
+        kept = kept[1:]
+    return [rules] + kept
+'''
+tests = '''
+fit = ns["fit"]
+chat = [("system", "be brief"), ("human", "a b c"), ("ai", "d e"), ("human", "f g"), ("ai", "h")]
+before = list(chat)
+cases = [(10, chat), (9, [chat[0], chat[3], chat[4]]), (5, [chat[0], chat[3], chat[4]]), (4, [chat[0]]), (2, [chat[0]])]
+for limit, want in cases:
+    got = fit(chat, limit)
+    assert chat == before, f"fit changed the list it was given. It was {before}, and now it is {chat}."
+    assert got == want, f"With limit {limit}, fit should return {want}, but it returned {got}."
+got = fit([("system", "be brief")], 5)
+assert got == [("system", "be brief")], f"A chat with only the system message should come back as it is, but fit returned {got}."
+gap = [("system", "x"), ("human", "a"), ("human", "b b b b b"), ("human", "c")]
+got = fit(gap, 4)
+assert got == [gap[0], gap[3]], f"In {gap} with limit 4, the message of 5 words does not fit, so nothing older may come either. fit should return {[gap[0], gap[3]]}, but it returned {got}."
+two = [("system", "x"), ("human", "a b c d e f"), ("ai", "b"), ("ai", "c"), ("human", "d")]
+got = fit(two, 5)
+assert got == [two[0], two[4]], f"In {two} with limit 5, two messages from ai come before the first one from human that fits, and both must go. fit should return {[two[0], two[4]]}, but it returned {got}."
+try:
+    got = fit(chat, 1)
+except ValueError:
+    pass
+else:
+    raise AssertionError(f"With limit 1 the system message alone is too long, so fit should raise a ValueError. It returned {got!r}.")
+'''
+hints = ["Start from the example. It already does the first part.", "Check room right after you count the rules. If it is below 0, raise the error.", "At the end, use a while loop: as long as kept has something and its first role is not human, keep everything except the first."]
+[[recall]]
+q = "What must fit inside the context window?"
+a = "Everything you send and the reply."
+[[recall]]
+q = "What must never be dropped when you shorten a chat?"
+a = "The system message, because it holds your rules."

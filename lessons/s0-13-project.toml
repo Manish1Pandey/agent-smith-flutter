@@ -1,0 +1,147 @@
+id = "s0-13"
+stage = 0
+gate = true
+title = "Expense tracker"
+needs = "nothing"
+terms = []
+problem = "Four friends share a trip. Someone pays for food, someone else for the taxi, and at the end nobody knows who spent what. Build the program that answers it."
+explain = """
+This project uses everything so far, and there are no new ideas. Passing it opens the next stage. If you already know Python, pass this and skip ahead.
+
+Work in small steps. Write one job, run it, print the result, then write the next one. Professionals work this way too.
+
+Before you write code, say in your own words what goes in and what comes out of each job.
+"""
+picture = ["add: check and store", "total: add up", "by_person: group", "save and load"]
+change = "This small version only stores and counts. Add a second expense and print the whole list."
+[predict]
+question = "Someone adds an expense of -50. What should a careful program do?"
+options = ["Store it", "Turn it into 50", "Refuse it with a clear error"]
+answer = 2
+why = "The program cannot know what they meant. Guessing would quietly make every total wrong."
+[run]
+code = '''
+expenses = []
+expenses.append({"person": "Asha", "amount": 120, "what": "food"})
+print(len(expenses), "expense stored")
+'''
+[break]
+code = '''
+totals = {}
+for expense in [{"person": "Asha", "amount": 120}]:
+    totals[expense["person"]] += expense["amount"]
+'''
+expect = "KeyError"
+why = "Asha has no total yet, so there is nothing to add to. Start from 0 with totals.get(person, 0)."
+[exercise]
+task = """
+Write a class called Tracker with these jobs.
+
+`add(person, amount, what)` stores an expense. It removes outside spaces from person, and raises a ValueError if person is empty or amount is not above 0.
+
+`total()` returns the sum. `by_person()` returns a dictionary such as `{"Asha": 170, "Ravi": 300}`.
+
+`save(path)` writes the expenses to a JSON file. `Tracker.load(path)` returns a new Tracker holding them.
+"""
+starter = '''
+import json
+from pathlib import Path
+
+class Tracker:
+    def __init__(self):
+        self.expenses = []
+
+    # write add, total, by_person and save here
+
+    @staticmethod
+    def load(path):      # @staticmethod means this job needs no self
+        pass
+'''
+solution = '''
+import json
+from pathlib import Path
+
+class Tracker:
+    """Records who paid for what."""
+
+    def __init__(self):
+        self.expenses = []
+
+    def add(self, person, amount, what):
+        person = person.strip()
+        if not person:
+            raise ValueError("person cannot be empty")
+        if amount <= 0:
+            raise ValueError("amount must be above 0")
+        self.expenses.append({"person": person, "amount": amount, "what": what})
+
+    def total(self):
+        answer = 0
+        for expense in self.expenses:
+            answer += expense["amount"]
+        return answer
+
+    def by_person(self):
+        totals = {}
+        for expense in self.expenses:
+            person = expense["person"]
+            totals[person] = totals.get(person, 0) + expense["amount"]
+        return totals
+
+    def save(self, path):
+        Path(path).write_text(json.dumps(self.expenses))
+
+    @staticmethod
+    def load(path):
+        tracker = Tracker()
+        tracker.expenses = json.loads(Path(path).read_text())
+        return tracker
+'''
+tests = '''
+import json
+from pathlib import Path
+Tracker = ns["Tracker"]
+for job in ("add", "total", "by_person", "save", "load"):
+    assert hasattr(Tracker, job), f"Tracker has no job called {job} yet."
+t = Tracker()
+for job in ("add", "total", "by_person", "save"):
+    assert callable(getattr(t, job)), f"In a new Tracker, {job} is {getattr(t, job)!r} and not a job. A value in self and a job cannot have the same name."
+assert t.total() == 0 and t.by_person() == {}, f"A new tracker should have the total 0 and by_person {{}}. It has {t.total()!r} and {t.by_person()!r}."
+t.add(" Asha ", 120, "food")
+t.add("Ravi", 300, "taxi")
+t.add("Asha", 50, "tea")
+assert t.total() == 470, f"The total should be 470, but it is {t.total()}."
+assert t.by_person() == {"Asha": 170, "Ravi": 300}, f"by_person should return {{'Asha': 170, 'Ravi': 300}}, but it returned {t.by_person()!r}."
+for person, amount in [("", 10), ("   ", 10), ("Asha", 0), ("Asha", -5)]:
+    try:
+        t.add(person, amount, "x")
+    except ValueError:
+        continue
+    except Exception as e:
+        raise AssertionError(f"add({person!r}, {amount}) should raise a ValueError. It raised {type(e).__name__}.")
+    raise AssertionError(f"add({person!r}, {amount}) should raise a ValueError.")
+assert t.total() == 470, "A refused expense was still stored. Check before you store."
+t.save("trip.json")
+try:
+    saved = json.loads(Path("trip.json").read_text())
+except FileNotFoundError:
+    raise AssertionError('save("trip.json") should write a file called trip.json, but there is no such file.')
+except ValueError:
+    raise AssertionError(f"The file should hold JSON, but this is not JSON: {Path('trip.json').read_text()!r}")
+assert isinstance(saved, (list, dict)), f"The JSON in the file should be a list or a dictionary, but it is {saved!r}."
+assert "taxi" in Path("trip.json").read_text() and "tea" in Path("trip.json").read_text(), "The file should also say what each expense was for."
+again = Tracker.load("trip.json")
+assert isinstance(again, Tracker), f"load should give back a Tracker. It gave {again!r}."
+assert again.by_person() == t.by_person(), f"After load, by_person should return {t.by_person()} as before, but it returned {again.by_person()!r}."
+again.add("Meera", 10, "water")
+assert t.total() == 470, "The loaded tracker shares its list with the old one."
+assert again.total() == 480, f"The file held 470, and then 10 was added to the loaded tracker, so its total should be 480. It is {again.total()!r}."
+assert Tracker().total() == 0, f"A new tracker should start empty, but its total is {Tracker().total()}. It holds the expenses of another tracker."
+'''
+hints = ["Start with add and total only. Run it, then continue.", "For by_person, start with an empty dictionary and use totals.get(person, 0) + the amount.", "load makes a new Tracker(), fills its expenses from the file, and returns it."]
+[[recall]]
+q = "Why check information before storing it?"
+a = "Once bad information is stored, every later answer is wrong and the cause is hard to find."
+[[recall]]
+q = "What does totals.get(person, 0) do?"
+a = "It gives the person's total so far, or 0 if they have none yet."

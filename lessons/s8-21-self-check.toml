@@ -1,0 +1,488 @@
+id = "s8-21"
+stage = 8
+title = "A search that checks itself"
+needs = "scripted"
+terms = ["grader"]
+problem = "A customer asks if she can send her couch back. Your search finds the page about sending parcels, because it shares the word send. The helper has a page in its hands, so it answers from that page. Nobody asked whether this page helps at all."
+explain = """
+A simple helper searches once and answers from what it got. An agent may search again, but only when the model thinks of it. A careful person always checks. She reads what she found. If it does not help, she tries other words. After two or three tries she says that she could not find it.
+
+You can build this as a graph with one loop. First the search looks with the words of the question. Then a grader reads the pieces. The grader is a call of the model with one narrow job: which of these pieces say the answer to this question? It returns only their numbers, as JSON.
+
+Now there are three ways. If a piece is useful, the model answers from the useful pieces only. If none is useful and a try is left, the model writes other search words, and the search runs again. If no try is left, the helper says that nothing was found. For this last way you do not need the model.
+
+Three rules keep this loop healthy. Count the searches, and stop at a fixed number. Keep the question of the customer apart from the search words: only the words may change. And do not call the grader when the search came back empty.
+
+What does it cost? A helper that searches once and answers needs one call. In the example, the couch needs four. The customer also waits longer. So use it where a wrong answer is worse than a slow one, or where the first search often fails.
+
+What does it not do? The grader is a model too, and it makes mistakes in both directions. It can let a wrong piece pass. It can also throw away the right one, and then the helper says that it found nothing although the page is there. And it looks at the pieces, not at the finished answer. How to judge the answer comes in a later lesson.
+"""
+picture = ["search with the words", "grader: does a piece say the answer?", "yes: answer | no: other words, search again", "no try left: say that nothing was found"]
+change = "Set TRIES to 1. The couch question now ends with `I could not find that in our pages`, although the page about sofas exists. The bread question needs no call of the model at all. One more try is what found the right page."
+[predict]
+question = "The right piece was found, but the grader does not list it as useful, in every try. What does the customer see?"
+options = ["The right answer, because the piece was found", "A message that nothing was found", "A wrong answer from another page"]
+answer = 1
+why = "Only useful pieces reach the answer. A grader that is too strict hides pages that you have. That is why you test the grader too, with questions whose answer you know."
+[run]
+code = '''
+import json
+import re
+from typing import TypedDict
+from langgraph.graph import StateGraph, START, END
+from scripted import ScriptedModel
+
+PAGES = {"sofas.txt": "A sofa is made to order. It cannot be returned.", "delivery.txt": "We send each parcel by courier within 3 days.", "lamps.txt": "For the return of a lamp you need the receipt."}
+TRIES = 2                                       # how many searches are allowed
+
+class State(TypedDict, total=False):            # total=False: not every label must be there from the start
+    question: str
+    words: str
+    searches: int
+    pieces: list
+    useful: list
+    answer: str
+
+def look(state: State):
+    words = state.get("words") or state["question"]         # the first search uses the question itself
+    asked = [w for w in re.findall(r"\w+", words.lower()) if len(w) > 3]
+    found = [f"[{name}] {text}" for name, text in PAGES.items() if any(w in text.lower() for w in asked)]
+    return {"words": words, "pieces": found, "searches": state.get("searches", 0) + 1}
+
+def grade(state: State):
+    if not state["pieces"]:
+        return {"useful": []}                   # nothing to grade, so no call
+    listed = "\n".join(f"{n}. {piece}" for n, piece in enumerate(state["pieces"], start=1))
+    reply = model.invoke(f"Question: {state['question']}\n{listed}\nWhich pieces answer it? Reply with JSON.")
+    return {"useful": [state["pieces"][n - 1] for n in json.loads(reply.content)["useful"]]}
+
+def after(state: State):
+    if state["useful"]:
+        return "write"
+    return "rewrite" if state["searches"] < TRIES else "give_up"
+
+def rewrite(state: State):
+    reply = model.invoke(f"Question: {state['question']}\nThe search for {state['words']} brought nothing useful. Give other words.")
+    return {"words": reply.content}             # changes words, never question
+
+def write(state: State):
+    return {"answer": model.invoke(f"Answer from these pieces: {state['useful']}\nQuestion: {state['question']}").content}
+
+def give_up(state: State):
+    return {"answer": "I could not find that in our pages."}
+
+plan = StateGraph(State)
+for step in (look, grade, rewrite, write, give_up):
+    plan.add_node(step)                         # without a name, the name of the function is used
+plan.add_edge(START, "look")
+plan.add_edge("look", "grade")
+plan.add_conditional_edges("grade", after, ["write", "rewrite", "give_up"])
+plan.add_edge("rewrite", "look")                # back to the search: this is the loop
+plan.add_edge("write", END)
+plan.add_edge("give_up", END)
+graph = plan.compile()
+
+for question, script in [("Can I send my couch back?", ['{"useful": []}', "sofa return", '{"useful": [1]}', "No. A sofa is made to order [sofas.txt]."]),
+                         ("Do you sell bread?", ["bakery food"])]:
+    model = ScriptedModel(replies=script)
+    print(question)
+    for step in graph.stream({"question": question}, stream_mode="updates"):
+        for name, changed in step.items():
+            print("  ", name, "->", changed)
+    print("   calls of the model:", len(model.seen))
+'''
+[break]
+code = '''
+from typing import TypedDict
+from langgraph.graph import StateGraph, START, END
+from scripted import ScriptedModel
+
+class State(TypedDict, total=False):
+    question: str
+    answer: str
+
+model = ScriptedModel(replies=["sofa return days", "Returns are possible within 7 days."])
+
+def rewrite(state: State):
+    return {"question": model.invoke(f"Give better search words for: {state['question']}").content}
+
+def write(state: State):
+    return {"answer": model.invoke(f"Answer from our pages. Question: {state['question']}").content}
+
+plan = StateGraph(State)
+plan.add_sequence([rewrite, write])          # adds both steps and the arrow between them
+plan.add_edge(START, "rewrite")
+plan.add_edge("write", END)
+plan.compile().invoke({"question": "My couch came with a hole. Who pays for the repair?"})
+print("the model was asked:", model.seen[-1][-1].content)
+'''
+expect = "WrongResult"
+shows = "Question: sofa return days"
+why = "The new search words were written over the question of the customer. The hole and the repair are gone, and the model answers something that nobody asked. No error appears, because both are texts. Keep two labels in the state: question, which never changes, and words for the search."
+[exercise]
+task = """
+Write `build(model, search, tries=2)`, which returns a compiled graph. The caller gives only question. The result has status, answer, sources and searched.
+
+`search(words)` returns a list such as `[{"source": "a.txt", "text": "..."}]`, best first, or an empty list.
+
+First search with the question itself. tries is the highest number of searches for one question. searched is the list of all texts you searched with, in order.
+
+If the search found pieces, ask the model once which of them are useful. Send it the question and all pieces, each with its number, from 1. It should reply with JSON such as `{"useful": [1, 3]}`. The function `numbers` in the starter reads this reply. A reply that does not fit counts as no useful piece. If the search found nothing, do not ask.
+
+If at least one piece is useful, ask the model for the answer. Send it the question and only the useful pieces, each as `[a.txt] text`. status is `answered`, answer is its reply, and sources is the list of the useful sources, sorted and without repeats.
+
+If no piece is useful and a search is left, ask the model for new search words. Send it the question and all texts that were already searched. Its reply, without spaces at both ends, is the text for the next search.
+
+If no piece is useful and no search is left, status is `not found`, answer is empty text and sources is an empty list. The model is not called for that.
+
+We check with a scripted model.
+"""
+starter = '''
+import json
+from typing import TypedDict
+from langgraph.graph import StateGraph, START, END
+
+class State(TypedDict, total=False):
+    question: str
+    searched: list
+    pieces: list
+    useful: list
+    status: str
+    answer: str
+    sources: list
+
+def numbers(reply, most):
+    """The numbers in a reply such as {"useful": [1, 3]}, from 1 to most. A reply that does not fit gives an empty list."""
+    try:
+        return [n for n in json.loads(reply)["useful"] if type(n) is int and 1 <= n <= most]
+    except (ValueError, KeyError, TypeError):
+        return []
+
+def build(model, search, tries=2):
+    def look(state: State):
+        return {"pieces": search(state["question"])}
+
+    plan = StateGraph(State)
+    plan.add_node(look)
+    plan.add_edge(START, "look")
+    plan.add_edge("look", END)
+    return plan.compile()
+'''
+solution = '''
+import json
+from typing import TypedDict
+from langgraph.graph import StateGraph, START, END
+
+class State(TypedDict, total=False):
+    question: str
+    searched: list
+    pieces: list
+    useful: list
+    status: str
+    answer: str
+    sources: list
+
+def numbers(reply, most):
+    """The numbers in a reply such as {"useful": [1, 3]}, from 1 to most. A reply that does not fit gives an empty list."""
+    try:
+        return [n for n in json.loads(reply)["useful"] if type(n) is int and 1 <= n <= most]
+    except (ValueError, KeyError, TypeError):
+        return []
+
+def build(model, search, tries=2):
+    def look(state: State):
+        searched = state.get("searched", []) or [state["question"]]
+        return {"searched": searched, "pieces": search(searched[-1])}
+
+    def grade(state: State):
+        pieces = state["pieces"]
+        if not pieces:
+            return {"useful": []}
+        listed = "\n".join(f"{n}. {p['text']}" for n, p in enumerate(pieces, start=1))
+        reply = model.invoke(f"Question: {state['question']}\n{listed}\nWhich pieces say the answer? Reply only with JSON like {{\"useful\": [1, 3]}}.")
+        return {"useful": [pieces[n - 1] for n in numbers(reply.content, len(pieces))]}
+
+    def after(state: State):
+        if state["useful"]:
+            return "write"
+        return "rewrite" if len(state["searched"]) < tries else "give_up"
+
+    def rewrite(state: State):
+        reply = model.invoke(f"Question: {state['question']}\nAlready searched: {state['searched']}\nGive other search words, and nothing else.")
+        return {"searched": state["searched"] + [reply.content.strip()]}
+
+    def write(state: State):
+        listed = "\n".join(f"[{p['source']}] {p['text']}" for p in state["useful"])
+        reply = model.invoke(f"Answer only from these pieces:\n{listed}\nQuestion: {state['question']}")
+        return {"status": "answered", "answer": reply.content, "sources": sorted({p["source"] for p in state["useful"]})}
+
+    def give_up(state: State):
+        return {"status": "not found", "answer": "", "sources": []}
+
+    plan = StateGraph(State)
+    for step in (look, grade, rewrite, write, give_up):
+        plan.add_node(step)
+    plan.add_edge(START, "look")
+    plan.add_edge("look", "grade")
+    plan.add_conditional_edges("grade", after, ["write", "rewrite", "give_up"])
+    plan.add_edge("rewrite", "look")
+    plan.add_edge("write", END)
+    plan.add_edge("give_up", END)
+    return plan.compile()
+'''
+tests = '''
+from scripted import ScriptedModel
+build = ns["build"]
+A, B, C = {"source": "b.txt", "text": "The sofa is made to order."}, {"source": "a.txt", "text": "Parcels go by courier."}, {"source": "b.txt", "text": "A sofa cannot be returned."}
+Q = "Can I send my couch back?"
+NONE = '{"useful": []}'
+def go(replies, results, about, **more):
+    asked, model = [], ScriptedModel(replies=replies)
+    def search(words):
+        asked.append(words)
+        return [dict(p) for p in results[len(asked) - 1]] if len(asked) <= len(results) else []
+    try:
+        got = build(model, search, **more).invoke({"question": Q}, {"recursion_limit": 40})
+    except Exception as e:
+        more = " Is it called too often? An empty search needs no grading, and saying that nothing was found needs no call." if "The script has only" in str(e) else ""
+        raise AssertionError(f"{about} The graph stopped with {type(e).__name__}: {e}{more}")
+    calls = ["\n".join(str(m.content) for m in call) for call in model.seen]
+    return {k: got.get(k) for k in ("status", "answer", "sources", "searched")}, calls, asked
+def order(replies, results):
+    """The names of the steps in the order they ran, seen in one more run with the same replies."""
+    left = list(results)
+    graph = build(ScriptedModel(replies=replies), lambda words: [dict(p) for p in left.pop(0)] if left else [])
+    try:
+        ran = [name for update in graph.stream({"question": Q}, {"recursion_limit": 40}, stream_mode="updates") for name in update]
+    except Exception:
+        return ""
+    return f" The steps ran in this order: {', '.join(ran)}."
+
+got, calls, asked = go(['{"useful": [3, 1]}', "No, you cannot."], [[A, B, C]], "The first search finds two useful pieces.")
+assert asked[:1] == [Q], f"The first search should use the question itself. It used {asked[:1]}."
+assert len(calls) == 2 and len(asked) == 1, f"Pieces 1 and 3 are useful at once, so there should be 1 search and 2 calls of the model: grade and answer. There were {len(asked)} searches and {len(calls)} calls."
+assert Q in calls[0] and all(p["text"] in calls[0] for p in (A, B, C)), f"The model that grades needs the question and all pieces. It got: {calls[0]!r}"
+assert calls[0].index(A["text"]) < calls[0].index(B["text"]) < calls[0].index(C["text"]) and all(str(n) in calls[0] for n in (1, 2, 3)), f"The pieces should be sent in their order, with the numbers 1, 2 and 3. The model got: {calls[0]!r}"
+assert Q in calls[1] and "[b.txt] The sofa is made to order." in calls[1] and "[b.txt] A sofa cannot be returned." in calls[1], f"The model that answers needs the question and the useful pieces as '[b.txt] text'. It got: {calls[1]!r}"
+assert B["text"] not in calls[1], f"Piece 2 was not useful, so the model that answers should not see it. It got: {calls[1]!r}"
+assert got == {"status": "answered", "answer": "No, you cannot.", "sources": ["b.txt"], "searched": [Q]}, f"Both useful pieces come from b.txt, so sources should name it once. The result was {got}."
+got, _, _ = go(['{"useful": [1, 2]}', "Yes."], [[A, B]], "Two sources are useful.")
+assert got["sources"] == ["a.txt", "b.txt"], f"sources should be sorted. It was {got['sources']}."
+
+got, calls, asked = go([NONE, "  sofa return ", '{"useful": [1]}', "No."], [[B], [C]], "The first search finds nothing useful, the second one does.")
+assert len(asked) > 1, "The first search found nothing useful, and a search is left. But there was no second search." + (" The new words 'sofa return' are in searched, but search never got them." + order([NONE, "  sofa return ", '{"useful": [1]}', "No."], [[B], [C]]) if "sofa return" in (got["searched"] or []) else f" After the grading, the model was called with: {calls[1]!r}" if len(calls) > 1 else "")
+assert asked == [Q, "sofa return"], f"The second search should use the reply of the model without outside spaces. The searches were {asked}."
+assert Q in calls[1], f"When you ask for new words, send the question of the customer. The model got: {calls[1]!r}"
+assert Q in calls[2] and C["text"] in calls[2], f"The second grading should use the new pieces and still the question of the customer, not the search words. The model got: {calls[2]!r}"
+assert Q in calls[3], f"The answer should be for the question of the customer, not for the search words. The model got: {calls[3]!r}"
+assert got == {"status": "answered", "answer": "No.", "sources": ["b.txt"], "searched": [Q, "sofa return"]}, f"After a second search that helped, the result was {got}."
+
+got, calls, asked = go(["one", "two", "three", "four"], [[], [], []], "The search never finds anything.", tries=3)
+assert len(asked) == 3, f"With tries=3 there should be 3 searches. There were {len(asked)}."
+assert len(calls) == 2, f"An empty search needs no grading, and the last step needs no call. So the model writes new words 2 times. It was called {len(calls)} times."
+assert Q in calls[1] and "one" in calls[1].replace(Q, ""), f"The second request for new words should show all texts that were searched before: the question and 'one'. The model got: {calls[1]!r}"
+assert got == {"status": "not found", "answer": "", "sources": [], "searched": [Q, "one", "two"]}, f"After three empty searches the result was {got}."
+got, calls, asked = go([NONE, "x", NONE, "y", NONE], [[A], [B], [A]], "Nothing is ever useful.")
+assert (len(asked), len(calls), got["status"]) == (2, 3, "not found"), f"tries is 2 if nobody says otherwise. With no useful piece there are 2 searches and 3 calls: grade, new words, grade. There were {len(asked)} searches and {len(calls)} calls, and status was {got['status']!r}."
+got, calls, asked = go([NONE, "x"], [[A]], "Only one search is allowed.", tries=1)
+assert (len(asked), len(calls), got["status"]) == (1, 1, "not found"), f"With tries=1 there is one search, one grading, and then the end. There were {len(asked)} searches and {len(calls)} calls, and status was {got['status']!r}."
+for reply in ("Piece 1 is useful.", '{"good": [1]}', '{"useful": [7, 0]}'):
+    got, _, asked = go([reply, "x", '{"useful": [1]}', "Fine."], [[A], [C]], f"The model replied {reply!r}.")
+    assert len(asked) == 2 and got["status"] == "answered", f"The reply {reply!r} names no piece that exists in the asked form, so it counts as no useful piece, and the search goes on. There were {len(asked)} searches, and status was {got['status']!r}."
+model = ScriptedModel(replies=['{"useful": [1]}', "First.", NONE, "x"])
+graph = build(model, lambda words: [A] if len(model.seen) < 3 else [])
+graph.invoke({"question": "One?"})
+got = graph.invoke({"question": "Two?"})
+assert got.get("status") == "not found" and got.get("searched") == ["Two?", "x"], f"Each question starts fresh. The second question had no useful piece, and the result was {got}."
+'''
+hints = ["Draw it first: look, grade, and then three ways: write, rewrite, give_up. Only one arrow goes back: from rewrite to look.", "Let look search with the last text in searched, and let rewrite put a new text at the end of that list. Then len(searched) is also the number of searches, and question never changes.", "The router after grade: if state[\"useful\"] is not empty, go to write. Otherwise, if len(state[\"searched\"]) < tries, go to rewrite. Otherwise give_up. In grade, return an empty list at once when there are no pieces, and take pieces[n - 1] for each number."]
+[[recall]]
+q = "Which three ways can the graph take after grading?"
+a = "Answer from the useful pieces, search again with other words, or say that nothing was found."
+[[recall]]
+q = "Why must the question stay apart from the search words?"
+a = "The words change with each try. If they replace the question, the model answers something that the customer did not ask."
+[[recall]]
+q = "Is an answer right because its pieces passed the grading?"
+a = "Not for sure. The grader can be wrong, and nobody has compared the finished answer with the pieces yet."
+
+[real]
+cases = 6
+goal = 5
+hidden_cases = 5
+hidden_goal = 4
+task = """
+Your graph passed with a script that always gave good replies. Now `qwen3:8b` grades, looks for new words and answers.
+
+The code below is a good answer to Build. Its graph is right. Only its three texts for the model are short and careless, and it misses the goal. The shop has eight pages. The search is a plain one: it compares single words of more than 3 letters and returns at most 3 pages. For some questions no page has the answer. Then status must be `not found`.
+
+Print what the model replies to each of the three texts. Look at the new search words first, and then at the grading of questions that no page answers.
+
+Change only what you tell the model, or also how you read its replies. Reach at least 5 of 6.
+"""
+starter = '''
+import json
+from typing import TypedDict
+from langgraph.graph import StateGraph, START, END
+
+class State(TypedDict, total=False):
+    question: str
+    searched: list
+    pieces: list
+    useful: list
+    status: str
+    answer: str
+    sources: list
+
+def numbers(reply, most):
+    """The numbers in a reply such as {"useful": [1, 3]}, from 1 to most. A reply that does not fit gives an empty list."""
+    try:
+        return [n for n in json.loads(reply)["useful"] if type(n) is int and 1 <= n <= most]
+    except (ValueError, KeyError, TypeError):
+        return []
+
+def build(model, search, tries=2):
+    def look(state: State):
+        searched = state.get("searched", []) or [state["question"]]
+        return {"searched": searched, "pieces": search(searched[-1])}
+
+    def grade(state: State):
+        pieces = state["pieces"]
+        if not pieces:
+            return {"useful": []}
+        listed = "\n".join(f"{n}. {p['text']}" for n, p in enumerate(pieces, start=1))
+        reply = model.invoke(f"Question: {state['question']}\n{listed}\nWhich pieces are useful? Reply with JSON like {{\"useful\": [1, 3]}}.")
+        return {"useful": [pieces[n - 1] for n in numbers(reply.content, len(pieces))]}
+
+    def after(state: State):
+        if state["useful"]:
+            return "write"
+        return "rewrite" if len(state["searched"]) < tries else "give_up"
+
+    def rewrite(state: State):
+        reply = model.invoke(f"Question: {state['question']}\nThe search for {state['searched']} brought nothing useful. Write a better search text.")
+        return {"searched": state["searched"] + [reply.content.strip()]}
+
+    def write(state: State):
+        listed = "\n".join(f"[{p['source']}] {p['text']}" for p in state["useful"])
+        reply = model.invoke(f"Answer from these pieces:\n{listed}\nQuestion: {state['question']}")
+        return {"status": "answered", "answer": reply.content, "sources": sorted({p["source"] for p in state["useful"]})}
+
+    def give_up(state: State):
+        return {"status": "not found", "answer": "", "sources": []}
+
+    plan = StateGraph(State)
+    for step in (look, grade, rewrite, write, give_up):
+        plan.add_node(step)
+    plan.add_edge(START, "look")
+    plan.add_edge("look", "grade")
+    plan.add_conditional_edges("grade", after, ["write", "rewrite", "give_up"])
+    plan.add_edge("rewrite", "look")
+    plan.add_edge("write", END)
+    plan.add_edge("give_up", END)
+    return plan.compile()
+'''
+solution = '''
+import json
+from typing import TypedDict
+from langgraph.graph import StateGraph, START, END
+
+class State(TypedDict, total=False):
+    question: str
+    searched: list
+    pieces: list
+    useful: list
+    status: str
+    answer: str
+    sources: list
+
+def numbers(reply, most):
+    """The numbers in a reply such as {"useful": [1, 3]}, from 1 to most. A reply that does not fit gives an empty list."""
+    try:
+        return [n for n in json.loads(reply)["useful"] if type(n) is int and 1 <= n <= most]
+    except (ValueError, KeyError, TypeError):
+        return []
+
+def build(model, search, tries=2):
+    def look(state: State):
+        searched = state.get("searched", []) or [state["question"]]
+        return {"searched": searched, "pieces": search(searched[-1])}
+
+    def grade(state: State):
+        pieces = state["pieces"]
+        if not pieces:
+            return {"useful": []}
+        listed = "\n".join(f"{n}. {p['text']}" for n, p in enumerate(pieces, start=1))
+        reply = model.invoke(f"""A customer asks: {state['question']}
+
+Pieces from the pages of our shop:
+{listed}
+
+Which pieces say the answer to exactly this question? A piece about the same thing that does not say the answer is not useful. Often no piece is useful.
+Reply only with JSON, such as {{"useful": [2]}} or {{"useful": []}}.""")
+        return {"useful": [pieces[n - 1] for n in numbers(reply.content, len(pieces))]}
+
+    def after(state: State):
+        if state["useful"]:
+            return "write"
+        return "rewrite" if len(state["searched"]) < tries else "give_up"
+
+    def rewrite(state: State):
+        reply = model.invoke(f"""A customer asks: {state['question']}
+Our search compares single words. These texts brought nothing useful: {state['searched']}
+Which words would the page of a shop use for this? Give 6 other single words, simple nouns and verbs.
+Reply only with the words, with a space between them.""")
+        return {"searched": state["searched"] + [reply.content.strip()]}
+
+    def write(state: State):
+        listed = "\n".join(f"[{p['source']}] {p['text']}" for p in state["useful"])
+        reply = model.invoke(f"Answer in one short sentence, only from these pieces:\n{listed}\nQuestion: {state['question']}")
+        return {"status": "answered", "answer": reply.content, "sources": sorted({p["source"] for p in state["useful"]})}
+
+    def give_up(state: State):
+        return {"status": "not found", "answer": "", "sources": []}
+
+    plan = StateGraph(State)
+    for step in (look, grade, rewrite, write, give_up):
+        plan.add_node(step)
+    plan.add_edge(START, "look")
+    plan.add_edge("look", "grade")
+    plan.add_conditional_edges("grade", after, ["write", "rewrite", "give_up"])
+    plan.add_edge("rewrite", "look")
+    plan.add_edge("write", END)
+    plan.add_edge("give_up", END)
+    return plan.compile()
+'''
+score = '''
+import re
+PAGES = {"returns.txt": "A lamp can be returned within 7 days with the receipt.", "sofas.txt": "A sofa is made to order and cannot be returned.",
+ "hours.txt": "The shop is open from 10 to 6, and closed on Sunday.", "delivery.txt": "Delivery in Pune costs 40 rupees. It is free above 500 rupees.",
+ "repair.txt": "We repair every lamp we sold for 200 rupees.", "payment.txt": "You can pay by card or by UPI. We do not take cheques.",
+ "bulbs.txt": "The desk lamp takes a bulb of at most 9 watts.", "jobs.txt": "We have a job for a driver. Write to the manager."}
+def search(words):
+    asked = set(re.findall(r"\w+", str(words).lower()))
+    points = {name: sum(w in text.lower() for w in asked if len(w) > 3) for name, text in PAGES.items()}
+    return [{"source": name, "text": PAGES[name]} for name in sorted(PAGES, key=lambda n: -points[n]) if points[name] > 0][:3]
+def check(q, source, right=None, about=None):
+    def good(got):
+        if source is None:
+            return got["status"] == "not found" or f"No page answers this, so status should be 'not found'. It was {got['status']!r}, from {got['sources']}."
+        if got["status"] != "answered":
+            return f"{source} has the answer, but it was not found. The searches were {got['searched']}."
+        return right(got["answer"]) if source in got["sources"] else f"It should have used {source}, but it used {got['sources']}."
+    case(q, lambda: ns["build"](model, search).invoke({"question": q}), good, lambda got: (got["answer"] or got["status"]) + " Searched: " + " / ".join(str(s) for s in got["searched"]), about)
+check("Can I send my couch back?", "sofas.txt", says(("no", "cannot", "can't", "not possible", "not returnable")))
+check("My light is broken. What does it cost to fix it?", "repair.txt", says("200", wrong=("40",)))
+check("When do you close in the evening?", "hours.txt", says(("6", "six", "6pm", "18")))
+check("Is the lamp made of glass?", None)
+check("How long does delivery to Pune take?", None)
+check("How much is shipping?", "delivery.txt", says("40"))
+'''
+hidden = '''
+check("Can I get my money back for the lamp I bought 3 days ago?", "returns.txt", says(("yes", "you can", "can be returned", "within 7 days"), wrong=("no", "cannot", "can't")), "a rule about returns, in other words")
+check("How strong may the bulb be?", "bulbs.txt", says(("9", "nine")), "a detail about a lamp")
+check("Do you sell carpets?", None, None, "something the pages do not mention")
+check("Does the desk lamp come with a bulb?", None, None, "a question that a page seems to answer, but does not")
+check("Do you have work for me?", "jobs.txt", says(("driver", "yes", "job")), "a question that is not about the goods")
+'''
+why = "The graph was the same before and after. What changed is how clearly each call says its one job. A search that compares words needs words, and not a friendly paragraph. A grader must be told that a piece about the same subject is not yet an answer, and that an empty list is a normal reply. In our run one piece still slipped through: a price was taken as the answer to a question about time. A better grader makes such faults rare. It does not end them."

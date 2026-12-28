@@ -1,0 +1,270 @@
+id = "s8-12"
+stage = 8
+title = "Teach a ready model your job"
+needs = "training"
+files = ["SmolLM2-135M-Instruct"]
+terms = ["LoRA", "fine-tuning"]
+problem = "You want every message of a customer turned into one short line: which thing, and which job. The small model on this computer runs fast, but it only chats: it says how sorry it is. Even clear instructions do not help it. Now you teach it, in about a minute, and then you ask about things that it never saw in the training."
+explain = """
+Training a ready model a little further is called fine-tuning. The model already knows English. You only show it your job, with a few examples.
+
+You could train all of its 135 million numbers. That needs much memory, and you would have to save the whole model again. LoRA takes a cheaper way. All old numbers are frozen, which means that they do not change. Beside some of the large tables you put two thin ones, A and B. The input goes through the old table as before. It also goes through A and then B, and the two results are added. Only A and B learn.
+
+Count them for one table with 576 inputs and 576 outputs. The table has 331,776 numbers. With `r=8`, A has 576 times 8 numbers and B has 8 times 576. Together that is 9,216. In the whole model we train 460,800 numbers, about a third of one percent. B begins with zeros, so at the start the model answers exactly as before.
+
+`target_modules` names the tables that get a helper: here the ones that make the queries and the values in every block. The result is divided by r and multiplied by `lora_alpha`, so that number sets how strong the helper is.
+
+The examples have the form from the last lesson. One detail matters: only the answer should count in the loss. The model does not need to learn how customers write. So the labels of the question are -100, which PyTorch leaves out. The answer ends with `<|im_end|>`, the mark for the end of a message. From it, the model learns to stop.
+
+Now look at the test, because it is the reason for this lesson. There are two groups of 8 questions, and none of them is in the training data. New things are the known sentences with things that never appeared, such as a bicycle. New words are also in sentences that nobody showed the model. We measure before, then train, then load the original model again, add the saved helper, and measure once more.
+
+In our run, before the training, both groups got 0 of 8. Afterwards the new things got 8 of 8. So it did not only memorise: it copies a thing that it never saw in training into the right place. The new words got 5 of 8. For a strange noise it invented the job strange, which does not exist, and sometimes it went on with a second line. So your program must still check each answer, as you did in Stage 1.
+
+And there is a price. Before, the model knew the capital of France. Afterwards it answers `item: capital | job: delivery`. It now does its one job with everything it gets. So send it only messages for this job, and leave all other questions to another model. The next lesson measures such losses.
+
+One more honest number. We gave the same 16 questions to `qwen3:8b` with the full instructions and no training, and it got 16 of 16. If a larger model with a good prompt does the job, you need no training. A small trained model is worth it when it must be fast, small or cheap, and the job is narrow.
+"""
+picture = ["ready model: ask the 16 questions", "freeze it, add thin tables A and B", "117 examples, 4 rounds, only the answers count", "save the helper: 1.9 MB", "original model + helper: ask the same 16 questions"]
+change = "Find the line `train = examples(PATTERNS)` and write `train = examples(PATTERNS) + examples(MORE)`. MORE has two more sentences for each job. In our run the new words went from 5 of 8 to 8 of 8. More rounds did not help: with 8 instead of 4 it stayed at 5 of 8. More different sentences did. But be careful with this success: we wrote MORE after we saw what went wrong. For an honest number you would now need test sentences that nobody has looked at."
+[predict]
+question = "The word bicycle is in none of the 117 examples. After the training you write: My bicycle is broken. What does the model do?"
+options = ["It names one of the things from the training, such as lamp", "It writes item: bicycle, because it learned the job and not the list", "It apologises, as it did before"]
+answer = 1
+why = "The examples show 13 different things, and each time the thing in the answer is copied from the message. That is what they have in common, and it is what the model learned. The word itself it knew long before."
+[run]
+code = '''
+import os, random, torch
+from peft import LoraConfig, PeftModel, get_peft_model
+from transformers import AutoModelForCausalLM, AutoTokenizer
+from smallmodels import CHAT, own, where
+
+random.seed(0)
+torch.manual_seed(0)
+PATTERNS = {"repair": ["My {} is broken.", "The {} stopped working today.", "There is a crack in my {}."],
+            "delivery": ["Where is my {}?", "The {} has not arrived.", "When will the {} come?"],
+            "refund": ["I want my money back for the {}.", "Please take back the {} and pay me.", "The {} is not what I ordered, refund me."]}
+# two more sentences for each job, for the experiment in Now change it
+MORE = {"repair": ["My {} makes an odd sound since the weekend.", "The {} fell off the table and has a dent."],
+        "delivery": ["I am still waiting for the {} I ordered.", "I paid for a {} days ago and nothing came."],
+        "refund": ["The {} is terrible, give me my money.", "I do not like the {}. Return what I paid."]}
+KNOWN = "lamp chair table mirror carpet clock kettle sofa shelf fan pillow bucket plate".split()
+NEW = "bicycle radio blanket ladder guitar suitcase vase drum".split()          # never in the training data
+
+def line(thing, job):
+    return f"item: {thing} | job: {job}"
+
+def examples(patterns):
+    # format puts the thing where {} is
+    return [(text.format(thing), line(thing, job)) for thing in KNOWN for job in patterns for text in patterns[job]]
+
+jobs = list(PATTERNS)
+new_things = [(PATTERNS[jobs[n % 3]][n % 2].format(thing), line(thing, jobs[n % 3])) for n, thing in enumerate(NEW)]
+WORDS = ["Yesterday my {} fell down and now it makes a strange noise.", "I ordered a {} last week and still nothing is here.", "The {} is awful. Give me back what I paid."]
+new_words = [(WORDS[n % 3].format(thing), line(thing, jobs[n % 3])) for n, thing in enumerate(NEW)]
+train = examples(PATTERNS)
+print("examples:", len(train), "| tested messages among them:", len(set(train) & set(new_things + new_words)))
+
+tokenizer = AutoTokenizer.from_pretrained(where(CHAT))
+model = AutoModelForCausalLM.from_pretrained(where(CHAT), dtype=torch.float32)
+
+def chat(message, system="You sort messages for a shop."):
+    """The message in the chat template of this model, as a list of token numbers."""
+    return tokenizer.apply_chat_template([{"role": "system", "content": system}, {"role": "user", "content": message}],
+                                         add_generation_prompt=True, return_dict=False)
+
+def ask(message, **more):
+    ids = torch.tensor([chat(message, **more)])
+    with torch.no_grad():                                   # only using it, so no slopes are needed
+        out = model.generate(input_ids=ids, attention_mask=torch.ones_like(ids), max_new_tokens=20, do_sample=False, pad_token_id=2)      # 2 is the filler of this model
+    return tokenizer.decode(out[0][ids.shape[1]:], skip_special_tokens=True).strip()
+
+def score(cases, show=0, **more):
+    """Ask all cases, print the first ones, and count the answers that are exactly right."""
+    answers = [ask(message, **more) for message, _ in cases]
+    for (message, _), answer in list(zip(cases, answers))[:show]:
+        print("  ", message, "->", repr(answer))
+    return f"{sum(a == right for a, (_, right) in zip(answers, cases))} of {len(cases)}"
+
+FULL = "You sort messages for a shop. Answer with one line: item: the thing | job: repair, delivery or refund. " + " ".join(
+    f"Example: '{text.format('lamp')}' gives '{line('lamp', job)}'." for job, (text, *_) in PATTERNS.items())
+print("BEFORE")
+print("new things:", score(new_things, show=2), "| new words:", score(new_words), "| with full instructions:", score(new_things, system=FULL))
+print("  ", ask("What is the capital of France?"))
+
+model = get_peft_model(model, LoraConfig(r=8, lora_alpha=16, target_modules=["q_proj", "v_proj"], task_type="CAUSAL_LM"))
+model.print_trainable_parameters()
+optimizer = torch.optim.AdamW([p for p in model.parameters() if p.requires_grad], lr=1e-3)
+
+def batch(pairs):
+    """Rows of the same length. A label of -100 means: this place does not count in the loss."""
+    rows = []
+    for message, answer in pairs:
+        start, end = chat(message), tokenizer(answer + "<|im_end|>")["input_ids"]
+        rows.append((start + end, [-100] * len(start) + end))
+    longest = max(len(ids) for ids, _ in rows)
+    return {"input_ids": torch.tensor([ids + [2] * (longest - len(ids)) for ids, _ in rows]),
+            "attention_mask": torch.tensor([[1] * len(ids) + [0] * (longest - len(ids)) for ids, _ in rows]),
+            "labels": torch.tensor([labels + [-100] * (longest - len(labels)) for _, labels in rows])}
+
+for turn in range(4):
+    random.shuffle(train)
+    losses = []
+    for i in range(0, len(train), 8):
+        loss = model(**batch(train[i:i + 8])).loss
+        loss.backward()
+        optimizer.step()
+        optimizer.zero_grad()
+        losses.append(loss.item())
+    print(f"round {turn + 1}: loss {sum(losses) / len(losses):.3f}")
+
+folder = own("sorter")
+model.save_pretrained(folder)                               # only the small extra tables
+size = os.path.getsize(folder + "/adapter_model.safetensors") / 1e6
+print(f"saved: {size:.1f} MB, and the model itself has {os.path.getsize(where(CHAT) + '/model.safetensors') / 1e6:.0f} MB")
+
+fresh = AutoModelForCausalLM.from_pretrained(where(CHAT), dtype=torch.float32)       # the model as it was
+model = PeftModel.from_pretrained(fresh, folder)            # and what you taught it
+print("AFTER")
+print("new things:", score(new_things, show=2), "| new words:", score(new_words, show=8))
+print("  ", ask("What is the capital of France?"))
+'''
+[break]
+code = '''
+import torch
+from torch import nn
+
+torch.manual_seed(0)
+x = torch.randn(64, 4)
+wanted = x @ torch.tensor([[1.0], [2.0], [-1.0], [3.0]])        # what it should learn
+
+def mistake(table, A, B):
+    return ((table(x) + x @ A @ B - wanted) ** 2).mean()
+
+table = nn.Linear(4, 1)                                         # this stands for the ready model
+original = nn.Linear(4, 1)
+original.load_state_dict(table.state_dict())                    # a copy of it, as in the file
+A, B = nn.Parameter(torch.randn(4, 1)), nn.Parameter(torch.zeros(1, 1))
+
+optimizer = torch.optim.AdamW([*table.parameters(), A, B], lr=0.05)       # the old table learns too
+for step in range(400):
+    loss = mistake(table, A, B)
+    optimizer.zero_grad()
+    loss.backward()
+    optimizer.step()
+
+print(f"right after the training: {mistake(table, A, B).item():.2f}")
+print("good after loading:", mistake(original, A, B).item() < 0.5)         # you saved only A and B
+'''
+expect = "WrongResult"
+shows = "good after loading: False"
+why = "The old table was not frozen, so a part of what was learned went into it. But only A and B are saved. On the original model they no longer fit. Right after the training everything looks fine, and the fault shows only when you start again. Freeze the old numbers with `requires_grad = False`, and always measure once more after loading. `get_peft_model` does the freezing for you."
+[exercise]
+task = """
+Build the heart of LoRA yourself.
+
+Write a class `Lora(layer, r, alpha)`, a `nn.Module`. `layer` is a ready `nn.Linear`, with or without a bias. Keep it as `self.layer` and freeze all its numbers.
+
+Make two new tables that can learn, each a `nn.Parameter`. `self.A` has one row for each input and r columns, with small random numbers. `self.B` has r rows and one column for each output, and is filled with zeros.
+
+`forward(x)` returns the result of the old layer plus `x @ A @ B`, multiplied by alpha and divided by r.
+
+`merged()` returns one new `nn.Linear` that gives the same results without A and B. This is how you hand on a trained model as one piece. `self.layer` must stay as it was. A `nn.Linear` keeps its weights on their side: `layer.weight` has one row for each output and one column for each input.
+"""
+starter = '''
+import torch
+from torch import nn
+
+class Lora(nn.Module):
+    def __init__(self, layer, r, alpha):
+        super().__init__()
+        self.layer = layer
+
+    def forward(self, x):
+        return self.layer(x)
+
+    def merged(self):
+        return self.layer
+
+# Try it: how many numbers can learn?
+small = Lora(nn.Linear(100, 50), r=4, alpha=8)
+print(sum(p.numel() for p in small.parameters() if p.requires_grad))
+'''
+solution = '''
+import torch
+from torch import nn
+
+class Lora(nn.Module):
+    """A frozen layer with two thin tables beside it that learn."""
+
+    def __init__(self, layer, r, alpha):
+        super().__init__()
+        self.layer = layer
+        for p in self.layer.parameters():
+            p.requires_grad = False
+        self.A = nn.Parameter(torch.randn(layer.in_features, r) * 0.02)
+        self.B = nn.Parameter(torch.zeros(r, layer.out_features))
+        self.strength = alpha / r
+
+    def forward(self, x):
+        return self.layer(x) + x @ self.A @ self.B * self.strength
+
+    def merged(self):
+        old = self.layer
+        new = nn.Linear(old.in_features, old.out_features, bias=old.bias is not None)
+        with torch.no_grad():
+            new.weight.copy_(old.weight + (self.A @ self.B).T * self.strength)
+            if old.bias is not None:
+                new.bias.copy_(old.bias)
+        return new
+'''
+tests = '''
+import torch
+from torch import nn
+Lora = ns["Lora"]
+torch.manual_seed(2)
+for inputs, outputs, r, alpha, bias in [(6, 4, 2, 4, True), (5, 5, 1, 3, False), (3, 8, 2, 1, True)]:
+    about = f"Lora(nn.Linear({inputs}, {outputs}, bias={bias}), r={r}, alpha={alpha})"
+    layer = nn.Linear(inputs, outputs, bias=bias)
+    old = {k: v.clone() for k, v in layer.state_dict().items()}
+    same = lambda: all(torch.equal(v, old[k]) for k, v in layer.state_dict().items())
+    x = torch.randn(20, inputs)
+    m = Lora(layer, r, alpha)
+    A, B = getattr(m, "A", None), getattr(m, "B", None)
+    for name, table, shape in (("A", A, (inputs, r)), ("B", B, (r, outputs))):
+        assert isinstance(table, nn.Parameter) and tuple(table.shape) == shape, f"{about}: self.{name} should be a nn.Parameter of the shape {shape}. It was {f'a {type(table).__name__} of the shape {tuple(table.shape)}' if torch.is_tensor(table) else repr(table)}."
+    assert B.abs().max() == 0, f"{about}: before the training B should be filled with zeros, but it has other numbers. Its largest is {B.abs().max().item():.3f}."
+    assert torch.allclose(m(x), layer(x), atol=1e-5), f"{about}: B has only zeros, so before the training forward should give the same as the old layer. It gives something else."
+    assert A.abs().max() > 0, f"{about}: A has only zeros. If A and B are both zero, their slopes are zero too, and they never learn. A needs small random numbers."
+    free = sum(p.numel() for p in m.parameters() if p.requires_grad)
+    assert free == r * (inputs + outputs), f"{about}: only A and B should be able to learn, and they have {r * (inputs + outputs)} numbers. In yours {free} numbers can learn. " + ("Did you freeze the old layer, its bias too?" if free > r * (inputs + outputs) else "A and B themselves must not be frozen.")
+    assert m(x).requires_grad, f"{about}: the training cannot reach A and B from the result of forward. Are A and B used in it?"
+    goal = torch.randn(20, outputs)
+    optimizer = torch.optim.SGD([p for p in m.parameters() if p.requires_grad], lr=0.05)
+    for _ in range(30):
+        optimizer.zero_grad()
+        ((m(x) - goal) ** 2).mean().backward()
+        optimizer.step()
+    assert B.abs().max() > 0, f"{about}: after 30 steps of training B is still zero, so nothing was learned. Is B used in forward?"
+    with torch.no_grad():
+        A.copy_(torch.randn(A.shape)); B.copy_(torch.randn(B.shape))
+    want = layer(x) + x @ A @ B * alpha / r
+    assert torch.allclose(m(x), want, atol=1e-4), f"{about}: forward should give the old result + x @ A @ B * alpha / r. The numbers differ. Is alpha / r in it, once?"
+    one = m.merged()
+    assert isinstance(one, nn.Linear) and one is not layer, f"{about}: merged should return a new nn.Linear. It returned {'the old layer' if one is layer else type(one).__name__}."
+    assert (one.bias is not None) == bias, f"{about}: the new layer should have a bias only if the old one has it."
+    assert one.weight.shape == layer.weight.shape, f"{about}: the weights of the new layer should have the shape {tuple(layer.weight.shape)}. They have {tuple(one.weight.shape)}."
+    assert torch.allclose(one(x), want, atol=1e-4), f"{about}: the merged layer should give the same results as forward. It does not. Remember alpha / r, the bias, and that the weights are kept on their side: use .T."
+    assert same() and torch.allclose(m(x), want, atol=1e-4), f"{about}: the old layer was changed. merged should write into the new layer only."
+    m.merged()
+    assert same(), f"{about}: after calling merged twice the old layer was changed."
+'''
+hints = ["Freeze with a loop over `layer.parameters()` and `p.requires_grad = False`. `layer.in_features` and `layer.out_features` tell you the shapes of A and B.", "forward is one line: `self.layer(x) + x @ self.A @ self.B * alpha / r`. You must keep alpha and r, or the result of the division, in self.", "For merged, make a new `nn.Linear` with the same sizes. Under `torch.no_grad()`, use `new.weight.copy_(...)` with the old weight plus `(self.A @ self.B).T` times the strength. Copy the bias too, if there is one."]
+[[recall]]
+q = "What does LoRA change in the ready model?"
+a = "Nothing. The old numbers are frozen. It adds two thin tables beside some large ones, and only these learn."
+[[recall]]
+q = "Why do the test questions need things and sentences that are not in the training data?"
+a = "Otherwise you only see what the model remembers. New ones show whether it learned the job."
+[[recall]]
+q = "What did the model lose, and what does that mean for you?"
+a = "It answers every question as if it were a message for the shop, even one about France. Use it only for its own job, and test old skills if you need them."

@@ -1,0 +1,71 @@
+id = "s0-07"
+stage = 0
+title = "Naming a job"
+needs = "nothing"
+terms = ["function", "docstring"]
+problem = "Your delivery fee rule is copied into five places. The rule changes, you fix four of them, and one customer is charged the old price."
+explain = """
+A function is a job with a name. You write it once and use it anywhere.
+
+`def fee(total):` starts it. `total` is what the job needs. `return` hands back the answer and ends the job. You use it by calling it: `fee(620)`.
+
+`return` and `print` are different. print shows something to a person. return gives a value back to the program so other lines can use it.
+
+`"tea" in text` asks whether the text contains tea. `or` joins two complete questions, and is True when at least one of them is True.
+
+The text in triple quotes under the first line is a docstring. It says what the function is for. An AI model will read this text to decide when to use your function, so write it clearly.
+"""
+picture = ["620 goes in", "fee(total)", "0 comes out"]
+change = "Call fee with 100 as well, and add the two answers together."
+[predict]
+question = "If you replace return with print inside the function, what is answer?"
+options = ["The fee", "None"]
+answer = 1
+why = "Nothing was handed back. The fee was only shown on the screen, so answer holds None."
+[run]
+code = '''
+def fee(total):
+    """Return the delivery fee for an order total in rupees."""
+    if total >= 500:
+        return 0
+    return 40
+
+answer = fee(620)
+print(answer)
+'''
+[break]
+code = '''
+def fee(total):
+    return 40
+
+print(fee())
+'''
+expect = "TypeError"
+why = "The job needs a total, but the call gave it nothing."
+[exercise]
+task = "Write a function called is_urgent that takes text. It returns True when the text contains the word refund or the word broken, in capital or small letters. Otherwise it returns False. Give it a docstring."
+starter = '''
+def is_urgent(text):
+    return None
+'''
+solution = '''
+def is_urgent(text):
+    """Return True when a message is about a refund or a broken item."""
+    text = text.lower()
+    return "refund" in text or "broken" in text
+'''
+tests = '''
+job = ns.get("is_urgent")
+assert callable(job), "There is no function called is_urgent."
+for text, want in [("I want a REFUND", True), ("It is broken", True), ("The lamp is BROKEN", True), ("Thank you", False)]:
+    got = job(text)
+    assert got is want, f"is_urgent({text!r}) should return {want}, but it returned {got!r}."
+assert (job.__doc__ or "").strip(), "The answers are right, but no docstring was found. It is a text in three quotes, and it must be the first thing inside the function."
+'''
+hints = ["Make the text small first, so capitals do not matter.", "The question 'broken' in text gives True or False.", "Join two questions with the word or, and return the result."]
+[[recall]]
+q = "What is the difference between return and print?"
+a = "return gives a value back to the program. print only shows it to a person."
+[[recall]]
+q = "Who will read your docstring in an AI app?"
+a = "The model. It uses the text to decide when to call your function."

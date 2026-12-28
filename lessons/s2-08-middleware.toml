@@ -1,0 +1,132 @@
+id = "s2-08"
+stage = 2
+title = "Safety parts you can plug in"
+needs = "scripted"
+terms = ["middleware", "redact"]
+problem = "Your agent works on your desk. With real customers, one conversation never ends, another contains private email addresses, and a third is too long for the model."
+explain = """
+Middleware is code that runs around the steps of an agent, like a guard at a door. You give `create_agent` a list of them.
+
+`ModelCallLimitMiddleware(run_limit=5)` stops a run after 5 model calls. By default it ends politely with a message. With `exit_behavior="error"` it raises an error.
+
+`PIIMiddleware("email")` can redact email addresses, which means replacing them with a label. PII stands for personal information. It checks what the customer types. It does not check tool results or the model's words unless you set `apply_to_tool_results=True` or `apply_to_output=True`.
+
+`SummarizationMiddleware` replaces old messages with a short summary when the chat is long. It calls a model to write the summary, so it costs a little, and details can be lost. `SummarizationMiddleware(small_model, trigger=("messages", 20), keep=("messages", 5))` writes a summary when there are 20 messages, and keeps the newest 5 as they are.
+
+There are more, for retries, spare models and approvals. Read what each one covers before you rely on it. A pattern for emails will not find a name or an address.
+"""
+picture = ["customer's words", "guards run", "model", "guards run again"]
+change = "Set run_limit to 1. The agent stops before it can use the tool's result."
+[predict]
+question = "You add PIIMiddleware(\"email\") and nothing else. A tool returns a customer's email. Does the model see it?"
+options = ["No, all emails are hidden", "Yes, tool results are not checked by default"]
+answer = 1
+why = "By default only the customer's input is checked. You must turn on the others yourself."
+[run]
+code = '''
+from langchain.agents import create_agent
+from langchain.agents.middleware import ModelCallLimitMiddleware, PIIMiddleware
+from langchain.tools import tool
+from scripted import ScriptedModel, call_tool
+
+@tool
+def search(words: str) -> str:
+    """Search the help pages."""
+    return "Nothing found."
+
+# A confused model that keeps searching.
+model = ScriptedModel(replies=[call_tool("search", call_id=str(n), words="lamp") for n in range(20)])
+agent = create_agent(model, tools=[search], middleware=[
+    ModelCallLimitMiddleware(run_limit=3),
+    PIIMiddleware("email"),
+])
+result = agent.invoke({"messages": [("human", "I am asha@example.com, find my lamp")]})
+print("the model saw:", model.seen[0][0].content)
+print("model calls:", len(model.seen))
+print("last message:", result["messages"][-1].content)
+'''
+[break]
+code = '''
+from langchain.agents import create_agent
+from langchain.agents.middleware import PIIMiddleware
+from langchain.tools import tool
+from scripted import ScriptedModel, call_tool
+
+@tool
+def customer(number: int) -> str:
+    """Look up a customer."""
+    return "Asha, asha@example.com"
+
+model = ScriptedModel(replies=[call_tool("customer", number=7), "Found her."])
+agent = create_agent(model, tools=[customer], middleware=[PIIMiddleware("email")])
+agent.invoke({"messages": [("human", "Who is customer 7?")]})
+print("the model saw:", model.seen[1][-1].content)
+'''
+expect = "WrongResult"
+shows = "asha@example.com"
+why = "The guard was watching only the front door. Add apply_to_tool_results=True to check what tools bring in."
+[exercise]
+task = """
+Write `build(model, helper, tools)`, which returns an agent with three protections.
+
+A run stops politely after 4 model calls. Emails are replaced in the customer's words, in tool results and in the model's own words. When the conversation reaches 6 messages, helper writes a summary and the newest 2 messages are kept.
+"""
+starter = '''
+from langchain.agents import create_agent
+from langchain.agents.middleware import ModelCallLimitMiddleware, PIIMiddleware, SummarizationMiddleware
+
+def build(model, helper, tools):
+    return create_agent(model, tools=tools)
+'''
+solution = '''
+from langchain.agents import create_agent
+from langchain.agents.middleware import ModelCallLimitMiddleware, PIIMiddleware, SummarizationMiddleware
+
+def build(model, helper, tools):
+    """Build an agent with limits, privacy and short history."""
+    return create_agent(model, tools=tools, middleware=[
+        PIIMiddleware("email", apply_to_tool_results=True, apply_to_output=True),
+        SummarizationMiddleware(helper, trigger=("messages", 6), keep=("messages", 2)),
+        ModelCallLimitMiddleware(run_limit=4),
+    ])
+'''
+tests = '''
+from langchain.tools import tool
+from scripted import ScriptedModel, call_tool
+@tool
+def customer(number: int) -> str:
+    """Look up a customer."""
+    return "ravi@example.com"
+build = ns["build"]
+helper = ScriptedModel(replies=["SHORT"] * 9)
+model = ScriptedModel(replies=[call_tool("customer", number=1), "Write to meera@example.com"])
+result = build(model, helper, [customer]).invoke({"messages": [("human", "I am asha@example.com")]})
+seen = " ".join(str(m.content) for call in model.seen for m in call)
+assert "asha@" not in seen, f"The customer's email should be replaced before the model sees it. The model saw {[str(m.content) for m in model.seen[0]]}."
+assert "ravi@" not in seen, "The model saw an email that came from a tool."
+assert "meera@" not in result["messages"][-1].content, "An email in the model's own words was not replaced."
+assert not helper.seen, "The summary was made too early. This chat had fewer than 6 messages."
+chat = [("human", "one"), ("ai", "two"), ("human", "three"), ("ai", "four"), ("human", "five"), ("human", "six")]
+for size in (5, 6):
+    helper, model = ScriptedModel(replies=["SHORT"]), ScriptedModel(replies=["ok"] * 2)
+    build(model, helper, []).invoke({"messages": chat[:size]})
+    words = [str(m.content) for m in model.seen[0]]
+    if size == 5:
+        assert not helper.seen and "one" in words, "With 5 messages nothing should be summarised yet."
+    else:
+        assert helper.seen and any("SHORT" in w for w in words), "With 6 messages, helper should write a summary for the model."
+        assert not {"one", "two", "three", "four"} & set(words) and words[-2:] == ["five", "six"], f"Only the summary and the newest 2 messages, five and six, should be left. The model saw {words}."
+loop = ScriptedModel(replies=[call_tool("customer", call_id=str(i), number=i) for i in range(20)])
+try:
+    build(loop, ScriptedModel(replies=["SHORT"] * 9), [customer]).invoke({"messages": [("human", "go")]})
+except Exception as e:
+    raise AssertionError(f"A model that never stops should end politely after 4 calls, but the run stopped with {type(e).__name__}.")
+assert len(loop.seen) == 4, f"A model that never stops should be called exactly 4 times in one run, but it was called {len(loop.seen)} times."
+'''
+hints = ["Each protection is one item in the middleware list.", "Two of them need extra settings. The lesson names the settings for tool results and for the model's words.", "For the summary, use trigger=(\"messages\", 6) and keep=(\"messages\", 2). Its first value is helper."]
+[[recall]]
+q = "What is middleware?"
+a = "Code that runs around the steps of an agent, to check, change or stop them."
+[[recall]]
+q = "What does the email guard miss by default?"
+a = "Tool results and the model's own words. It also cannot recognise other personal details."

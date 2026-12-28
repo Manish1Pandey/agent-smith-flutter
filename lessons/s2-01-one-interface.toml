@@ -1,0 +1,95 @@
+id = "s2-01"
+stage = 2
+title = "One way to use every model"
+needs = "scripted"
+terms = ["provider", "batch"]
+problem = "You build everything around one AI company. Then the price doubles, or the service is down for an hour. If each company needs different code, moving takes weeks."
+explain = """
+LangChain is a library that gives different models the same buttons. A company or program that offers models is called a provider. `ChatOllama` talks to the model on this computer, and other providers have their own classes. All of them have `invoke`, so the rest of your code stays the same.
+
+You can also choose by name: `init_chat_model("ollama:qwen3:8b")` builds the right object from text. That lets you keep the model's name in a settings file. Each provider still needs its own small package installed.
+
+`batch` takes a list of questions and returns a list of replies in the same order. It runs several at once.
+
+The buttons are the same, but the models are not. A prompt that works well on one may work badly on another, so test again after you switch.
+"""
+picture = ["your code", "invoke", "any model", "an AI message"]
+change = "Swap the two names in the last two lines. The function does not change at all."
+[predict]
+question = "You switch to another provider and nothing crashes. Is the job finished?"
+options = ["Yes, the interface is the same", "No, the answers must be tested again"]
+answer = 1
+why = "The same buttons do not mean the same behaviour. Quality, style and tool use differ between models."
+[run]
+code = '''
+from scripted import ScriptedModel   # stand-ins for two different models
+
+def describe(model, item):
+    reply = model.invoke(f"Describe a {item} in one line.")
+    return reply.content
+
+first = ScriptedModel(replies=["A warm light for your desk."])
+second = ScriptedModel(replies=["Desk lamp. 40 W. Black."])
+print(describe(first, "lamp"))
+print(describe(second, "lamp"))
+'''
+[break]
+code = '''
+from scripted import ScriptedModel
+
+model = ScriptedModel(replies=["?"] * 10)   # a list with ten question marks
+replies = model.batch("lamp", config={"max_concurrency": 1})   # one question at a time
+print("replies:", len(replies))
+'''
+expect = "WrongResult"
+shows = "replies: 4"
+why = "batch wants a list of questions. It was given one piece of text, so it treated each of the 4 letters as a question. With a paid model, that is 4 bills. Write [\"lamp\"]."
+[exercise]
+task = "Write `ask_any(models, question)`. Try each model in order. Return two values together, the reply's words and the position of the model that answered, such as `(\"Hello\", 0)`. Python calls this a tuple, and `return words, position` makes one. If a model raises an error, or its reply is empty or only spaces, try the next one. If none works, raise a RuntimeError. Do not call any model after one has answered."
+starter = '''
+def ask_any(models, question):
+    return models[0].invoke(question).content, 0
+'''
+solution = '''
+def ask_any(models, question):
+    """Return the first useful reply and which model gave it."""
+    for position, model in enumerate(models):
+        try:
+            words = model.invoke(question).content
+        except Exception:
+            continue
+        if words.strip():
+            return words, position
+    raise RuntimeError("no model could answer")
+'''
+tests = '''
+from scripted import ScriptedModel as S
+job = ns["ask_any"]
+class Down:
+    def invoke(self, *a, **k):
+        raise ConnectionError("down")
+last = S(replies=["never"])
+got = job([S(replies=["Hi"]), last], "q")
+assert got == ("Hi", 0), f"When the first model works, return ('Hi', 0). It returned {got!r}."
+assert not last.seen, "The second model was called although the first had answered."
+try:
+    got = job([Down(), S(replies=["  "]), S(replies=["Yes"])], "q")
+except ConnectionError:
+    raise AssertionError("The first model failed and nobody tried the next one.")
+assert got == ("Yes", 2), f"The third model should answer: ('Yes', 2). It returned {got!r}."
+for none in ([], [Down()], [S(replies=[""])]):
+    try:
+        got = job(none, "q")
+    except RuntimeError:
+        continue
+    except Exception as e:
+        raise AssertionError(f"When no model works, raise RuntimeError, not {type(e).__name__}.")
+    raise AssertionError(f"When no model works, raise RuntimeError. It returned {got!r}.")
+'''
+hints = ["Go through the models with a loop, and leave as soon as one gives a useful reply.", "enumerate(models) gives you the position and the model together. Put only the invoke line inside try.", "In the except part, use continue. After the whole loop, raise the RuntimeError."]
+[[recall]]
+q = "What does LangChain give you when you switch models?"
+a = "The same buttons, so the rest of the code can stay. The answers still need testing."
+[[recall]]
+q = "What must you give batch?"
+a = "A list of questions, even when there is only one."

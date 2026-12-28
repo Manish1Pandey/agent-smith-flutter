@@ -1,0 +1,185 @@
+id = "s6-06"
+stage = 6
+title = "A page that shows text, and only text"
+needs = "nothing"
+terms = ["HTML", "tag"]
+problem = "A user writes a message that contains a small piece of web page code. When you open the conversation to help, that code runs in your browser, with your login."
+explain = """
+A web page is written in HTML. It is text with tags, such as `<li>` for an entry in a list, and the browser turns each tag into something on the page. A second language, JavaScript, makes the page act. You do not need to learn it here. The page of our app is in the folder `online/page`, if you want to look at it.
+
+The danger is this. When you put somebody's message into HTML, the browser cannot know that it was meant as a message. It sees tags and obeys them. `<img src=x onerror=...>` runs whatever stands after onerror. This can read the token of the person who looks at the page. The message can come from a user, from a document that the agent has read, or from the model itself.
+
+The cure is to put text in as text. In Python, `html.escape(text)` turns `<` into `&lt;`, and the browser then draws the sign `<` and does nothing else. In JavaScript, you write `line.textContent = text`, and never `line.innerHTML = text`. Our page uses only textContent.
+
+An address for a link needs one more check. `javascript:...` is also an address, and clicking it runs code. Allow only what begins with `https://`.
+
+As a second wall, our server sends the header `Content-Security-Policy: default-src 'self'`. It tells the browser to run only the files of this server, and no code that stands inside the page. The first wall is still needed.
+"""
+picture = ["message from anyone", "html.escape or textContent", "browser draws the signs", "nothing runs"]
+change = "Change the message to `2 < 3 & 5 > 4`. The page shows exactly this text, although the signs in the HTML look different."
+[predict]
+question = "The model's answer contains <b>important</b>. The page puts it in with textContent. What does the user see?"
+options = ["The word important in bold", "The text <b>important</b>, with its signs", "Nothing"]
+answer = 1
+why = "The text is shown as it is. That looks less nice, and it is safe. Whoever wants bold text must build it from checked pieces."
+[run]
+code = '''
+import html
+from html.parser import HTMLParser
+
+class Browser(HTMLParser):
+    """Reads HTML as a browser does: here a tag, there a text."""
+    def handle_starttag(self, tag, attributes):
+        print("   a tag, the browser obeys:", tag, dict(attributes))
+    def handle_data(self, text):
+        print("   a text, the browser shows:", text)
+
+message = "Hello <img src=x onerror=steal()>"
+
+print("put in as it is:")
+Browser().feed(f"<li>{message}</li>")
+print("put in with html.escape:")
+safe = Browser()
+safe.feed(f"<li>{html.escape(message)}</li>")
+safe.close()                 # the end of the page: show what is left
+'''
+[break]
+code = '''
+import html
+from html.parser import HTMLParser
+
+class Browser(HTMLParser):
+    def handle_starttag(self, tag, attributes):
+        print("tag", tag, "with", [name for name, value in attributes])
+
+address = 'https://shop.example" onmouseover="steal()'
+
+without_quotes = html.escape(address, quote=False)          # < and > are safe now, but what about "?
+Browser().feed(f'<a href="{without_quotes}">our page</a>')
+'''
+expect = "WrongResult"
+shows = "'onmouseover'"
+why = "The sign \" ended the address, and the rest became a command that runs when the mouse passes over the link. html.escape turns \" into &quot; by itself. Never switch that off."
+[exercise]
+task = """
+Write `show_chat(messages)`. It returns the HTML of a conversation as one text.
+
+messages is a list of dictionaries with the labels who, text and perhaps source. The result is one `<ol>` with one `<li>` for each message, in order, and `</li>` and `</ol>` at their ends.
+
+If who is `you`, the entry is `<li class="you">`. For anything else it is `<li class="assistant">`.
+
+Inside comes the text, shown exactly as it was written, whatever signs it contains. If the message has a source that begins with `https://`, a link follows: `<a href="...">Source</a>` with that address. A source of any other kind gives no link and is not shown at all.
+
+There may be no other tags and no other attributes. An attribute is a name with a value inside a tag, such as class or href.
+"""
+starter = '''
+import html
+
+def show_chat(messages):
+    lines = [f"<li>{m['text']}</li>" for m in messages]
+    return "<ol>" + "".join(lines) + "</ol>"
+'''
+solution = '''
+import html
+
+def show_chat(messages):
+    """The conversation as HTML. Everything that people or models wrote stays text."""
+    lines = []
+    for message in messages:
+        who = "you" if message["who"] == "you" else "assistant"
+        line = f'<li class="{who}">{html.escape(message["text"])}'
+        source = message.get("source") or ""
+        if source.startswith("https://"):
+            line += f'<a href="{html.escape(source)}">Source</a>'
+        lines.append(line + "</li>")
+    return "<ol>" + "".join(lines) + "</ol>"
+'''
+tests = '''
+from html.parser import HTMLParser
+show = ns["show_chat"]
+class Page(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.items, self.tags, self.open, self.outside, self.wrong = [], [], [], "", None
+    def handle_starttag(self, tag, attrs):
+        self.tags.append((tag, attrs)); self.open.append(tag)
+        if tag == "li":
+            self.items.append({"attrs": attrs, "text": "", "links": []})
+        if tag == "a" and self.items:
+            self.items[-1]["links"].append([attrs, ""])
+    def handle_endtag(self, tag):
+        if self.open and self.open[-1] == tag:
+            self.open.pop()
+        elif not self.wrong:
+            self.wrong = tag, f"</{tag}> stands in the wrong place. " + (f"The tag that is open there is <{self.open[-1]}>." if self.open else "No tag is open there.")
+    def handle_data(self, data):
+        if "a" in self.open and self.items and self.items[-1]["links"]:
+            self.items[-1]["links"][-1][1] += data
+        elif "li" in self.open:
+            self.items[-1]["text"] += data
+        else:
+            self.outside += data
+def calm(messages):
+    """The page for the same messages without the signs that make tags. What is wrong here too comes from the learner's own code."""
+    signs = str.maketrans("<>&\"'", "()+**")
+    try:
+        p = Page(); p.feed(show([{k: v.translate(signs) if isinstance(v, str) else v for k, v in m.items()} for m in messages])); p.close()
+        return p
+    except Exception:
+        return None
+def written(messages, start):
+    """Did somebody write this beginning of a tag in a message?"""
+    return any(start in v.lower() for m in messages for v in m.values() if isinstance(v, str))
+def read(messages):
+    got = show(messages)
+    assert isinstance(got, str), f"show_chat should return a text. It returned {type(got).__name__}."
+    assert "&lt;ol" not in got and "&lt;li class" not in got, f"Your own tags were escaped too, so the browser shows them as text. Escape only what comes from a message. show_chat returned {got[:80]!r}."
+    p = Page(); p.feed(got); p.close()
+    extra = list(dict.fromkeys(t for t, _ in p.tags if t not in ("ol", "li", "a")))
+    if extra or p.wrong:
+        quiet = calm(messages)
+    if extra:
+        own = [t for t in extra if quiet and t in [x for x, _ in quiet.tags]]
+        brought = [t for t in extra if quiet and t not in own and written(messages, "<" + t)]
+        if own:
+            raise AssertionError(f"Your own code writes tags that are not allowed here: {own}. Only ol, li and a may be used.")
+        if brought:
+            raise AssertionError(f"The page has tags that are not allowed: {brought}. The messages contain such signs, and there they should be shown as text. Only ol, li and a may be used.")
+        raise AssertionError(f"The result has tags that are not allowed: {extra}. Only ol, li and a may be used.")
+    if p.wrong:
+        tag, text = p.wrong
+        raise AssertionError(text + (" It came from a message, and should be shown as text." if quiet and not quiet.wrong and written(messages, "</" + tag) else ""))
+    assert not p.open, f"These tags are never closed: {p.open}."
+    assert p.tags and p.tags[0] == ("ol", []) and sum(t == "ol" for t, _ in p.tags) == 1, "The result should be one <ol> around everything."
+    assert len(p.items) == len(messages), f"{len(messages)} messages should give {len(messages)} entries. There are {len(p.items)}."
+    assert not p.outside.strip(), f"Text stands outside the entries: {p.outside!r}."
+    return p.items
+assert read([]) == [], "An empty conversation should give an empty list."
+TEXTS = ["Hello", "<img src=x onerror=steal()>", "2 < 3 & 5 > 4", "</li></ol><script>steal()</script>", "&lt;b&gt; is written like this", "&amp;", 'He said "hi" and \'bye\'', "line one\nline two", "ä ₹ 🙂", "<b>bold</b>", "<!-- hidden -->", "&copy;", "a  b"]
+items = read([{"who": "you" if i % 2 else "assistant", "text": t} for i, t in enumerate(TEXTS)])
+for i, (t, item) in enumerate(zip(TEXTS, items)):
+    assert item["text"] == t, f"The message {t!r} should be shown exactly so. The browser shows {item['text']!r}."
+    want = [("class", "you" if i % 2 else "assistant")]
+    assert item["attrs"] == want, f"The attributes of entry {i + 1} should be {want}. They are {item['attrs']}."
+    assert not item["links"], f"Entry {i + 1} has no source, but it has a link."
+for who in ("tool", 'x" onclick="steal()', "You", ""):
+    item = read([{"who": who, "text": "t"}])[0]
+    assert item["attrs"] == [("class", "assistant")], f"When who is {who!r}, the entry should have only class assistant. It has {item['attrs']}."
+for source in ("https://shop.example/returns", "https://shop.example/?a=1&b=2", 'https://x.example" onmouseover="steal()', "https://x.example/'><script>steal()</script>"):
+    item = read([{"who": "assistant", "text": "See", "source": source}])[0]
+    assert len(item["links"]) == 1, f"The source {source!r} should give one link. There are {len(item['links'])}."
+    attrs, words = item["links"][0]
+    assert attrs == [("href", source)], f"The link should have only href, with the address {source!r}. It has {attrs}."
+    assert words == "Source" and item["text"] == "See", f"The entry should show the text See and a link called Source. It shows {item['text']!r} and {words!r}."
+for source in ("javascript:steal()", "JavaScript:steal()", " javascript:steal()//https://", "http://shop.example", "data:text/html,x", "/me", "javascript://https://x", "", None):
+    messages = [{"who": "assistant", "text": "See", "source": source}]
+    item = read(messages)[0]
+    assert not item["links"] and item["text"] == "See", f"The source {source!r} does not begin with https://, so there should be no link and no trace of it. Got {item}."
+'''
+hints = ["Everything that comes from a message passes through html.escape once, also the address of the link.", "Do not put who into the HTML. Choose between the two words you, and assistant, in your own code.", "message.get(\"source\") may be None or missing. (message.get(\"source\") or \"\").startswith(\"https://\") works for all cases."]
+[[recall]]
+q = "Why can a message be dangerous on a web page?"
+a = "If it is put in as HTML, the browser obeys tags in it, and these can run code with the reader's login."
+[[recall]]
+q = "Which two things in JavaScript look alike, and which one is safe?"
+a = "textContent puts text in as text and is safe. innerHTML lets the browser obey it."

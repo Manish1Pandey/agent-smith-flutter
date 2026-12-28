@@ -1,0 +1,240 @@
+id = "s8-09"
+stage = 8
+title = "Your own tiny GPT"
+needs = "nothing"
+terms = ["GPT"]
+problem = "You know all the parts now: tokens, tables of numbers, attention, blocks, a loss and a training loop. Put them together, and you have the same kind of program that stands behind the famous chat models. How far does it get in a few seconds on your own computer?"
+explain = """
+GPT is short for generative pre-trained transformer: a transformer that was trained beforehand and that writes. Yours has two blocks and 107,546 numbers. It reads and writes single letters, so its list of tokens is very short.
+
+The text to learn from is made by a small program: sentences about people, things and a shop. 160 of the 960 lines stay hidden, so that we can measure whether it learned or only memorised.
+
+The training is the loop you know. Cut a random piece out of the text. For every letter in it, the model gives a score to each possible next letter. The right answer is the same piece, moved on by one letter. Cross-entropy measures how wrong the scores are, and the optimizer makes a small correction. The mask makes this fair, because no letter can see the next one.
+
+Writing is a loop too. Give the model the text so far. Take the scores at the last place, turn them into chances, pick one letter by chance, and put it at the end. Then ask again. A language model never plans the whole sentence in this loop. It adds one token at a time.
+
+Look at the second sentence of each line. It has to name the same thing as the first: Ravi bought a sofa, the sofa is late. Counting pairs of letters cannot do that. Attention can look back and find the word. The program counts how often it succeeds. It also counts the correct lines that were never shown in the training. In our run there were 4 of them among 48. So it does not only repeat. At the end the loss on the hidden lines is about as low as on the training lines, and that says the same.
+
+To save the model, save its numbers with `state_dict()`, and also the list of letters. Without the right list, number 7 may mean another letter. To load it, build the same network again and put the numbers in.
+
+Now the honest part. Your model does not know what a lamp is. It knows which letters follow each other in one small text. Ask it about France and it goes on with lamps and carpets. More training on this text will not change that, because the text says nothing about France. Large models use the same loop, with far more text, far more numbers and more kinds of training after it. The next lesson shows how far away that is.
+"""
+picture = ["cut a piece of text", "scores for the next letter, at every place", "loss: how wrong?", "small correction, 400 times", "write: pick a letter, add it, ask again"]
+change = "Set `WINDOW` to 6. The model can now see only 6 letters back. Its lines still look like English words, but the second sentence names another thing nearly every time. In our run only 1 of 43 lines was right, and before it was 41 of 48. What is outside the window does not exist for the model."
+[predict]
+question = "After the training you give the model the text what is the capital of france. What does it write?"
+options = ["Paris, because it can write English now", "It says that it does not know", "Something about chairs, carpets and people"]
+answer = 2
+why = "It learned from lines about a shop, so it goes on with such lines. It cannot say that it does not know, because it never saw anybody say that."
+[run]
+code = '''
+import random
+import torch
+from torch import nn
+from torch.nn import functional as F
+from smallmodels import own
+
+random.seed(0)
+torch.manual_seed(0)
+NAMES = "asha ravi meera john sita arun".split()
+THINGS = "lamp chair table mirror kettle carpet clock sofa".split()
+VERBS = ["bought", "ordered", "sold", "returned"]
+STATES = ["broken", "new", "late", "heavy", "red"]
+lines = [f"{n} {v} a {t}. the {t} is {s}.\n" for n in NAMES for v in VERBS for t in THINGS for s in STATES]
+random.shuffle(lines)
+train, held = lines[:-160], lines[-160:]                    # 160 lines stay hidden
+
+letters = sorted(set("".join(lines)))
+number = {letter: i for i, letter in enumerate(letters)}
+def numbers(text):
+    return torch.tensor([number[letter] for letter in text])
+
+WIDTH, HEADS, WINDOW = 64, 4, 64
+
+class Block(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.norm1, self.norm2 = nn.LayerNorm(WIDTH), nn.LayerNorm(WIDTH)
+        self.look = nn.MultiheadAttention(WIDTH, HEADS, batch_first=True)
+        self.think = nn.Sequential(nn.Linear(WIDTH, 4 * WIDTH), nn.GELU(), nn.Linear(4 * WIDTH, WIDTH))
+
+    def forward(self, x):
+        n = x.shape[1]
+        future = torch.triu(torch.ones(n, n), diagonal=1).bool()
+        y = self.norm1(x)
+        x = x + self.look(y, y, y, attn_mask=future, need_weights=False)[0]
+        return x + self.think(self.norm2(x))
+
+class TinyGPT(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.letters, self.places = nn.Embedding(len(letters), WIDTH), nn.Embedding(WINDOW, WIDTH)
+        self.blocks = nn.Sequential(Block(), Block())
+        self.norm, self.out = nn.LayerNorm(WIDTH), nn.Linear(WIDTH, len(letters))
+
+    def forward(self, ids):
+        x = self.letters(ids) + self.places(torch.arange(ids.shape[1]))
+        return self.out(self.norm(self.blocks(x)))          # a score for every letter, at every place
+
+def loss_on(model, text, rows=32):
+    """The loss on random cuts of a text. The target is the same cut, one letter later."""
+    starts = [random.randrange(len(text) - WINDOW - 1) for _ in range(rows)]
+    cut = torch.stack([text[s:s + WINDOW + 1] for s in starts])                 # each cut becomes one row
+    scores = model(cut[:, :-1])                             # all letters but the last one go in
+    return F.cross_entropy(scores.flatten(0, 1), cut[:, 1:].flatten())          # flatten: all places of all rows in one long list
+
+def write(model, start, most=120):
+    ids = numbers(start)
+    with torch.no_grad():
+        for _ in range(most):                               # [None] makes a table with one row, and [0, -1] takes the last place of it
+            chances = torch.softmax(model(ids[-WINDOW:][None])[0, -1], dim=0)     # only the last WINDOW letters fit
+            ids = torch.cat([ids, torch.multinomial(chances, 1)])                 # pick one letter by its chance
+    return "".join(letters[i] for i in ids)
+
+model = TinyGPT()
+print("numbers to learn:", sum(p.numel() for p in model.parameters()))
+text, hidden = numbers("".join(train)), numbers("".join(held))
+optimizer = torch.optim.AdamW(model.parameters(), lr=3e-3)
+for step in range(401):
+    if step in (0, 100, 400):
+        with torch.no_grad():
+            print(f"\nstep {step}: loss on hidden lines {loss_on(model, hidden).item():.2f}")
+        print(repr(write(model, "\n", 70)))
+    loss = loss_on(model, text)
+    loss.backward()
+    optimizer.step()
+    optimizer.zero_grad()
+
+with torch.no_grad():
+    print(f"\nat the end: loss on training lines {loss_on(model, text, 200).item():.2f}, on hidden lines {loss_on(model, hidden, 200).item():.2f}")
+
+file = own("tiny-gpt") + "/model.pt"                        # a folder that stays when this program ends
+torch.save({"numbers": model.state_dict(), "letters": letters}, file)
+again = TinyGPT()                                           # new and untrained
+again.load_state_dict(torch.load(file)["numbers"])          # now it knows what the other one learned
+
+made = write(again, "\n", 2000).splitlines(keepends=True)[1:-1]             # keepends keeps the end of each line
+same = 0
+for line in made:
+    parts = line.split()
+    same += len(parts) == 8 and parts[5] + "." == parts[3]          # the same thing in both sentences?
+print(f"\nlines written: {len(made)} | same thing in both sentences: {same} | correct, but never shown: {sum(line in held for line in made)}")
+print(write(again, "what is the capital of france", 70))
+'''
+[break]
+code = '''
+import torch
+from torch import nn
+
+torch.manual_seed(0)
+WINDOW = 8
+letters, places, out = nn.Embedding(27, 16), nn.Embedding(WINDOW, 16), nn.Linear(16, 27)
+
+def model(ids):
+    return out(letters(ids) + places(torch.arange(len(ids))))
+
+ids = torch.tensor([1, 2, 3])
+for step in range(10):
+    ids = torch.cat([ids, model(ids)[-1].argmax()[None]])       # argmax: the place of the highest score
+    print("letters so far:", len(ids))
+'''
+expect = "IndexError"
+why = "The model has numbers for only 8 places. The first steps work, and then the text is longer than that and place 9 does not exist. So it works with every short test and fails with the first long text. Give the model only the last WINDOW tokens: `model(ids[-WINDOW:])`. What falls out at the front is forgotten. You met the same limit with Ollama, where it cuts without a message."
+[exercise]
+task = """
+Write the loop that lets any language model write, with the settings that you know from the real ones.
+
+`write(model, start, most, window, temperature, end=None)` returns a list of the new token numbers, without those of `start`.
+
+`start` is a list of numbers and has at least one. `model` gets a tensor with one row, `[[5, 2, 9]]`, and returns scores of the shape (1, number of tokens in the row, number of possible tokens). Only the scores at the last place count for the next token.
+
+Never give the model more than the last `window` tokens. Write at most `most` tokens. If the model picks the token `end`, stop, and do not put it in the list.
+
+With temperature 0, always take the token with the highest score. Otherwise divide the scores by the temperature, turn them into chances and pick one by chance.
+
+We use small models with fixed scores, so no training is needed.
+"""
+starter = '''
+import torch
+
+def write(model, start, most, window, temperature, end=None):
+    return []
+
+# Try it with a model that always counts on: after 3 comes 4.
+def counting(ids):
+    scores = torch.zeros(1, ids.shape[1], 10)
+    for place, number in enumerate(ids[0].tolist()):
+        scores[0, place, (number + 1) % 10] = 5.0
+    return scores
+
+print(write(counting, [3], most=4, window=8, temperature=0))
+'''
+solution = '''
+import torch
+
+def write(model, start, most, window, temperature, end=None):
+    """Let the model go on with a text, one token at a time."""
+    ids = list(start)
+    new = []
+    while len(new) < most:
+        with torch.no_grad():
+            scores = model(torch.tensor([ids[-window:]]))[0, -1]
+        if temperature == 0:
+            token = scores.argmax().item()
+        else:
+            token = torch.multinomial(torch.softmax(scores / temperature, dim=0), 1).item()
+        if token == end:
+            break
+        ids.append(token)
+        new.append(token)
+    return new
+'''
+tests = '''
+import math, random
+import torch
+write = ns["write"]
+seen = []
+def counting(ids):
+    assert torch.is_tensor(ids) and ids.dim() == 2 and ids.shape[0] == 1, f"The model should get a tensor with one row, such as [[5, 2, 9]]. It got {ids!r}."
+    seen.append(ids[0].tolist())
+    scores = torch.full((1, ids.shape[1], 10), -2.0)
+    for place, number in enumerate(ids[0].tolist()):
+        scores[0, place, (number + 1) % 10] = 1.0 + place * 0.1
+    return scores
+def tidy(got):
+    return got.tolist() if torch.is_tensor(got) else got
+def check(want, about, *args, **more):
+    seen.clear()
+    got = write(counting, *args, **more)
+    assert isinstance(got, list) and all(type(x) is int for x in got), f"write should return a list of whole numbers. It returned {got!r}. `.item()` makes a normal number from a tensor."
+    assert got == want, f"{about}: write should return {want}. It returned {got}."
+given = [3]
+check([4, 5, 6, 7], "The counting model starts at 3 and writes 4 tokens", given, most=4, window=8, temperature=0)
+assert given == [3], f"write should not change the list start. It was [3], and now it is {given}."
+check([8, 9, 0], "The start is 1, 7. Only the scores at the last place count", [1, 7], most=3, window=8, temperature=0)
+check([], "With most=0 there is nothing to write", [1], most=0, window=8, temperature=0)
+check([3, 4], "The token end=5 stops the writing and does not belong to the text", [2], most=9, window=8, temperature=0, end=5)
+check([8, 9], "end=0 is a token like any other and should stop the writing", [7], most=5, window=8, temperature=0, end=0)
+check([6, 7, 8], "end is also in the start, and that does not stop anything", [5, 4, 5], most=3, window=8, temperature=0, end=5)
+check([5, 6, 7, 8], "The start is longer than the window", [1, 2, 3, 4], most=4, window=3, temperature=0)
+assert seen == [[2, 3, 4], [3, 4, 5], [4, 5, 6], [5, 6, 7]], f"With window=3 the model should always get the last 3 tokens: [2, 3, 4], then [3, 4, 5], and so on. It got {seen}."
+def two(ids):
+    return torch.tensor([[0.0, math.log(3.0)]]).repeat(ids.shape[1], 1)[None]       # chances 1/4 and 3/4 at temperature 1
+torch.manual_seed(5); random.seed(5)
+for temperature, share in [(1.0, 0.75), (0.5, 0.9), (4.0, 0.57)]:
+    got = write(two, [0], most=800, window=4, temperature=temperature)
+    found = sum(got) / max(len(got), 1)
+    assert len(got) == 800 and abs(found - share) < 0.07, f"A model gives token 0 the score 0 and token 1 the score 1.1. With temperature {temperature}, token 1 should come about {share:.0%} of the time. It came {found:.0%} of the time. Are the scores divided by the temperature before the softmax, and is the token picked by chance?"
+got = write(two, [0], most=60, window=4, temperature=0)
+assert got == [1] * 60, "With temperature 0, the token with the highest score should come every time."
+'''
+hints = ["Keep two lists: all tokens so far, which the model needs, and the new ones, which you return. Begin with temperature 0 and without end.", "`model(torch.tensor([ids[-window:]]))[0, -1]` gives the scores at the last place. `scores.argmax().item()` is the best token as a normal number.", "For the other temperatures: `torch.softmax(scores / temperature, dim=0)`, then `torch.multinomial(chances, 1).item()`. Compare with `end` before you add the token to a list. Compare with ==, because `if end` would miss the token 0."]
+[[recall]]
+q = "How does a language model write a long text?"
+a = "One token at a time. It gives scores for the next token, one is picked and added, and the longer text goes in again."
+[[recall]]
+q = "Your tiny GPT writes good lines about lamps. Why can it not answer a question about France?"
+a = "It only learned which letters follow each other in its own text, and that text says nothing about France."
+[[recall]]
+q = "What must be saved together with the numbers of the model?"
+a = "The list of tokens, in the same order. Otherwise a number stands for another letter. You also need the code that builds the same network."

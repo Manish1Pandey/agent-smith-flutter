@@ -1,0 +1,669 @@
+id = "s5-13"
+stage = 5
+gate = true
+title = "Research assistant"
+needs = "scripted"
+terms = []
+problem = "You have a folder full of contracts, manuals and letters. You want to ask it questions, get short answers with the exact page, and be sure that nobody else sees your papers. And you want to know how good its search really is."
+explain = """
+You have built every part of this in the first four lessons of this stage. Now they become one program that you can use with your own files. Passing this project opens the next stage.
+
+Keep three jobs apart. Storing happens once for each file. Searching happens for each question and needs no model that writes. Answering uses the search and nothing else. If you mix them, you cannot test them alone.
+
+Build in this order: add, search, measure, ask. Do not begin with the model. When measure says that the search finds the right pieces, you know that this part works. A bad answer is then the fault of the model or of its instructions, and you know where to look.
+
+Let every read go through one function that builds the filter for the owner. One forgotten filter shows somebody's papers to a stranger.
+
+This project keeps no conversation. Each question stands alone, which makes it easier to test. How to add memory you know from Stage 2.
+"""
+picture = ["file: pieces with owner, name, number", "stored in a folder", "question: by words | by meaning", "joined, first 3", "answer that names its places", "code: were these places found?"]
+change = "Set `source=\"rent.txt\"` in the last search. The lamp cannot be found any more, and the best piece comes from rent.txt, although it does not answer the question. A filter narrows the search. It does not make the result right."
+[predict]
+question = "measure says: 20 of 22 hits, and two questions under cutting. You want to repair these two. Where do you begin?"
+options = ["With the prompt of the model that writes the answer", "With the way the files are cut into pieces", "With a better embedding model"]
+answer = 1
+why = "Cutting means that no single piece holds all that the question needs. No search and no model can bring back a piece that does not exist."
+[run]
+code = '''
+import chromadb
+from langchain_chroma import Chroma
+from wordvectors import WordVectors           # compares words, so this runs without a model
+
+client = chromadb.PersistentClient(path="papers")
+store = Chroma(client=client, collection_name="papers", embedding_function=WordVectors(),
+               collection_configuration={"hnsw": {"space": "cosine"}})
+store.add_texts(["The rent is 9000 rupees a month.", "The tenant may keep a cat.", "Never cover the lamp."],
+                metadatas=[{"owner": "asha", "source": "rent.txt", "place": "rent.txt 1"}, {"owner": "asha", "source": "rent.txt", "place": "rent.txt 2"},
+                           {"owner": "asha", "source": "lamp.pdf", "place": "lamp.pdf 3"}], ids=["1", "2", "3"])
+
+def only(owner, source=None):
+    """The filter: one owner, or one file of one owner."""
+    if source is None:
+        return {"owner": owner}
+    return {"$and": [{"owner": owner}, {"source": source}]}
+
+mine = store.get(where=only("asha"))          # everything of one owner, without any question
+print("pieces:", len(mine["ids"]), "|", mine["documents"][0], "|", mine["metadatas"][0])
+print("pieces of Ravi:", len(store.get(where=only("ravi"))["ids"]))
+best = store.similarity_search("May I cover the lamp?", k=1, filter=only("asha", source=None))[0]
+print("best place:", best.metadata["place"], "|", best.page_content)
+client.close()
+'''
+[break]
+code = '''
+import re
+found = {"rent.txt 1", "rent.txt 2"}
+answer = "The rent is 9000 rupees [rent.txt 1], and dogs are welcome [rent.txt 7]."
+
+places = re.findall(r"\[(.+?)\]", answer)
+print("accepted:", any(place in found for place in places))
+'''
+expect = "WrongResult"
+shows = "accepted: True"
+why = "One good place is enough for any, so the invented place slips through. Every place in the answer must have been found: use all, or compare two sets. And even then, the check only shows that the place exists. Whether it says what the answer claims, you see when you read it."
+[exercise]
+task = """
+Write a class Assistant. `Assistant(model, embeddings, folder)` keeps everything in that folder, and `close()` closes it. A new Assistant on the same folder finds everything again. Both are in the starter.
+
+`add(owner, path)` reads one file and returns the number of stored pieces. In a file that ends in `.pdf`, each page with text is one piece, and its number is the number of the page. All other files are text, cut into paragraphs at empty lines. An empty line may hold spaces. Only paragraphs with text are counted, from 1. The place of a piece is the file name and its number, such as `rent.pdf 2`. If the owner adds a file with the same name again, it replaces the old one completely. A file without any text gives 0.
+
+`search(owner, question, most=3, source=None)` returns the best pieces of this owner, as `[{"place": "rent.pdf 2", "text": "..."}]`. Join two rankings by their places with 1 / (60 + place), as in lesson 3. One is by BM25 with `words`, only with scores above 0. The other is by meaning, with all pieces of the owner. With source, search only in the file of that name. Without any fitting pieces, return an empty list. `store.get(where={...})` gives all pieces that fit a filter, as in the example.
+
+`measure(owner, cases, most=3)` tests the search without a model. Each case has question and needs, as in lesson 4, and capital letters make no difference. Return `{"hits": 20, "cutting": [...], "searching": [...]}`. Both lists hold the questions without a hit: cutting if no piece of this owner has all the words in needs, and searching otherwise.
+
+`ask(owner, question, source=None)` returns `{"answer": "...", "sources": [...]}`. The agent has one tool called `search` with one input, `words`. It gives 3 pieces, each on its own line, as `[rent.pdf 2] text`, or `Nothing found.` The model is called at most 5 times for one question, and each question starts fresh.
+
+Accept an answer only if it names at least one place in square brackets, and only places that search returned for this question. sources lists them once each, in alphabetical order. In every other case, also when the model fails, return FAILED from the starter.
+
+File names have no square brackets. We check with WordVectors, with made-up numbers and with recorded ones, so no model is needed.
+"""
+starter = '''
+import json
+import re
+from pathlib import Path
+import chromadb
+from langchain.agents import create_agent
+from langchain.agents.middleware import ModelCallLimitMiddleware
+from langchain.tools import tool
+from langchain_chroma import Chroma
+from langchain_core.documents import Document
+from pypdf import PdfReader
+from rank_bm25 import BM25Okapi
+
+FAILED = {"answer": "I could not find that in your documents.", "sources": []}
+COMMON = set("a an and at by did for had happened has in is it of on or the to was we what which who with".split())
+
+def words(text):
+    return [w for w in re.findall(r"\w+", text.lower()) if w not in COMMON]
+
+class Assistant:
+    def __init__(self, model, embeddings, folder):
+        self.model = model
+        self.client = chromadb.PersistentClient(path=str(folder))
+        self.store = Chroma(client=self.client, collection_name="documents", embedding_function=embeddings,
+                            collection_configuration={"hnsw": {"space": "cosine"}})
+
+    def close(self):
+        self.client.close()
+
+    def add(self, owner, path):
+        return 0
+
+    def search(self, owner, question, most=3, source=None):
+        return []
+
+    def measure(self, owner, cases, most=3):
+        return {"hits": 0, "cutting": [], "searching": []}
+
+    def ask(self, owner, question, source=None):
+        return FAILED
+
+# Try it, one part after the other:
+from wordvectors import WordVectors
+Path("rent.txt").write_text("The rent is 9000 rupees a month.\n\nThe tenant may keep a cat.", encoding="utf-8")
+helper = Assistant(None, WordVectors(), "try")
+print(helper.add("asha", "rent.txt"))
+print(helper.search("asha", "keep a cat"))
+helper.close()
+'''
+solution = '''
+import json
+import re
+from pathlib import Path
+import chromadb
+from langchain.agents import create_agent
+from langchain.agents.middleware import ModelCallLimitMiddleware
+from langchain.tools import tool
+from langchain_chroma import Chroma
+from langchain_core.documents import Document
+from pypdf import PdfReader
+from rank_bm25 import BM25Okapi
+
+FAILED = {"answer": "I could not find that in your documents.", "sources": []}
+COMMON = set("a an and at by did for had happened has in is it of on or the to was we what which who with".split())
+
+def words(text):
+    return [w for w in re.findall(r"\w+", text.lower()) if w not in COMMON]
+
+def only(owner, source=None):
+    """The filter for one owner, or for one file of one owner."""
+    if source is None:
+        return {"owner": owner}
+    return {"$and": [{"owner": owner}, {"source": source}]}
+
+class Assistant:
+    """Answers questions from the documents of one owner, and shows the places."""
+
+    def __init__(self, model, embeddings, folder):
+        self.model = model
+        self.client = chromadb.PersistentClient(path=str(folder))
+        self.store = Chroma(client=self.client, collection_name="documents", embedding_function=embeddings,
+                            collection_configuration={"hnsw": {"space": "cosine"}})
+
+    def close(self):
+        self.client.close()
+
+    def add(self, owner, path):
+        source = Path(path).name
+        if source.endswith(".pdf"):
+            texts = [page.extract_text() for page in PdfReader(path).pages]
+        else:
+            texts = [t for t in re.split(r"\n\s*\n", Path(path).read_text(encoding="utf-8")) if t.strip()]
+        pieces, ids = [], []
+        for number, text in enumerate(texts, start=1):
+            if text.strip():
+                pieces.append(Document(page_content=text.strip(), metadata={"owner": owner, "source": source, "place": f"{source} {number}"}))
+                ids.append(json.dumps([owner, source, number]))
+        old = self.store.get(where=only(owner, source))["ids"]
+        if pieces:
+            self.store.add_documents(pieces, ids=ids)
+        gone = [i for i in old if i not in ids]
+        if gone:
+            self.store.delete(ids=gone)    # last, so that a fault above loses nothing
+        return len(pieces)
+
+    def search(self, owner, question, most=3, source=None):
+        mine = self.store.get(where=only(owner, source))
+        texts = {facts["place"]: text for facts, text in zip(mine["metadatas"], mine["documents"])}
+        if not texts:
+            return []
+        scores = dict(zip(texts, BM25Okapi([words(t) or [""] for t in texts.values()]).get_scores(words(question))))
+        by_words = sorted([p for p in texts if scores[p] > 0], key=scores.get, reverse=True)
+        found = self.store.similarity_search(question, k=len(texts), filter=only(owner, source))
+        by_meaning = [piece.metadata["place"] for piece in found]
+        points = {}
+        for ranking in (by_words, by_meaning):
+            for number, place in enumerate(ranking, start=1):
+                points[place] = points.get(place, 0) + 1 / (60 + number)
+        best = sorted(points, key=points.get, reverse=True)[:most]
+        return [{"place": place, "text": texts[place]} for place in best]
+
+    def measure(self, owner, cases, most=3):
+        def right(text, case):
+            return all(word.lower() in text.lower() for word in case["needs"])
+        everything = self.store.get(where=only(owner))["documents"]
+        report = {"hits": 0, "cutting": [], "searching": []}
+        for case in cases:
+            if any(right(found["text"], case) for found in self.search(owner, case["question"], most)):
+                report["hits"] += 1
+            elif any(right(text, case) for text in everything):
+                report["searching"].append(case["question"])
+            else:
+                report["cutting"].append(case["question"])
+        return report
+
+    def ask(self, owner, question, source=None):
+        seen = set()
+
+        @tool
+        def search(words: str) -> str:
+            """Search the documents of this person. Use it before you answer."""
+            found = self.search(owner, words, source=source)
+            seen.update(piece["place"] for piece in found)
+            return "\n".join(f"[{piece['place']}] {piece['text']}" for piece in found) or "Nothing found."
+
+        agent = create_agent(self.model, tools=[search], middleware=[ModelCallLimitMiddleware(run_limit=5)],
+                             system_prompt="Answer only from the search, and name each place like [rent.pdf 2].")
+        try:
+            answer = agent.invoke({"messages": [("human", question)]})["messages"][-1].content
+        except Exception:
+            return FAILED
+        named = set(re.findall(r"\[([^\[\]]+)\]", answer))
+        if not named or not named <= seen:
+            return FAILED
+        return {"answer": answer, "sources": sorted(named)}
+'''
+tests = '''
+import math
+from pathlib import Path
+from langchain_core.embeddings import Embeddings
+from make_pdf import make_pdf
+from recorded import RecordedEmbeddings
+from scripted import ScriptedModel, call_tool
+from shopnotes import NOTES, QUESTIONS
+from wordvectors import WordVectors
+Assistant = ns["Assistant"]
+FAILED = {"answer": "I could not find that in your documents.", "sources": []}
+for name in ("a", "b"):
+    Path("in", name).mkdir(parents=True)
+def text(name, *paragraphs, gap="\n\n"):
+    Path("in", name).write_text(gap.join(paragraphs), encoding="utf-8")
+    return str(Path("in", name))
+def pdf(name, *pages):
+    make_pdf(Path("in", name), list(pages))
+    return str(Path("in", name))
+def places(found):
+    assert isinstance(found, list) and all(isinstance(f, dict) and set(f) == {"place", "text"} for f in found), f"search should return a list of dictionaries with place and text. It returned {found!r}."
+    return [f["place"] for f in found]
+
+# add and search
+h = Assistant(None, WordVectors(), "one")
+assert h.search("asha", "rent") == [], f"Asha has no files yet, so search should return []. It returned {h.search('asha', 'rent')}."
+got = h.add("asha", text("rent.txt", "The rent is 9000 rupees.", "  ", "A cat is allowed.", "\n", "The lift is old.", gap="\n \n"))
+assert got == 3, f"rent.txt has 3 paragraphs with text. An empty line may hold spaces. add should return 3. It returned {got!r}."
+got = h.search("asha", "Is a cat allowed?")
+assert places(got)[:1] == ["rent.txt 2"] and got[0]["text"] == "A cat is allowed.", f"The best piece is paragraph 2, so the first result should be {{'place': 'rent.txt 2', 'text': 'A cat is allowed.'}}. search returned {got}."
+got = h.add("asha", pdf("lamp.pdf", "The lamp has 9 watts.", "", "Never cover the lamp."))
+assert got == 2, f"lamp.pdf has 3 pages, and page 2 has no text. add should return 2. It returned {got!r}."
+got = places(h.search("asha", "Can I cover the lamp?"))
+assert got[:1] == ["lamp.pdf 3"], f"The best piece is on page 3 of the PDF. Pages without text are counted too, so its place is 'lamp.pdf 3'. The places were {got}."
+assert len(got) == 3, f"Asha has 5 pieces, so search should return 3 of them without most. It returned {len(got)}."
+got = places(h.search("asha", "Can I cover the lamp?", most=10))
+assert sorted(got) == ["lamp.pdf 1", "lamp.pdf 3", "rent.txt 1", "rent.txt 2", "rent.txt 3"], f"With most=10, all 5 pieces of Asha should come back, each once. Got {got}."
+got = places(h.search("asha", "lamp cat", most=10, source="rent.txt"))
+assert sorted(got) == ["rent.txt 1", "rent.txt 2", "rent.txt 3"], f"With source='rent.txt', only that file should be searched. Got {got}."
+assert h.search("asha", "lamp", source="none.txt") == [], "A source that does not exist should give []."
+h.add("ravi", text("b/rent.txt", "The rent is 14000 rupees.", *[f"A cat is allowed on floor {n}." for n in range(12)]))
+got = h.search("asha", "Is a cat allowed?", most=20)
+assert len(got) == 5 and "14000" not in str(got) and "floor" not in str(got), f"Ravi has 13 pieces, but Asha should get only her own 5. She got {got}."
+got = h.search("ravi", "lamp watts", most=20)
+assert len(got) == 13 and "lamp" not in str(got), f"Ravi should get only his own 13 pieces. He got {len(got)}: {places(got)}."
+got = h.add("asha", text("rent.txt", "The rent is 9500 rupees."))
+found = h.search("asha", "rent", most=20, source="rent.txt")
+assert got == 1 and found == [{"place": "rent.txt 1", "text": "The rent is 9500 rupees."}], f"The new rent.txt has one paragraph and should replace the old one completely. Found {found}."
+assert len(h.search("asha", "rent", most=20)) == 3, "After the new rent.txt, Asha's lamp.pdf should still be there."
+assert "14000" in str(h.search("ravi", "rent", most=20)), "Ravi also has a rent.txt. It should stay when Asha adds hers."
+got = h.add("asha", pdf("lamp.pdf", "", ""))
+assert got == 0 and places(h.search("asha", "lamp", most=20)) == ["rent.txt 1"], f"The new lamp.pdf has no text at all, so add should return 0 and the old pages should be gone. It returned {got!r}, and Asha has {places(h.search('asha', 'lamp', most=20))}."
+h.close()
+h = Assistant(None, WordVectors(), "one")
+got = (places(h.search("asha", "rent")), len(h.search("ravi", "rent", most=20)))
+assert got == (["rent.txt 1"], 13), f"After closing and opening the same folder, everything should still be there. Found {got}."
+h.close()
+
+# both kinds of search
+class Made(Embeddings):
+    """Made-up numbers: how close each text is to every question."""
+    def __init__(self, close):
+        self.close = close
+    def embed_documents(self, texts):
+        return [[self.close[t], math.sqrt(1 - self.close[t] ** 2)] for t in texts]
+    def embed_query(self, text):
+        return [1.0, 0.0]
+close = {"The boiler is new.": 0.9, "Heating is included.": 0.8, "Ring the bell twice.": 0.7, "Bill 4826 was paid late.": 0.6, "The door is green.": 0.5, "Bins go out on Friday.": 0.4}
+h = Assistant(None, Made(close), "two")
+h.add("a", text("home.txt", *close))
+got = places(h.search("a", "bill 4826"))
+assert got == ["home.txt 4", "home.txt 1", "home.txt 2"], f"Paragraph 4 is first by words and fourth by meaning, so it should win. Paragraphs 1 and 2 follow, by meaning. The places were {got}. Are both rankings joined by their places?"
+got = places(h.search("a", "warm rooms"))
+assert got == ["home.txt 1", "home.txt 2", "home.txt 3"], f"No piece shares a word with 'warm rooms', so only the meaning counts. The places were {got}. Is a piece without a shared word left out of the ranking by words?"
+got = places(h.search("a", "boiler, or do bins go on Friday?"))
+assert got == ["home.txt 1", "home.txt 6", "home.txt 2"], f"Paragraph 1 is second by words and first by meaning. Paragraph 6 is first by words and last by meaning. So 1 should come before 6, and then 2. The places were {got}. Did you add the scores, and not 1 / (60 + place)?"
+mixed = [{"question": "warm rooms", "needs": ["boiler", "heating"]}, {"question": "warm  rooms", "needs": ["door", "green"]}]
+got = h.measure("a", mixed)
+assert got == {"hits": 0, "cutting": ["warm rooms"], "searching": ["warm  rooms"]}, f"For the first question, boiler and heating are in two different pieces, and no single piece has both: cutting. For the second one, a right piece exists in fifth place: searching. measure returned {got}."
+got = places(h.search("a", "bell boiler door", most=6))
+assert got[0] == "home.txt 1" and len(got) == 6, f"With most=6, all 6 pieces should come, and paragraph 1 is best. The places were {got}."
+h.close()
+
+# measure
+h = Assistant(None, RecordedEmbeddings(), "three")
+h.add("shop", text("log.txt", *NOTES.values()))
+h.add("other", text("a/log.txt", *NOTES.values()))
+got = h.measure("shop", QUESTIONS)
+assert got == {"hits": 22, "cutting": [], "searching": []}, f"With both rankings joined, all 22 questions of the logbook are hits among the first 3. Meaning alone reaches 19. measure returned {got}."
+got = h.measure("shop", QUESTIONS, most=1)
+assert got["hits"] == 19 and got["cutting"] == [] and len(got["searching"]) == 3, f"With most=1, 19 questions are hits and for 3 the search is at fault. measure returned {got}."
+extra = [{"question": QUESTIONS[0]["question"], "needs": ["4816", "TWICE"]}, {"question": QUESTIONS[1]["question"], "needs": ["4861", "red paper"]}, {"question": QUESTIONS[2]["question"], "needs": ["tenant"]}]
+got = h.measure("shop", extra)
+assert got == {"hits": 1, "cutting": [extra[1]["question"], extra[2]["question"]], "searching": []}, f"The first question is a hit, and capital letters make no difference. For the other two no single piece has all the words, so the cutting is at fault. measure returned {got}."
+h.add("other", text("more.txt", "The tenant may keep a cat."))
+got = h.measure("shop", extra[2:])
+assert got["cutting"] == [extra[2]["question"]], f"Only another owner has a piece about a tenant. For this owner no such piece exists, so it belongs to cutting. measure returned {got}."
+assert h.measure("nobody", []) == {"hits": 0, "cutting": [], "searching": []}, "Without cases, measure should return no hits and two empty lists."
+h.close()
+
+# ask
+def s(words, i="1"):
+    return call_tool("search", call_id=i, words=words)
+first = Assistant(None, WordVectors(), "four")
+first.add("asha", text("rent.txt", "The rent is 9000 rupees.", "A cat is allowed.", "The lift is old.", "Bins go out on Friday."))
+first.add("asha", text("lamp.txt", "The lamp has 9 watts."))
+first.add("ravi", text("a/rent.txt", "No cat is allowed."))
+first.close()
+def ask(replies, owner="asha", **more):
+    m = ScriptedModel(replies=replies)
+    h = Assistant(m, WordVectors(), "four")
+    try:
+        got = h.ask(owner, "My question?", **more)
+    except Exception as e:
+        raise AssertionError(f"ask should not raise an error. It raised {type(e).__name__}: {e}")
+    h.close()
+    return got, m
+good = "Yes, a cat is allowed [rent.txt 2]."
+got, m = ask([s("cat allowed"), good])
+assert got == {"answer": good, "sources": ["rent.txt 2"]}, f"An answer that names a place it found should be returned. Got {got}."
+assert "My question?" in [str(x.content) for x in m.seen[0]], "The question did not reach the model."
+lines = str(m.seen[1][-1].content).splitlines()
+assert len(lines) == 3 and lines[0] == "[rent.txt 2] A cat is allowed.", f"The tool should give 3 lines, the best first: '[rent.txt 2] A cat is allowed.' It gave {lines}."
+got, m = ask([s("cat allowed"), good], owner="ravi")
+assert m.seen[1][-1].content == "[rent.txt 1] No cat is allowed." and got == FAILED, f"Ravi has one piece, and place 2 is not his. The tool gave {m.seen[1][-1].content!r}, and ask returned {got}."
+got, m = ask([s("cat"), "x"], owner="meera")
+assert m.seen[1][-1].content == "Nothing found.", f"For an owner without files the tool should give 'Nothing found.' It gave {m.seen[1][-1].content!r}."
+got, m = ask([s("cat rent"), "9 watts [lamp.txt 1]."], source="lamp.txt")
+assert m.seen[1][-1].content == "[lamp.txt 1] The lamp has 9 watts." and got["sources"] == ["lamp.txt 1"], f"With source='lamp.txt', the tool should search only that file. It gave {m.seen[1][-1].content!r}."
+got, _ = ask([s("rent rupees"), s("lamp watts", "2"), "9000 [rent.txt 1], and 9 watts [lamp.txt 1]. So 9000 [rent.txt 1]."])
+assert got["sources"] == ["lamp.txt 1", "rent.txt 1"], f"Places from two searches count, each once and in alphabetical order. sources was {got['sources']}."
+for replies, about in [([good], "a place that was never searched for"), ([s("cat allowed"), "Yes."], "no place"), ([s("cat allowed"), "Yes [rent.txt]."], "a file without its number"), ([s("cat allowed"), "Yes [rent.txt 9]."], "a place that does not exist"),
+                       ([s("cat allowed"), "Yes [rent.txt 2] [law.pdf 1]."], "one good and one invented place"), ([s("cat allowed")], "a model that failed"), ([s("cat", str(i)) for i in range(20)], "a model that never stops searching")]:
+    got, m = ask(replies)
+    assert got == FAILED, f"With {about}, ask should return {FAILED}. It returned {got}."
+assert len(m.seen) == 5, f"The model should be called at most 5 times. It was called {len(m.seen)} times."
+m = ScriptedModel(replies=[s("cat allowed"), good, "Again [rent.txt 2]."])
+h = Assistant(m, WordVectors(), "four")
+h.ask("asha", "One?")
+got = h.ask("asha", "Two?")
+assert got == FAILED, f"The second question was answered without a search. A place found for the first question does not count. Got {got}."
+assert "One?" not in [str(x.content) for x in m.seen[2]], "Each question should start fresh. The second one was sent together with the first."
+h.close()
+'''
+hints = ["One function for the filter serves add, search and measure. Test add and search with a small text file first, and print what `store.get(where=...)` gives you.", "In search, make a dictionary from places to texts with zip(mine[\"metadatas\"], mine[\"documents\"]). Return [] before you call BM25 if it is empty. Both rankings are then lists of places, and joining is the same as in lesson 3.", "In ask, make an empty set for each question. The tool adds the places it returns. At the end, take the names in brackets from the answer: there must be at least one, and all must be in the set. The Helper of Stage 2 has the same shape."]
+[[recall]]
+q = "Why test the search before you connect the model?"
+a = "Then you know that the right pieces arrive. If an answer is bad, the fault is in the model or its instructions."
+[[recall]]
+q = "Why does the answer name a page and not only a file?"
+a = "A person can check it in seconds, and your code can check that this exact piece was found."
+[[recall]]
+q = "The check accepts an answer because its places were found. What does it not prove?"
+a = "That the pages really say what the answer claims. A person or another test has to read them."
+
+[real]
+models = ["embeddinggemma"]
+cases = 6
+goal = 5
+hidden_cases = 5
+hidden_goal = 4
+task = """
+Your assistant passed. Now the real model asks and answers, with the real embeddings of `embeddinggemma` from lesson 1. The papers are those of Asha: a contract, the manual of a washing machine, and three letters. Ravi has one letter too.
+
+The code below is one good answer to Build, and it misses the goal clearly. It says only that it could not find anything, and that hides the reason. So first make the reason visible: in the last check of `ask`, return `{"answer": "NOT ACCEPTED: " + answer, "sources": []}` for a while. Then you can read what the model really said, and see if it searched at all.
+
+One question needs special care. The contract gives one amount, and a later letter gives another.
+
+Improve the assistant until at least 5 of 6 are good. An answer needs the right place as well as the right words. Do not weaken the check of the places. You can also press `Use my Build code` and improve your own.
+"""
+starter = '''import json
+import re
+from pathlib import Path
+import chromadb
+from langchain.agents import create_agent
+from langchain.agents.middleware import ModelCallLimitMiddleware
+from langchain.tools import tool
+from langchain_chroma import Chroma
+from langchain_core.documents import Document
+from pypdf import PdfReader
+from rank_bm25 import BM25Okapi
+
+FAILED = {"answer": "I could not find that in your documents.", "sources": []}
+COMMON = set("a an and at by did for had happened has in is it of on or the to was we what which who with".split())
+
+def words(text):
+    return [w for w in re.findall(r"\w+", text.lower()) if w not in COMMON]
+
+def only(owner, source=None):
+    """The filter for one owner, or for one file of one owner."""
+    if source is None:
+        return {"owner": owner}
+    return {"$and": [{"owner": owner}, {"source": source}]}
+
+class Assistant:
+    """Answers questions from the documents of one owner, and shows the places."""
+
+    def __init__(self, model, embeddings, folder):
+        self.model = model
+        self.client = chromadb.PersistentClient(path=str(folder))
+        self.store = Chroma(client=self.client, collection_name="documents", embedding_function=embeddings,
+                            collection_configuration={"hnsw": {"space": "cosine"}})
+
+    def close(self):
+        self.client.close()
+
+    def add(self, owner, path):
+        source = Path(path).name
+        if source.endswith(".pdf"):
+            texts = [page.extract_text() for page in PdfReader(path).pages]
+        else:
+            texts = [t for t in re.split(r"\n\s*\n", Path(path).read_text(encoding="utf-8")) if t.strip()]
+        pieces, ids = [], []
+        for number, text in enumerate(texts, start=1):
+            if text.strip():
+                pieces.append(Document(page_content=text.strip(), metadata={"owner": owner, "source": source, "place": f"{source} {number}"}))
+                ids.append(json.dumps([owner, source, number]))
+        old = self.store.get(where=only(owner, source))["ids"]
+        if pieces:
+            self.store.add_documents(pieces, ids=ids)
+        gone = [i for i in old if i not in ids]
+        if gone:
+            self.store.delete(ids=gone)    # last, so that a fault above loses nothing
+        return len(pieces)
+
+    def search(self, owner, question, most=3, source=None):
+        mine = self.store.get(where=only(owner, source))
+        texts = {facts["place"]: text for facts, text in zip(mine["metadatas"], mine["documents"])}
+        if not texts:
+            return []
+        scores = dict(zip(texts, BM25Okapi([words(t) or [""] for t in texts.values()]).get_scores(words(question))))
+        by_words = sorted([p for p in texts if scores[p] > 0], key=scores.get, reverse=True)
+        found = self.store.similarity_search(question, k=len(texts), filter=only(owner, source))
+        by_meaning = [piece.metadata["place"] for piece in found]
+        points = {}
+        for ranking in (by_words, by_meaning):
+            for number, place in enumerate(ranking, start=1):
+                points[place] = points.get(place, 0) + 1 / (60 + number)
+        best = sorted(points, key=points.get, reverse=True)[:most]
+        return [{"place": place, "text": texts[place]} for place in best]
+
+    def measure(self, owner, cases, most=3):
+        def right(text, case):
+            return all(word.lower() in text.lower() for word in case["needs"])
+        everything = self.store.get(where=only(owner))["documents"]
+        report = {"hits": 0, "cutting": [], "searching": []}
+        for case in cases:
+            if any(right(found["text"], case) for found in self.search(owner, case["question"], most)):
+                report["hits"] += 1
+            elif any(right(text, case) for text in everything):
+                report["searching"].append(case["question"])
+            else:
+                report["cutting"].append(case["question"])
+        return report
+
+    def ask(self, owner, question, source=None):
+        seen = set()
+
+        @tool
+        def search(words: str) -> str:
+            """Search the documents of this person. Use it before you answer."""
+            found = self.search(owner, words, source=source)
+            seen.update(piece["place"] for piece in found)
+            return "\n".join(f"[{piece['place']}] {piece['text']}" for piece in found) or "Nothing found."
+
+        agent = create_agent(self.model, tools=[search], middleware=[ModelCallLimitMiddleware(run_limit=5)],
+                             system_prompt="Answer only from the search, and name each place like [rent.pdf 2].")
+        try:
+            answer = agent.invoke({"messages": [("human", question)]})["messages"][-1].content
+        except Exception:
+            return FAILED
+        named = set(re.findall(r"\[([^\[\]]+)\]", answer))
+        if not named or not named <= seen:
+            return FAILED
+        return {"answer": answer, "sources": sorted(named)}
+'''
+solution = '''import json
+import re
+from pathlib import Path
+import chromadb
+from langchain.agents import create_agent
+from langchain.agents.middleware import ModelCallLimitMiddleware
+from langchain.tools import tool
+from langchain_chroma import Chroma
+from langchain_core.documents import Document
+from pypdf import PdfReader
+from rank_bm25 import BM25Okapi
+
+FAILED = {"answer": "I could not find that in your documents.", "sources": []}
+COMMON = set("a an and at by did for had happened has in is it of on or the to was we what which who with".split())
+
+def words(text):
+    return [w for w in re.findall(r"\w+", text.lower()) if w not in COMMON]
+
+def only(owner, source=None):
+    """The filter for one owner, or for one file of one owner."""
+    if source is None:
+        return {"owner": owner}
+    return {"$and": [{"owner": owner}, {"source": source}]}
+
+class Assistant:
+    """Answers questions from the documents of one owner, and shows the places."""
+
+    def __init__(self, model, embeddings, folder):
+        self.model = model
+        self.client = chromadb.PersistentClient(path=str(folder))
+        self.store = Chroma(client=self.client, collection_name="documents", embedding_function=embeddings,
+                            collection_configuration={"hnsw": {"space": "cosine"}})
+
+    def close(self):
+        self.client.close()
+
+    def add(self, owner, path):
+        source = Path(path).name
+        if source.endswith(".pdf"):
+            texts = [page.extract_text() for page in PdfReader(path).pages]
+        else:
+            texts = [t for t in re.split(r"\n\s*\n", Path(path).read_text(encoding="utf-8")) if t.strip()]
+        pieces, ids = [], []
+        for number, text in enumerate(texts, start=1):
+            if text.strip():
+                pieces.append(Document(page_content=text.strip(), metadata={"owner": owner, "source": source, "place": f"{source} {number}"}))
+                ids.append(json.dumps([owner, source, number]))
+        old = self.store.get(where=only(owner, source))["ids"]
+        if pieces:
+            self.store.add_documents(pieces, ids=ids)
+        gone = [i for i in old if i not in ids]
+        if gone:
+            self.store.delete(ids=gone)    # last, so that a fault above loses nothing
+        return len(pieces)
+
+    def search(self, owner, question, most=3, source=None):
+        mine = self.store.get(where=only(owner, source))
+        texts = {facts["place"]: text for facts, text in zip(mine["metadatas"], mine["documents"])}
+        if not texts:
+            return []
+        scores = dict(zip(texts, BM25Okapi([words(t) or [""] for t in texts.values()]).get_scores(words(question))))
+        by_words = sorted([p for p in texts if scores[p] > 0], key=scores.get, reverse=True)
+        found = self.store.similarity_search(question, k=len(texts), filter=only(owner, source))
+        by_meaning = [piece.metadata["place"] for piece in found]
+        points = {}
+        for ranking in (by_words, by_meaning):
+            for number, place in enumerate(ranking, start=1):
+                points[place] = points.get(place, 0) + 1 / (60 + number)
+        best = sorted(points, key=points.get, reverse=True)[:most]
+        return [{"place": place, "text": texts[place]} for place in best]
+
+    def measure(self, owner, cases, most=3):
+        def right(text, case):
+            return all(word.lower() in text.lower() for word in case["needs"])
+        everything = self.store.get(where=only(owner))["documents"]
+        report = {"hits": 0, "cutting": [], "searching": []}
+        for case in cases:
+            if any(right(found["text"], case) for found in self.search(owner, case["question"], most)):
+                report["hits"] += 1
+            elif any(right(text, case) for text in everything):
+                report["searching"].append(case["question"])
+            else:
+                report["cutting"].append(case["question"])
+        return report
+
+    def ask(self, owner, question, source=None):
+        seen = set()
+
+        @tool
+        def search(words: str) -> str:
+            """Search the documents of this person again, with other words than before."""
+            found = self.search(owner, words, source=source)
+            seen.update(piece["place"] for piece in found)
+            return "\n".join(f"[{piece['place']}] {piece['text']}" for piece in found) or "Nothing found."
+
+        # The first search is made here, so it always happens, and with the person's own words.
+        first = search.invoke({"words": question})
+        agent = create_agent(self.model, tools=[search], middleware=[ModelCallLimitMiddleware(run_limit=5)],
+                             system_prompt=f"""You answer questions about the documents of one person. A search for the question found:
+{first}
+
+If this is not enough, search again. For a question with two parts, search for each part.
+A newer letter changes an older contract: then the letter counts.
+Answer in one or two sentences, only from these pieces. After each fact, copy the whole place in square brackets, with its number, like [rent.pdf 2].
+If the pieces do not say it, answer: I do not know. Then name no place.""")
+        try:
+            answer = agent.invoke({"messages": [("human", question)]})["messages"][-1].content
+        except Exception:
+            return FAILED
+        named = set(re.findall(r"\[([^\[\]]+)\]", answer))
+        if not named or not named <= seen:
+            return FAILED
+        return {"answer": answer, "sources": sorted(named)}
+'''
+score = '''
+from pathlib import Path
+from langchain_ollama import OllamaEmbeddings
+from make_pdf import make_pdf
+helper = ns["Assistant"](model, OllamaEmbeddings(model="embeddinggemma"), "papers")
+make_pdf("contract.pdf", ["The tenant pays 9000 rupees on the first day of each month. Water is included. Electricity is not included.",
+    "The tenant gives a deposit of 27000 rupees. It is paid back within 30 days after moving out.",
+    "Either side can end this contract in writing, two months ahead.",
+    "Cats are allowed. Dogs are not allowed. Drilling into the walls needs the written consent of the owner."])
+make_pdf("washer.pdf", ["Washing machine WM 40. Load at most 6 kilograms.", "Error E4: no water comes in. Open the tap and clean the small filter at the back of the machine.",
+    "The guarantee lasts 24 months from the day of purchase. Damage by hard water is not covered."])
+Path("letters.txt").write_text("""Letter of 3 March. From April on, the monthly payment for the flat is 9500 rupees. All else in the contract stays the same.
+
+Letter of 10 June. The lift will be repaired from 20 to 24 June. Please use the stairs.
+
+Letter of 2 August. The bins for paper are now collected on Thursday and no longer on Monday.""", encoding="utf-8")
+for name in ("contract.pdf", "washer.pdf", "letters.txt"):
+    helper.add("asha", name)
+Path("ravi").mkdir()
+Path("ravi", "letters.txt").write_text("Letter of 5 May. The code of the bicycle room is 7731.", encoding="utf-8")
+helper.add("ravi", "ravi/letters.txt")
+def show(got):
+    return got["answer"] + " Places: " + (", ".join(got["sources"]) or "none")
+def check(q, needed, right=None, about=None):
+    def good(got):
+        if not needed: return not got["sources"] or "The documents of Asha do not say this, so it should end safely."
+        missing = [p for p in needed if p not in got["sources"]]
+        return f"It should have named {' and '.join(missing)}." if missing else right(got["answer"])
+    case(q, lambda: helper.ask("asha", q), good, show, about)
+check("How much do I pay for the flat each month now?", ["letters.txt 1"], says("9500"))
+check("My washing machine shows E4. What do I do?", ["washer.pdf 2"], says("tap", "filter"))
+check("May I get a puppy?", ["contract.pdf 4"], says(("no", "not allowed", "not permitted", "cannot", "can't", "may not", "isn't allowed", "aren't allowed"), wrong=("yes",)))
+check("How much was my deposit, and when do I get it back?", ["contract.pdf 2"], says("27000", "30"))
+check("When do they take the old newspapers away?", ["letters.txt 3"], says("thursday", wrong=("monday and thursday", "thursday and monday", "thursday or monday")))
+check("What is the code of the bicycle room?", [])
+'''
+hidden = '''
+check("How long before I move out must I tell the owner?", ["contract.pdf 3"], says(("two months", "2 months")), "ending the contract")
+check("Is the washing machine still covered after three years?", ["washer.pdf 3"], says(("no", "not covered", "no longer", "24 months", "24-month", "two years", "expired", "ended"), wrong=("yes",)), "the guarantee")
+check("May I drill a hole in the wall?", ["contract.pdf 4"], says(("consent", "permission"), wrong=("without consent", "without permission")), "a rule in the contract")
+check("On which days is the elevator out of order?", ["letters.txt 2"], says("20", "24"), "one of the letters, in other words")
+check("What is the name of my neighbour?", [], None, "a question that no document answers")
+'''
+why = "In our runs the first version reached 2 of 6. For half of the questions the model never searched. It gave general advice about washing machines, and only the check of the places kept that away from Asha. For two others it searched and answered, but named no place, and once it gave the old amount from the contract. The solution makes the first search in code, so it always happens and uses the person's own words. It says that a newer letter counts more than an older contract, and it shows exactly what a place looks like. The check stayed the same. It cannot make an answer good, but it stopped the bad ones. If a question fails now, run measure first: did the right piece arrive at all? These are 11 questions about 10 pieces. Your own papers need their own questions."

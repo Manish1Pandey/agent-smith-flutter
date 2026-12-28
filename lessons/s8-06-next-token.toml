@@ -1,0 +1,228 @@
+id = "s8-06"
+stage = 8
+title = "A network that guesses the next token"
+needs = "nothing"
+terms = ["embedding table", "cross-entropy", "perplexity", "logarithm"]
+problem = "In Stage 1 you guessed the next word from a table of counts. That table knows only what it has counted. It cannot see that asha and ravi are both names, so what it learns about one never helps with the other. A network can find that out alone."
+explain = """
+Now you join the parts of the last lessons. Tokens go in, a network guesses the next token, and it learns from its mistakes. To keep it readable, each whole word is one token here.
+
+The number of a token is only a name. Token 7 is not more than token 2. So the network first looks the token up in an embedding table, `nn.Embedding` in PyTorch. This is a matrix with one row for each token of the vocabulary. In our case each row has 4 numbers. At the start they are random. The slopes reach these numbers too, so training moves them, just like weights. In Stage 5 a model that somebody else had trained gave you one list for a whole text. Here each token has its own list, and you see how such numbers are learned.
+
+After the table comes one `nn.Linear`. It turns the 4 numbers into one score for each word that could be next. The scores become chances that add up to 1, as in the lesson about temperature: `exp()` makes each score positive, and then we divide by the sum.
+
+How wrong is a guess? We look only at the chance that the network gave to the word that really came next. A chance of 1 should cost nothing, and a chance near 0 should cost a lot. The logarithm does this, `math.log()` in Python. It is the opposite of exp: it asks which score gives this number. For 1 it is 0. For 0.5 it is about -0.69, and for 0.01 about -4.61. Take away the minus sign, and you have the cost. The average cost over all places in the text is called cross-entropy. `F.cross_entropy(scores, following)` does it all: it takes the raw scores, makes the chances, and gives the average cost.
+
+This loss is hard to imagine, so people often turn it back with exp. The result is called perplexity. A perplexity of 10 means: the network is as unsure as someone who chooses among 10 equally likely words. Our vocabulary has 10 words, so a network that knows nothing begins around there. A perplexity of 1 would mean that it is always sure and always right.
+
+It does not reach 1 here, and it should not. After `a` there can be a lamp, a sofa or a chair, and nobody can know which. The program also shows the perplexity of plain counting. The network comes to the same number, because for one word of the past, counting is already the best you can do on this text.
+
+What is new is inside the table. We never told the network what a name is. But asha, ravi and meera stand in the same places in the text, so the same rows are useful for them, and their rows become alike. This idea carries over to big models: words that are used alike get numbers that are alike.
+
+Two limits. Compare perplexity only between models with the same tokenizer and the same text, because the pieces decide how hard each guess is. And a low perplexity means that the text was easy to guess. It does not mean that the text is true, or that an answer is useful. Here we also measured on the same text we trained on. For a real model you measure on text that it never saw.
+"""
+picture = ["number of the token", "its row in the embedding table", "one score for each possible next word", "chances", "cross-entropy with the word that really came", "corrections, also in the table"]
+change = "Set ROUNDS to 0, so that nothing is learned. The perplexity is about 10.7, and asha is now about as close to lamp as to ravi. What the numbers say about words comes only from training."
+[predict]
+question = "The network trains for a very long time on this text. After `a` comes lamp, sofa or chair by chance. How low can the perplexity get?"
+options = ["To 1, if it trains long enough", "It stays above 1, because the text itself holds choices by chance"]
+answer = 1
+why = "The network looks only at the one word before. It can learn how often each thing follows, but not which one is next this time. That uncertainty is in the text and not in the network."
+[run]
+code = '''
+import math
+import random
+from collections import Counter
+import torch
+from torch import nn
+from torch.nn import functional as F
+
+chance = random.Random(0)
+text = " ".join(f"{chance.choice(['asha', 'ravi', 'meera'])} {chance.choice(['buys', 'returns'])} a {chance.choice(['lamp', 'sofa', 'chair'])} ." for _ in range(60))
+words = text.split()
+vocabulary = sorted(set(words))                               # each different word once
+ids = torch.tensor([vocabulary.index(w) for w in words])
+now, following = ids[:-1], ids[1:]                            # each word, and the word after it
+print(len(words), "words in the text,", len(vocabulary), "in the vocabulary")
+
+ROUNDS = 300
+torch.manual_seed(0)
+model = nn.Sequential(nn.Embedding(len(vocabulary), 4), nn.Linear(4, len(vocabulary)))
+optimizer = torch.optim.Adam(model.parameters(), lr=0.05)
+for number in range(ROUNDS + 1):
+    loss = F.cross_entropy(model(now), following)
+    if number % 100 == 0:
+        print(f"round {number}: loss {loss.item():.2f}, perplexity {math.exp(loss.item()):.2f}")
+    if number < ROUNDS:
+        optimizer.zero_grad()
+        loss.backward()
+        optimizer.step()
+
+pairs, single = Counter(zip(words, words[1:])), Counter(words[:-1])
+cost = sum(-math.log(pairs[p] / single[p[0]]) for p in zip(words, words[1:])) / (len(words) - 1)
+print(f"plain counting: perplexity {math.exp(cost):.2f}")
+
+with torch.no_grad():
+    scores = model(torch.tensor([vocabulary.index("a")]))[0]
+    chances = scores.exp() / scores.exp().sum()
+    print("after a:", {w: round(c, 2) for w, c in zip(vocabulary, chances.tolist()) if c > 0.02})
+    table = model[0].weight
+    for one, other in [("asha", "ravi"), ("lamp", "chair"), ("asha", "lamp"), ("asha", "buys")]:
+        close = F.cosine_similarity(table[vocabulary.index(one)], table[vocabulary.index(other)], dim=0)
+        print(f"{one} and {other}: {close.item():.2f}")
+'''
+[break]
+code = '''
+import torch
+from torch import nn
+from torch.nn import functional as F
+
+words = "good morning asha . good morning ravi . good night asha .".split()
+vocabulary = sorted(set(words))
+ids = torch.tensor([vocabulary.index(w) for w in words])
+
+torch.manual_seed(0)
+model = nn.Sequential(nn.Embedding(len(vocabulary), 4), nn.Linear(4, len(vocabulary)))
+optimizer = torch.optim.Adam(model.parameters(), lr=0.05)
+for _ in range(500):
+    loss = F.cross_entropy(model(ids), ids)         # which word should come out?
+    optimizer.zero_grad()
+    loss.backward()
+    optimizer.step()
+print(f"perplexity {loss.exp().item():.1f}, almost perfect!")
+print("after good comes", vocabulary[model(torch.tensor([vocabulary.index("good")])).argmax().item()])     # argmax: the place of the highest score
+'''
+expect = "WrongResult"
+shows = "after good comes good"
+why = "The network was asked for the same word that it was given, not for the next one. Repeating is easy, so the loss is wonderful and the model is useless. The wanted words must be moved by one place: ids[:-1] goes in, and ids[1:] should come out. A loss that is too good to be true is a reason to look, not to celebrate: the word to guess may already be in what the network gets."
+[exercise]
+task = """
+One word of the past is often too little. In `asha likes tea . ravi likes coffee .` the word likes alone does not tell you what follows. Build a network that looks at two words.
+
+`learn(text)` cuts the text at its spaces, trains a network, and returns `(vocabulary, model)`. The vocabulary is a list with each different word once. The model must have an `nn.Embedding`. It gets a tensor of token numbers with two columns, the word before the last one and the last one. It returns one score for each word of the vocabulary. The starter makes such pairs.
+
+`chances(vocabulary, model, first, second)` returns a dictionary with every word of the vocabulary and its chance to come after these two words. The chances add up to 1.
+
+`perplexity(vocabulary, model, text)` returns the perplexity on a text as an ordinary number. It counts every word from the third one on. All words of the text are in the vocabulary.
+
+One new piece: for a table with two columns, `nn.Embedding(n, 8)` gives two rows of 8 numbers for each example. `nn.Flatten()` puts them behind each other, so the next layer gets 16 numbers. The training must finish within a few seconds. We test with texts of up to 400 words, and with sentences that were not in the text.
+"""
+starter = '''
+import torch
+from torch import nn
+from torch.nn import functional as F
+
+def examples(vocabulary, text):
+    """All pairs of words that follow each other, and the word after each pair."""
+    ids = [vocabulary.index(w) for w in text.split()]
+    pairs = torch.tensor(list(zip(ids, ids[1:]))[:-1])
+    return pairs, torch.tensor(ids[2:])
+
+def learn(text):
+    vocabulary = sorted(set(text.split()))
+    model = None
+    return vocabulary, model
+
+def chances(vocabulary, model, first, second):
+    return {}
+
+def perplexity(vocabulary, model, text):
+    return 0.0
+
+text = "asha likes tea . ravi likes coffee . ravi likes coffee . asha likes tea . " * 10
+vocabulary, model = learn(text)
+print(chances(vocabulary, model, "asha", "likes"))       # tea should be close to 1
+print(perplexity(vocabulary, model, text))               # should be below 1.3
+'''
+solution = '''
+import torch
+from torch import nn
+from torch.nn import functional as F
+
+def examples(vocabulary, text):
+    """All pairs of words that follow each other, and the word after each pair."""
+    ids = [vocabulary.index(w) for w in text.split()]
+    pairs = torch.tensor(list(zip(ids, ids[1:]))[:-1])
+    return pairs, torch.tensor(ids[2:])
+
+def learn(text):
+    vocabulary = sorted(set(text.split()))
+    pairs, following = examples(vocabulary, text)
+    torch.manual_seed(0)
+    model = nn.Sequential(nn.Embedding(len(vocabulary), 8), nn.Flatten(), nn.Linear(16, 32), nn.ReLU(), nn.Linear(32, len(vocabulary)))
+    optimizer = torch.optim.Adam(model.parameters(), lr=0.01)
+    for _ in range(300):
+        loss = F.cross_entropy(model(pairs), following)
+        optimizer.zero_grad()
+        loss.backward()
+        optimizer.step()
+    return vocabulary, model
+
+def chances(vocabulary, model, first, second):
+    with torch.no_grad():
+        scores = model(torch.tensor([[vocabulary.index(first), vocabulary.index(second)]]))[0]
+    positive = (scores - scores.max()).exp()
+    return dict(zip(vocabulary, (positive / positive.sum()).tolist()))
+
+def perplexity(vocabulary, model, text):
+    pairs, following = examples(vocabulary, text)
+    with torch.no_grad():
+        return F.cross_entropy(model(pairs), following).exp().item()
+
+text = "asha likes tea . ravi likes coffee . ravi likes coffee . asha likes tea . " * 10
+vocabulary, model = learn(text)
+print(chances(vocabulary, model, "asha", "likes"))
+print(perplexity(vocabulary, model, text))
+'''
+tests = '''
+import math, random
+import torch
+learn, chances, perplexity = ns.get("learn"), ns.get("chances"), ns.get("perplexity")
+assert callable(learn) and callable(chances) and callable(perplexity), "Write all three functions: learn, chances and perplexity."
+
+DRINKS = {"asha": "tea", "ravi": "coffee", "meera": "tea", "john": "milk"}
+def talk(seed, many):
+    pick = random.Random(seed)
+    return " ".join(f"{who} likes {DRINKS[who]} ." for who in (pick.choice(sorted(DRINKS)) for _ in range(many)))
+
+text, fresh = talk(1, 100), talk(2, 60)
+result = learn(text)
+assert isinstance(result, tuple) and len(result) == 2, f"learn should return two things, the vocabulary and the model, but it returned {type(result).__name__}."
+vocabulary, model = result
+assert isinstance(vocabulary, (list, tuple)), f"The first thing that learn returns should be the vocabulary, a list of words. It is {type(vocabulary).__name__}."
+assert sorted(vocabulary) == sorted(set(text.split())), f"The vocabulary should hold each different word once, but it is {vocabulary!r}."
+assert isinstance(model, torch.nn.Module) and any(isinstance(m, torch.nn.Embedding) for m in model.modules()), "The model should be a network with an nn.Embedding."
+
+def of(first, second):
+    got = chances(vocabulary, model, first, second)
+    assert isinstance(got, dict) and set(got) == set(vocabulary), f"chances should return a dictionary with every word of the vocabulary, but it returned {got!r}."
+    assert all(float(c) >= 0 for c in got.values()), f"No chance can be below 0, but after {first} {second} the lowest one is {min(got.values())}. Take exp() of the scores first."
+    assert abs(sum(got.values()) - 1) < 0.001, f"The chances after {first} {second} should add up to 1, but they add up to {sum(got.values())}."
+    return got
+
+for who, drink in DRINKS.items():
+    got = of(who, "likes")
+    assert got[drink] > 0.9, f"In the text, {who} always likes {drink}. So its chance after '{who} likes' should be above 0.9, but it is {got[drink]:.2f}. Does the network see both words, in the same order as in the training, is the wanted word the one after the pair, and does the training loop have all its lines and enough rounds?"
+got = of(".", "asha")
+assert got["likes"] > 0.9, f"After '. asha' the word likes always follows, but its chance is {got['likes']:.2f}. Is the wanted word the one after the pair?"
+of("tea", "milk")       # a pair that was never in the text still needs chances that add up to 1
+
+for name, words in (("the text it learned from", text), ("new sentences", fresh)):
+    value = perplexity(vocabulary, model, words)
+    assert isinstance(value, float), f"perplexity should return an ordinary number, but it returned {type(value).__name__}."
+    w = words.split()
+    cost = [-math.log(max(of(a, b)[c], 1e-12)) for a, b, c in zip(w[:40], w[1:40], w[2:40])]
+    part, own = perplexity(vocabulary, model, " ".join(w[:40])), math.exp(sum(cost) / len(cost))
+    assert abs(part - own) < 0.02 * own, f"By your own chances, the perplexity of the first 40 words of {name} is {own:.3f}, but perplexity gave {part:.3f}. It is exp of the average cost."
+    assert value < 1.7, f"On {name}, the perplexity should be below 1.7, but it is {value:.2f}."
+'''
+hints = ["The training loop is the one from the example. Only the input is new: a table with two columns from examples(), and a network with nn.Flatten() after the embedding.", "A network that fits: nn.Embedding(n, 8), nn.Flatten(), nn.Linear(16, 32), nn.ReLU(), nn.Linear(32, n). Give the raw scores to F.cross_entropy, together with the words that followed.", "In chances, ask the model with one pair in a table: torch.tensor([[a, b]]). Take exp() of the scores and divide by their sum. perplexity is F.cross_entropy(...) on all pairs of the text, then exp() and item()."]
+[[recall]]
+q = "Where do the numbers in an embedding table come from?"
+a = "They start at random, and training corrects them like weights. Words that are used alike get similar numbers."
+[[recall]]
+q = "What does a perplexity of 5 mean?"
+a = "The model is as unsure as someone who chooses among 5 equally likely tokens."
+[[recall]]
+q = "Your loss falls almost to 0 very quickly. What do you suspect?"
+a = "That the model can see the answer. For example, the wanted tokens were not moved by one place."

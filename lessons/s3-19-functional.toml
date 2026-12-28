@@ -1,0 +1,186 @@
+id = "s3-19"
+stage = 3
+title = "The same powers, in ordinary Python"
+needs = "nothing"
+terms = ["entrypoint"]
+problem = "Your process is a straight line: get a price, ask a person, place the order. Drawing steps and edges for it feels like a lot of work. But you still want pauses and saved progress."
+explain = """
+LangGraph has a second style, the functional API. You write an ordinary function and put `@entrypoint(checkpointer=...)` above it. Inside it you can use if, for and interrupt as usual.
+
+Put `@task` above each piece of work that should not be repeated. Calling a task gives you something like a ticket, and `.result()` waits for the answer. The answer is saved.
+
+When the function continues after a pause, it runs again from its first line. Tasks that are finished return their saved answers and do not run again. Everything outside a task does run again. So every outside action, and anything that may change, such as the time or a random number, belongs in a task.
+
+Start several tasks before you ask for results, and they run side by side.
+
+Use this style for simple, mostly straight processes. Use a graph when there are many paths, when people need to see the drawing, or when you want to look at each step.
+"""
+picture = ["task: get price, saved", "interrupt: pause", "runs again from the top", "price comes from the save"]
+change = "Move the print out of the task and into the function. Now it appears twice."
+[predict]
+question = "After the pause, the function starts again at its first line. Does the finished task run again?"
+options = ["Yes", "No, its saved answer is used"]
+answer = 1
+why = "That is the purpose of a task: finished work is remembered."
+[run]
+code = '''
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.func import entrypoint, task
+from langgraph.types import Command, interrupt
+
+@task
+def get_price(item: str) -> int:
+    print("asking the supplier about", item)
+    return 900
+
+@task
+def place_order(item: str) -> str:
+    print("ordering", item)
+    return "order 4411"
+
+@entrypoint(checkpointer=InMemorySaver())
+def buy(item: str):
+    price = get_price(item).result()
+    if interrupt(f"Buy {item} for {price}?") != "yes":
+        return "cancelled"
+    return place_order(item).result()
+
+settings = {"configurable": {"thread_id": "1"}}
+print(buy.invoke("lamp", settings)["__interrupt__"][0].value)
+print(buy.invoke(Command(resume="yes"), settings))
+'''
+[break]
+code = '''
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.func import entrypoint
+from langgraph.types import Command, interrupt
+
+calls = []
+
+@entrypoint(checkpointer=InMemorySaver())
+def buy(item: str):
+    calls.append(item)            # an outside action that is not in a task
+    return interrupt("Buy it?")
+
+settings = {"configurable": {"thread_id": "1"}}
+buy.invoke("lamp", settings)
+buy.invoke(Command(resume="yes"), settings)
+print("supplier was called", len(calls), "times")
+'''
+expect = "WrongResult"
+shows = "supplier was called 2 times"
+why = "The line is not in a task, so it ran again after the pause. Put every outside action in a task."
+[exercise]
+task = """
+Write `build(prices, order, saver)`, which returns an entrypoint function. prices is a dictionary from shop names to functions; each takes an item and returns a whole number. order(shop, item) places an order and returns a number.
+
+The entrypoint takes an item. It asks every shop for its price, all at the same time, each exactly once. It picks the lowest price; in a tie, the shop that comes first in prices.
+
+Then it pauses. The value is a dictionary with item, shop and price. If the answer is exactly `yes`, it places the order once and returns `{"shop": ..., "order": ...}`. Otherwise it returns `{"shop": None, "order": None}`.
+"""
+starter = '''
+from langgraph.func import entrypoint, task
+from langgraph.types import interrupt
+
+def build(prices, order, saver):
+    pass
+'''
+solution = '''
+from langgraph.func import entrypoint, task
+from langgraph.types import interrupt
+
+def build(prices, order, saver):
+    """Compare shops, ask a person and order once."""
+
+    @task
+    def ask_shop(shop: str, item: str) -> int:
+        return prices[shop](item)
+
+    @task
+    def place(shop: str, item: str):
+        return order(shop, item)
+
+    @entrypoint(checkpointer=saver)
+    def buy(item: str):
+        waiting = [(shop, ask_shop(shop, item)) for shop in prices]
+        best, lowest = None, None
+        for shop, ticket in waiting:
+            price = ticket.result()
+            if lowest is None or price < lowest:
+                best, lowest = shop, price
+        if interrupt({"item": item, "shop": best, "price": lowest}) != "yes":
+            return {"shop": None, "order": None}
+        return {"shop": best, "order": place(best, item).result()}
+
+    return buy
+'''
+tests = '''
+import threading
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.types import Command
+asked, orders = [], []
+gate = threading.Barrier(3, timeout=3)
+def shop(name, price):
+    def ask(item):
+        asked.append(name)
+        gate.wait()
+        return price
+    return ask
+def order(shop, item):
+    orders.append((shop, item))
+    return 4411
+def not_together(e):
+    """What went wrong with the calls. A second run, with shops that wait for nobody, shows them all."""
+    import time, traceback
+    calls, busy, most, lock, stopped = [], 0, 0, threading.Lock(), False
+    def free(name, price):
+        def ask(item):
+            nonlocal busy, most
+            with lock:
+                calls.append(name); busy += 1; most = max(most, busy)
+            time.sleep(0.2)
+            with lock:
+                busy -= 1
+            return price
+        return ask
+    try:
+        ns["build"]({"a": free("a", 90), "b": free("b", 70), "c": free("c", 70)}, order, InMemorySaver()).invoke("lamp", s("1"))
+    except Exception:
+        stopped = True
+    if len(set(calls)) < len(calls) or not stopped and len(calls) < 3:
+        text = f"There are 3 shops, a, b and c, and each should be asked exactly once. The calls were {sorted(calls)}."
+    elif not stopped and most == 1:
+        text = "The shops were asked one after another. Start every task before you ask for a result."
+    else:
+        text = "Each of the 3 shops should be asked exactly once, and all 3 at the same time."
+    lines = [f.lineno for f in traceback.extract_tb(e.__traceback__) if f.filename == "your_code.py"]
+    return text + (f" A call to a shop in line {lines[-1]} of your code waited until all 3 shops were being asked at once, and that did not happen." if lines else "")
+flow = ns["build"]({"a": shop("a", 90), "b": shop("b", 70), "c": shop("c", 70)}, order, InMemorySaver())
+assert flow is not None, "build should return the entrypoint function."
+def s(n):
+    return {"configurable": {"thread_id": n}}
+try:
+    got = flow.invoke("lamp", s("1"))
+except threading.BrokenBarrierError as e:
+    raise AssertionError(not_together(e))
+assert got.get("__interrupt__"), "It should pause before it orders."
+asks, want = got["__interrupt__"][0].value, {"item": "lamp", "shop": "b", "price": 70}
+assert isinstance(asks, dict) and set(asks) == set(want), f"The question should be a dictionary with the labels item, shop and price, and no others. It is {asks!r}."
+assert asks != {**want, "shop": "c"}, f"The question is {asks}. Shops b and c both ask 70. In a tie, the first shop wins."
+assert asks == want, f"Shop a asks 90, b asks 70 and c asks 70, so the question should be {want}. It is {asks}."
+assert orders == [], "It ordered before the answer came."
+got = flow.invoke(Command(resume="yes"), s("1"))
+assert got == {"shop": "b", "order": 4411} and orders == [("b", "lamp")], f"After yes it returned {got}, and the orders are {orders}."
+assert sorted(asked) == ["a", "b", "c"], f"Each shop should be asked once. The calls were {sorted(asked)}."
+for n, answer in (("2", "no"), ("3", "Yes"), ("4", True)):
+    flow.invoke("cup", s(n))
+    got = flow.invoke(Command(resume=answer), s(n))
+    assert got == {"shop": None, "order": None} and len(orders) == 1, f"The answer {answer!r} is not exactly yes, but it returned {got} and the orders are {orders}."
+'''
+hints = ["You need two tasks: one for asking a shop and one for placing the order.", "First make a list of all started tasks. Then go through it and call .result() on each.", "Everything else is ordinary Python inside the entrypoint: find the lowest, interrupt, then an if."]
+[[recall]]
+q = "What does a task protect you from?"
+a = "Repeating finished work when the function runs again after a pause or failure."
+[[recall]]
+q = "When is a graph the better style?"
+a = "When there are many paths, or people need to see and inspect the steps."

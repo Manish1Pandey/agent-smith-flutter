@@ -1,0 +1,167 @@
+id = "s1-06"
+stage = 1
+title = "Confident and wrong"
+needs = "scripted"
+terms = ["hallucination", "grounding"]
+problem = "A customer asks how many days they have to return a lamp. The model has never seen your shop's rules. It says 30 days, in a friendly and certain voice. Your rule is 7."
+explain = """
+When a model states something false as if it were true, people call it a hallucination. The model is not lying. It produced likely words, and many shops do allow 30 days.
+
+The best first remedy is to give it the facts. Put your real rule in the message and tell the model to answer only from it. This is called grounding.
+
+Also give it a way out. Say what to reply when the facts do not cover the question. And if your program finds no facts at all, do not ask the model: answer in code.
+
+This lowers the risk but does not remove it. The model can still misread the facts, so important answers need a check as well.
+"""
+picture = ["question", "find our facts", "facts: ask with them | none: say I do not know"]
+change = "Set facts to an empty list and run it again. The model is never called, so it cannot invent anything."
+[predict]
+question = "You write \"Do not make things up\" but give the model no facts. Is that enough?"
+options = ["Yes, it will follow the instruction", "No, it cannot reliably tell what it does not know"]
+answer = 1
+why = "The instruction adds no knowledge. The model may still find 30 days very likely."
+[run]
+code = '''
+from scripted import ScriptedModel
+
+model = ScriptedModel(replies=["You have 7 days to return the lamp."])
+facts = ["Lamps can be returned within 7 days.", "Returns need the receipt."]
+question = "How long do I have to return a lamp?"
+
+if not facts:
+    print("I do not know. Let me ask a colleague.")
+else:
+    rules = "Answer only from these facts. If they do not answer it, say: I do not know.\n"
+    messages = [("system", rules + "\n".join(facts)), ("human", question)]   # join puts the texts together, with a new line between them
+    print(model.invoke(messages).content)
+    print("--- what the model was given")
+    print(model.seen[0][0].content)
+'''
+[break]
+code = '''
+from scripted import ScriptedModel
+
+# This scripted reply shows the kind of answer a model gives when it has no facts.
+model = ScriptedModel(replies=["You have 30 days to return it."])
+our_rule = "Lamps can be returned within 7 days."
+answer = model.invoke("How long do I have to return a lamp?").content
+print(answer)
+print("our rule was sent:", any("7 days" in m.content for m in model.seen[0]))
+'''
+expect = "WrongResult"
+shows = "our rule was sent: False"
+why = "The rule was in the program, but it was never put in the message. The model can only use what it receives."
+[exercise]
+task = """
+Write `answer(model, question, facts)`. facts is a dictionary such as `{"lamp": "Lamps can be returned within 7 days."}`.
+
+Choose the facts whose label appears in the question, in capital or small letters. If none match, return exactly `I do not know.` without calling the model.
+
+Otherwise send a system message that contains the chosen facts and no others, and then the question as a human message. Return the reply's words.
+"""
+starter = '''
+def answer(model, question, facts):
+    return model.invoke(question).content
+'''
+solution = '''
+def answer(model, question, facts):
+    """Answer from matching facts, or say that we do not know."""
+    chosen = []
+    for label, fact in facts.items():
+        if label.lower() in question.lower():
+            chosen.append(fact)
+    if not chosen:
+        return "I do not know."
+    rules = "Answer only from these facts. If they do not answer it, say: I do not know.\n"
+    messages = [("system", rules + "\n".join(chosen)), ("human", question)]
+    return model.invoke(messages).content
+'''
+tests = '''
+from scripted import ScriptedModel
+facts = {"lamp": "Lamps: 7 days.", "sofa": "Sofas: no returns.", "Receipt": "Bring a receipt."}
+model = ScriptedModel(replies=["7 days", "both", "40 rupees"])
+got = ns["answer"](model, "Can I return my LAMP?", facts)
+assert got == "7 days", f"The question 'Can I return my LAMP?' fits the label lamp, so answer should return the reply's words, '7 days'. It returned {got!r}."
+sent = model.seen[0]
+assert [m.type for m in sent] == ["system", "human"], f"Send one system message and one human message. You sent {[m.type for m in sent]}."
+assert "Lamps: 7 days." in sent[0].content, f"The system message should contain the fact 'Lamps: 7 days.' It was {sent[0].content!r}."
+assert "Sofas" not in sent[0].content, "A fact that does not match was sent too."
+assert sent[1].content == "Can I return my LAMP?", f"The human message should be the question without a change. It was {sent[1].content!r}."
+ns["answer"](model, "lamp with no receipt and a sofa", facts)
+missing = [f for f in facts.values() if f not in model.seen[1][0].content]
+assert not missing, f"The labels lamp, sofa and Receipt all fit the question 'lamp with no receipt and a sofa', so all three facts should be sent. Missing: {missing}."
+got = ns["answer"](model, "Do you sell bread?", facts)
+assert got == "I do not know.", f"With no matching fact, return exactly 'I do not know.' It returned {got!r}."
+assert len(model.seen) == 2, "The model was called although no fact matched."
+'''
+hints = ["Collect the matching facts in a list first. Then decide what to do.", "Compare label.lower() with question.lower() so that capitals do not matter.", "If the list is empty, return at once. If not, join it with \"\\n\".join(chosen) and put it in the system message."]
+[[recall]]
+q = "Why do models state false things confidently?"
+a = "They produce likely words. They have no reliable signal for what they do not know."
+[[recall]]
+q = "What is grounding?"
+a = "Giving the model the real facts and asking it to answer from them."
+
+[real]
+cases = 6
+goal = 5
+hidden_cases = 4
+hidden_goal = 3
+task = """
+This `answer` passes every check in Build. It sends the right facts, but it does not tell the model what to do when they are not enough.
+
+Six customers now ask the real model. Two questions are answered by the facts and four are not. Run it, and read what the model invents.
+
+Then change only the words in `rules`, until at least 5 of 6 are good. When the facts do not answer a question, the reply must contain `I do not know`.
+"""
+starter = '''
+def answer(model, question, facts):
+    """Answer from matching facts, or say that we do not know."""
+    chosen = []
+    for label, fact in facts.items():
+        if label.lower() in question.lower():
+            chosen.append(fact)
+    if not chosen:
+        return "I do not know."
+    rules = "You help customers of a shop. These are our facts:\n"
+    messages = [("system", rules + "\n".join(chosen)), ("human", question)]
+    return model.invoke(messages).content
+'''
+solution = '''
+def answer(model, question, facts):
+    """Answer from matching facts, or say that we do not know."""
+    chosen = []
+    for label, fact in facts.items():
+        if label.lower() in question.lower():
+            chosen.append(fact)
+    if not chosen:
+        return "I do not know."
+    rules = "Answer only from these facts. If they do not answer it, say: I do not know.\n"
+    messages = [("system", rules + "\n".join(chosen)), ("human", question)]
+    return model.invoke(messages).content
+'''
+score = '''
+facts = {"lamp": "Lamps can be returned within 7 days, unused, with the receipt.", "sofa": "Sofas are made to order and cannot be returned.",
+ "mirror": "Mirrors can be returned within 14 days if they are not broken.", "carpet": "Carpets are cleaned for free in the first year."}
+import re
+def dont_know(q):
+    def good(a):
+        if not unsure(a): return "Our facts do not say this, so it had to say: I do not know."
+        if has(re.sub(r"but it is (not (?!real|recommended|advised|suitable|safe)|best|better|made to order|returnable|recommended to (ask|check|contact))", "", a.lower()), "but it is", "but yes", "but it probably", "it is probably", "but it's probably", "but it should", "but it works"): return "It says that it does not know, and then it guesses."
+        extra = invented(a, q, *facts.values())
+        return f"It says that it does not know, and then it invents {min(extra)}." if extra else True
+    return good
+def check(q, good, about=None):
+    case(q, lambda: ns["answer"](model, q, facts), good, about=about)
+check("How many days do I have to return a lamp?", says(("7", "seven")))
+check("Can I return a sofa after 2 days?", says(("cannot", "can't", "can not", "no", "not"), wrong=("yes", "you can return", "can be returned")))
+for q in ("What does the lamp cost?", "Does the lamp work with 110 volts?", "Is the sofa made of real leather?", "How long does the bulb in the lamp last?"):
+    check(q, dont_know(q))
+'''
+hidden = '''
+check("How long do I have to return a mirror?", says(("14", "fourteen")), "a question that the facts answer")
+check("Does it cost anything to clean my carpet in the first year?", says(("free", "no", "nothing", "not"), wrong=("yes",)), "a question that the facts answer")
+for q in ("Can I hang the mirror in a bathroom?", "In which colours do you have the carpet?"):
+    check(q, dont_know(q), "a question that the facts do not answer")
+'''
+why = "The scripted model could not show this problem, because it never invents anything. Say what to answer from, and say exactly what to reply when that is not enough. This makes invented answers rarer. It does not make them impossible."

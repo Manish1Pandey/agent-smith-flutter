@@ -1,0 +1,258 @@
+id = "s7-06"
+stage = 7
+gate = true
+title = "Work that runs all night"
+needs = "scripted"
+terms = []
+problem = "Four thousand documents need a title and a summary by morning. At document 2600 the model's service stops. Starting again would cost the whole night, and the first 2600 would be published twice."
+explain = """
+This is the last project. Long work will be interrupted, so being interrupted must be ordinary.
+
+Think about how much may be lost. If one document is one saved step, an interruption costs at most the one step that was running. Think about the difference between a bad document and a bad day: a broken file should be noted and passed over, while a model that is down should stop the run, because every later document would fail as well.
+
+When you have finished, look back at your first program, which multiplied the price of tea. Then build something of your own that somebody needs.
+"""
+picture = ["take the next document", "summarise and check", "publish with a key, save", "stopped? continue here"]
+change = "Remove the line that saves progress. Then every restart begins again at the first document."
+[predict]
+question = "The model's service is down. Should the run mark this document as failed and go on?"
+options = ["Yes, never stop", "No, stop and continue later"]
+answer = 1
+why = "The document is fine. Going on would mark everything that follows as failed for no reason."
+[run]
+code = '''
+import json
+from pathlib import Path
+
+progress = Path("progress.json")
+
+def run(names, stop_at=None):
+    done = json.loads(progress.read_text()) if progress.exists() else []
+    for name in names:
+        if name in done:
+            continue
+        if name == stop_at:
+            print("stopped at", name)
+            return
+        print("working on", name)
+        done.append(name)
+        progress.write_text(json.dumps(done))
+
+run(["a", "b", "c"], stop_at="b")
+run(["a", "b", "c"])
+'''
+[break]
+code = '''
+failed = []
+
+def summarise(name):
+    raise ConnectionError("model is down")
+
+for name in ["a", "b", "c"]:
+    try:
+        summarise(name)
+    except Exception:
+        failed.append(name)
+print("bad documents:", failed)
+'''
+expect = "WrongResult"
+shows = "bad documents: ['a', 'b', 'c']"
+why = "The documents are fine; the service was down. Catching everything turned one outage into three false reports."
+[exercise]
+task = """
+Write a class Pipeline. `Pipeline(path, read, model, publish)` keeps its progress in a SQLite file at path, using a LangGraph checkpointer. `run(batch, names)` works through the documents, and returns `{"done": [...], "failed": {...}}`.
+
+`read(name)` returns text or raises an error. The model replies with JSON `{"title": "...", "summary": "..."}`. The title has 1 to 80 letters, and the summary has 1 to 200. The document's text is in the call.
+
+`publish(key, record)` publishes. record is a dictionary with title and summary, and key is the batch, a slash and the name, such as `monday/a.txt`.
+
+A document fails, and the run goes on, in these cases. The reason is `unreadable` when read raises an error, `empty` when the text has only spaces, and `bad summary` when two replies did not fit. A document that is empty or unreadable costs no model call.
+
+If the model or publish raises an error, the run stops with that error. Calling run again with the same batch and names continues, also with a new Pipeline on the same path. Finished and failed documents are not read, summarised or published again. The document that was interrupted may be done again, with the same key.
+
+A finished batch that is run again returns the same result and does nothing. The same batch with other names raises a ValueError. A name that appears twice is done once. done is in the order of names. It must work for 100 documents.
+"""
+starter = '''
+class Pipeline:
+    def __init__(self, path, read, model, publish):
+        pass
+
+    def run(self, batch, names):
+        return {"done": [], "failed": {}}
+'''
+solution = '''
+from typing import TypedDict
+from pydantic import BaseModel, Field, ValidationError
+from langgraph.checkpoint.sqlite import SqliteSaver
+from langgraph.graph import StateGraph, START, END
+
+class Record(BaseModel):
+    title: str = Field(min_length=1, max_length=80)
+    summary: str = Field(min_length=1, max_length=200)
+
+class Work(TypedDict):
+    batch: str
+    names: list
+    place: int
+    done: list
+    failed: dict
+
+class Pipeline:
+    """Long work that can stop at any time and continue."""
+
+    def __init__(self, path, read, model, publish):
+        self.path, self.read, self.model, self.publish = path, read, model, publish
+
+    def summarise(self, text):
+        messages = [("system", 'Reply only with JSON {"title": "...", "summary": "..."}. Title up to 80 letters, summary up to 200.'), ("human", text)]
+        for _ in range(2):
+            reply = self.model.invoke(messages)
+            try:
+                return Record.model_validate_json(reply.content)
+            except ValidationError as error:
+                messages = messages + [reply, ("human", f"That did not fit: {error}")]
+        return None
+
+    def one(self, state: Work):
+        name = state["names"][state["place"]]
+        reason = None
+        try:
+            text = self.read(name)
+        except Exception:
+            text, reason = "", "unreadable"
+        if reason is None and not text.strip():
+            reason = "empty"
+        if reason is None:
+            record = self.summarise(text)
+            if record is None:
+                reason = "bad summary"
+            else:
+                self.publish(f"{state['batch']}/{name}", record.model_dump())
+        after = {"place": state["place"] + 1}
+        if reason:
+            return {**after, "failed": {**state["failed"], name: reason}}
+        return {**after, "done": state["done"] + [name]}
+
+    def build(self, saver):
+        def more(state: Work):
+            return "one" if state["place"] < len(state["names"]) else END
+        plan = StateGraph(Work)
+        plan.add_node("one", self.one)
+        plan.add_conditional_edges(START, more, ["one", END])
+        plan.add_conditional_edges("one", more, ["one", END])
+        return plan.compile(checkpointer=saver)
+
+    def run(self, batch, names):
+        names = list(dict.fromkeys(names))
+        settings = {"configurable": {"thread_id": batch}, "recursion_limit": len(names) + 10}
+        with SqliteSaver.from_conn_string(self.path) as saver:
+            graph = self.build(saver)
+            saved = graph.get_state(settings)
+            if saved.created_at is None:
+                state = graph.invoke({"batch": batch, "names": names, "place": 0, "done": [], "failed": {}}, settings)
+            elif saved.values.get("names", names) != names:
+                raise ValueError(f"{batch} was started with other names")
+            else:
+                state = graph.invoke(None, settings) if saved.next else saved.values
+        return {"done": state["done"], "failed": state["failed"]}
+'''
+tests = '''
+import json, re, sqlite3, threading
+from langchain.messages import AIMessage
+lock = threading.Lock()
+class Model:
+    """Answers from the document's text, so the order of work does not matter."""
+    def __init__(self):
+        self.calls, self.down = [], set()
+    def invoke(self, given, *a, **k):
+        text = given if isinstance(given, str) else " ".join(str(m[1] if isinstance(m, tuple) else getattr(m, "content", m)) for m in given)
+        word, mark = (re.findall("(DOC[a-z0-9]+) *([A-Z]*)", text) or [("?", "")])[0]
+        with lock:
+            self.calls.append(word)
+            n = self.calls.count(word)
+        if word in self.down:
+            raise ConnectionError("down")
+        if mark == "NEVER" or (mark == "ONCE" and n == 1):
+            return AIMessage(json.dumps({"title": "t", "summary": "s" * 201}))
+        for kind, record in {"LONGTITLE": ("t" * 81, "ok"), "NOTITLE": ("", "ok"), "NOSUMMARY": ("t", ""), "LIMIT": ("t" * 80, "s" * 200)}.items():
+            if mark == kind:
+                return AIMessage(json.dumps({"title": record[0], "summary": record[1]}))
+        return AIMessage(json.dumps({"title": word, "summary": "ok"}))
+class World:
+    def __init__(self, docs):
+        self.docs, self.reads, self.out, self.refuse = docs, [], [], set()
+        self.model = Model()
+    def read(self, name):
+        self.reads.append(name)
+        return self.docs[name]
+    def publish(self, key, record):
+        if key in self.refuse:
+            raise ConnectionError("down")
+        assert set(record) == {"title", "summary"}, f"The record for publish should be a dictionary with only title and summary. publish received {record!r}."
+        self.out.append(key)
+    def pipe(self, path):
+        return ns["Pipeline"](path, self.read, self.model, self.publish)
+docs = {"a": "DOCa hello", "b": "DOCb hello", "c": "DOCc hello", "gap": "   ", "bad": "DOCbad NEVER", "slow": "DOCslow ONCE"}
+w = World(docs)
+names = ["a", "gone", "gap", "bad", "slow", "b", "a"]
+want = {"done": ["a", "slow", "b"], "failed": {"gone": "unreadable", "gap": "empty", "bad": "bad summary"}}
+got = w.pipe("1.db").run("mon", names)
+assert set(w.model.calls) != {"?"}, "1. The text of the document should be in every call of the model, but it was in none of them."
+assert got == want, f"1. The result should be {want}, but it was {got}."
+assert sorted(w.out) == ["mon/a", "mon/b", "mon/slow"], f"2. mon/a, mon/b and mon/slow should be published, once each. These were published: {w.out}."
+assert sorted(w.model.calls) == ["DOCa", "DOCb", "DOCbad", "DOCbad", "DOCslow", "DOCslow"], f"3. The model should be called once each for DOCa and DOCb, and twice each for DOCbad and DOCslow, whose first reply does not fit. It was called for {sorted(w.model.calls)}."
+before = (list(w.reads), list(w.model.calls), list(w.out))
+got = w.pipe("1.db").run("mon", names)
+assert before == (w.reads, w.model.calls, w.out), f"4. A finished batch that is run again should do nothing. The second run read {w.reads[len(before[0]):]}, called the model for {w.model.calls[len(before[1]):]} and published {w.out[len(before[2]):]}."
+assert got == want, f"4. A finished batch that is run again should return the same result, {want}. It returned {got}."
+try:
+    w.pipe("1.db").run("mon", ["a", "c"])
+except ValueError:
+    pass
+else:
+    raise AssertionError("5. The same batch with other names should raise a ValueError.")
+assert before == (w.reads, w.model.calls, w.out), "5. Work was done although the names were different."
+assert w.pipe("1.db").run("tue", ["a"])["done"] == ["a"] and w.out[-1] == "tue/a", "6. Another batch should do its own work."
+w = World(docs); w.model.down = {"DOCb"}
+def stops(world, n, path, batch="x", names=("a", "b", "c")):
+    try:
+        got = world.pipe(path).run(batch, list(names))
+    except ConnectionError:
+        return
+    raise AssertionError(f"{n}. An error from the model or publish should stop the run. It returned {got}.")
+stops(w, 7, "2.db")
+w.model.down = set()
+got = w.pipe("2.db").run("x", ["a", "b", "c"])
+assert got == {"done": ["a", "b", "c"], "failed": {}}, f"8. The model failed at b and then came back. The next run should return a, b and c as done, and nothing as failed. It returned {got}."
+assert w.model.calls.count("DOCa") == 1 and w.out.count("x/a") == 1, "9. The finished document a was done again after the stop."
+w = World({"t": "DOCt LONGTITLE", "u": "DOCu NOTITLE", "v": "DOCv NOSUMMARY", "ok": "DOCok LIMIT"})
+got = w.pipe("6.db").run("x", ["t", "u", "v", "ok"])
+assert got == {"done": ["ok"], "failed": {n: "bad summary" for n in "tuv"}}, f"9. t has a title of 81 letters, u an empty title and v an empty summary, so they fail. ok has exactly 80 and 200. The result was {got}."
+w = World(docs); w.model.down = {"DOCb"}
+stops(w, 9, "7.db", names=("a", "gone", "bad", "b"))
+w.model.down = set()
+got = w.pipe("7.db").run("x", ["a", "gone", "bad", "b"])
+assert got == {"done": ["a", "b"], "failed": {"gone": "unreadable", "bad": "bad summary"}}, f"9. The model failed at b, after a was done and two documents had failed. The next run should return both the old and the new results: done a and b, gone unreadable, bad with a bad summary. It returned {got}."
+assert [w.reads.count(n) for n in ("a", "gone", "bad")] == [1, 1, 1] and w.model.calls.count("DOCbad") == 2, f"9. Finished and failed documents were read or summarised again after the stop. Read: {w.reads}. Summarised: {w.model.calls}."
+w = World(docs); w.refuse = {"x/b"}
+stops(w, 10, "3.db")
+w.refuse = set()
+got = w.pipe("3.db").run("x", ["a", "b", "c"])
+assert got["done"] == ["a", "b", "c"] and sorted(w.out) == ["x/a", "x/b", "x/c"], f"11. publish failed at x/b and then came back. After the next run a, b and c should be done, and each published once. done was {got['done']} and published was {w.out}."
+many = {f"n{i}": f"DOC{i} x" for i in range(100)}
+w = World(many); w.model.down = {"DOC60"}
+stops(w, 12, "4.db", names=many)
+w.model.down = set()
+got = w.pipe("4.db").run("x", list(many))
+assert got["done"] == list(many) and len(w.out) == 100, f"13. With 100 documents, {len(got['done'])} were done and {len(w.out)} were published. Both should be 100, and done in the order of names."
+assert w.pipe("5.db").run("e", []) == {"done": [], "failed": {}}, "14. A batch without documents should give an empty result."
+tables = {r[0] for r in sqlite3.connect("4.db").execute("SELECT name FROM sqlite_master")}
+assert "checkpoints" in tables, "15. The progress should be kept by a LangGraph checkpointer in the file."
+'''
+hints = ["See the lessons on checkpoints, on SQLite and on loops. One document in each step is the simplest design that meets every requirement.", "Decide for each kind of error whether it belongs to the document or to the day. Only the first kind may be caught.", "Before you run, look at the saved state. There are four cases: new, other names, unfinished and finished. The recursion limit is about 10,000 steps by default, so set it yourself for very long batches."]
+[[recall]]
+q = "How much work should an interruption cost?"
+a = "At most the one step that was running."
+[[recall]]
+q = "When should a run stop instead of noting a failure?"
+a = "When the cause is not the document, so that everything after it would fail as well."

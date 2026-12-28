@@ -1,0 +1,305 @@
+id = "parallel"
+name = "Join the results of parallel steps"
+lessons = ["s3-02", "s3-03", "s3-12"]
+
+[a]
+task = '''
+Build a graph and call it `app`. The input is `{"text": "..."}`.
+
+Two steps run at the same time after START. `count_words` finds the number of words, and `find_shout` finds if the text has a `!`. Each adds one line to the list `notes`: `words: 3` and `shout: True` or `shout: False`. When both are ready, the step `report` puts the notes into `summary`, sorted by the alphabet and joined with `; `.
+
+So `{"text": "come here now!"}` gives the summary `shout: True; words: 3`.
+'''
+starter = '''
+from typing import TypedDict
+from langgraph.graph import StateGraph, START, END
+
+class State(TypedDict):
+    text: str
+    notes: list
+    summary: str
+
+app = None
+'''
+solution = '''
+import operator
+from typing import Annotated, TypedDict
+from langgraph.graph import StateGraph, START, END
+
+class State(TypedDict):
+    text: str
+    notes: Annotated[list, operator.add]
+    summary: str
+
+def count_words(state):
+    return {"notes": [f"words: {len(state['text'].split())}"]}
+
+def find_shout(state):
+    return {"notes": [f"shout: {'!' in state['text']}"]}
+
+def report(state):
+    return {"summary": "; ".join(sorted(state["notes"]))}
+
+plan = StateGraph(State)
+plan.add_node("count_words", count_words)
+plan.add_node("find_shout", find_shout)
+plan.add_node("report", report)
+plan.add_edge(START, "count_words")
+plan.add_edge(START, "find_shout")
+plan.add_edge(["count_words", "find_shout"], "report")
+plan.add_edge("report", END)
+app = plan.compile()
+'''
+tests = '''
+app = ns["app"]
+assert hasattr(app, "invoke"), "app should be the compiled graph."
+for text, want in [("come here now!", "shout: True; words: 3"), ("hello", "shout: False; words: 1"), ("", "shout: False; words: 0")]:
+    out = app.invoke({"text": text})
+    assert out.get("summary") == want, f"{text!r} should give the summary {want!r}. It gave {out.get('summary')!r}."
+    assert len(out["notes"]) == 2, f"notes should hold two lines. It holds {out['notes']}."
+steps = [set(s) for s in app.stream({"text": "a b"}, stream_mode="updates")]
+order = [name for s in steps for name in s]
+assert sorted(order) == ["count_words", "find_shout", "report"] and order[-1] == "report", f"Each step should run once, and report last. The order was {order}."
+edges = {(e.source, e.target) for e in app.get_graph().edges}
+assert {("__start__", "count_words"), ("__start__", "find_shout")} <= edges, "Both count_words and find_shout should start directly after START."
+'''
+wrong = [
+'''
+import operator
+from typing import Annotated, TypedDict
+from langgraph.graph import StateGraph, START, END
+
+class State(TypedDict):
+    text: str
+    notes: list
+    summary: str
+
+def count_words(state):
+    return {"notes": [f"words: {len(state['text'].split())}"]}
+
+def find_shout(state):
+    return {"notes": [f"shout: {'!' in state['text']}"]}
+
+def report(state):
+    return {"summary": "; ".join(sorted(state["notes"]))}
+
+plan = StateGraph(State)
+plan.add_node("count_words", count_words)
+plan.add_node("find_shout", find_shout)
+plan.add_node("report", report)
+plan.add_edge(START, "count_words")
+plan.add_edge(START, "find_shout")
+plan.add_edge(["count_words", "find_shout"], "report")
+plan.add_edge("report", END)
+app = plan.compile()
+''',
+'''
+import operator
+from typing import Annotated, TypedDict
+from langgraph.graph import StateGraph, START, END
+
+class State(TypedDict):
+    text: str
+    notes: Annotated[list, operator.add]
+    summary: str
+
+def count_words(state):
+    return {"notes": [f"words: {len(state['text'].split())}"]}
+
+def find_shout(state):
+    return {"notes": [f"shout: {'!' in state['text']}"]}
+
+def report(state):
+    return {"summary": "; ".join(sorted(state["notes"]))}
+
+plan = StateGraph(State)
+plan.add_node("count_words", count_words)
+plan.add_node("find_shout", find_shout)
+plan.add_node("report", report)
+plan.add_edge(START, "count_words")
+plan.add_edge("count_words", "find_shout")
+plan.add_edge("find_shout", "report")
+plan.add_edge("report", END)
+app = plan.compile()
+''',
+'''
+import operator
+from typing import Annotated, TypedDict
+from langgraph.graph import StateGraph, START, END
+
+class State(TypedDict):
+    text: str
+    notes: Annotated[list, operator.add]
+    summary: str
+
+def count_words(state):
+    return {"notes": [f"words: {len(state['text'].split())}"]}
+
+def find_shout(state):
+    return {"notes": [f"shout: {'!' in state['text']}"]}
+
+def report(state):
+    return {"summary": "; ".join(state["notes"][:1])}
+
+plan = StateGraph(State)
+plan.add_node("count_words", count_words)
+plan.add_node("find_shout", find_shout)
+plan.add_node("report", report)
+plan.add_edge(START, "count_words")
+plan.add_edge(START, "find_shout")
+plan.add_edge(["count_words", "find_shout"], "report")
+plan.add_edge("report", END)
+app = plan.compile()
+''',
+]
+
+[b]
+task = '''
+Build a graph and call it `app`. The input is `{"text": "..."}`.
+
+Two steps run at the same time after START. `count_letters` finds the number of characters, spaces included, and `find_question` finds if the text has a `?`. Each adds one line to the list `notes`: `letters: 14` and `question: True` or `question: False`. When both are ready, the step `tell_all` puts the notes into `result`, sorted by the alphabet and joined with `; `.
+
+So `{"text": "are you there?"}` gives the result `letters: 14; question: True`.
+'''
+starter = '''
+from typing import TypedDict
+from langgraph.graph import StateGraph, START, END
+
+class State(TypedDict):
+    text: str
+    notes: list
+    result: str
+
+app = None
+'''
+solution = '''
+import operator
+from typing import Annotated, TypedDict
+from langgraph.graph import StateGraph, START, END
+
+class State(TypedDict):
+    text: str
+    notes: Annotated[list, operator.add]
+    result: str
+
+def count_letters(state):
+    return {"notes": [f"letters: {len(state['text'])}"]}
+
+def find_question(state):
+    return {"notes": [f"question: {'?' in state['text']}"]}
+
+def tell_all(state):
+    return {"result": "; ".join(sorted(state["notes"]))}
+
+plan = StateGraph(State)
+plan.add_node("count_letters", count_letters)
+plan.add_node("find_question", find_question)
+plan.add_node("tell_all", tell_all)
+plan.add_edge(START, "count_letters")
+plan.add_edge(START, "find_question")
+plan.add_edge(["count_letters", "find_question"], "tell_all")
+plan.add_edge("tell_all", END)
+app = plan.compile()
+'''
+tests = '''
+app = ns["app"]
+assert hasattr(app, "invoke"), "app should be the compiled graph."
+for text, want in [("are you there?", "letters: 14; question: True"), ("hello", "letters: 5; question: False"), ("", "letters: 0; question: False")]:
+    out = app.invoke({"text": text})
+    assert out.get("result") == want, f"{text!r} should give the result {want!r}. It gave {out.get('result')!r}."
+    assert len(out["notes"]) == 2, f"notes should hold two lines. It holds {out['notes']}."
+steps = [set(s) for s in app.stream({"text": "a b"}, stream_mode="updates")]
+order = [name for s in steps for name in s]
+assert sorted(order) == ["count_letters", "find_question", "tell_all"] and order[-1] == "tell_all", f"Each step should run once, and tell_all last. The order was {order}."
+edges = {(e.source, e.target) for e in app.get_graph().edges}
+assert {("__start__", "count_letters"), ("__start__", "find_question")} <= edges, "Both count_letters and find_question should start directly after START."
+'''
+wrong = [
+'''
+import operator
+from typing import Annotated, TypedDict
+from langgraph.graph import StateGraph, START, END
+
+class State(TypedDict):
+    text: str
+    notes: list
+    result: str
+
+def count_letters(state):
+    return {"notes": [f"letters: {len(state['text'])}"]}
+
+def find_question(state):
+    return {"notes": [f"question: {'?' in state['text']}"]}
+
+def tell_all(state):
+    return {"result": "; ".join(sorted(state["notes"]))}
+
+plan = StateGraph(State)
+plan.add_node("count_letters", count_letters)
+plan.add_node("find_question", find_question)
+plan.add_node("tell_all", tell_all)
+plan.add_edge(START, "count_letters")
+plan.add_edge(START, "find_question")
+plan.add_edge(["count_letters", "find_question"], "tell_all")
+plan.add_edge("tell_all", END)
+app = plan.compile()
+''',
+'''
+import operator
+from typing import Annotated, TypedDict
+from langgraph.graph import StateGraph, START, END
+
+class State(TypedDict):
+    text: str
+    notes: Annotated[list, operator.add]
+    result: str
+
+def count_letters(state):
+    return {"notes": [f"letters: {len(state['text'])}"]}
+
+def find_question(state):
+    return {"notes": [f"question: {'?' in state['text']}"]}
+
+def tell_all(state):
+    return {"result": "; ".join(sorted(state["notes"]))}
+
+plan = StateGraph(State)
+plan.add_node("count_letters", count_letters)
+plan.add_node("find_question", find_question)
+plan.add_node("tell_all", tell_all)
+plan.add_edge(START, "count_letters")
+plan.add_edge("count_letters", "find_question")
+plan.add_edge("find_question", "tell_all")
+plan.add_edge("tell_all", END)
+app = plan.compile()
+''',
+'''
+import operator
+from typing import Annotated, TypedDict
+from langgraph.graph import StateGraph, START, END
+
+class State(TypedDict):
+    text: str
+    notes: Annotated[list, operator.add]
+    result: str
+
+def count_letters(state):
+    return {"notes": [f"letters: {len(state['text'])}"]}
+
+def find_question(state):
+    return {"notes": [f"question: {'?' in state['text']}"]}
+
+def tell_all(state):
+    return {"result": "; ".join(state["notes"][:1])}
+
+plan = StateGraph(State)
+plan.add_node("count_letters", count_letters)
+plan.add_node("find_question", find_question)
+plan.add_node("tell_all", tell_all)
+plan.add_edge(START, "count_letters")
+plan.add_edge(START, "find_question")
+plan.add_edge(["count_letters", "find_question"], "tell_all")
+plan.add_edge("tell_all", END)
+app = plan.compile()
+''',
+]

@@ -1,0 +1,59 @@
+id = "s0-04"
+stage = 0
+title = "Keeping many things in order"
+needs = "nothing"
+terms = ["append"]
+problem = "A chat has many messages, and their order matters. Making message1, message2 and message3 stops working as soon as you do not know how many there will be."
+explain = """
+A list keeps many values in order, inside square brackets: `["hi", "hello"]`.
+
+Each value has a position, and counting starts at 0. So `chat[0]` is the first and `chat[1]` is the second. `chat[-1]` is a handy way to get the last.
+
+`chat.append("bye")` adds to the end. `len(chat)` tells you how many there are. `chat[-2:]` gives the last two.
+
+Remember this one: a conversation with an AI model is a list of messages.
+"""
+picture = ["[0] hi", "[1] hello", "[2] bye"]
+change = "Add another message with append, then run it. Notice that chat[-1] follows the end by itself."
+[predict]
+question = "The list has three messages. What does chat[1] show?"
+options = ["The first message", "The second message", "The last message"]
+answer = 1
+why = "Counting starts at 0, so position 1 is the second."
+[run]
+code = '''
+chat = ["hi", "hello"]
+chat.append("where is my order?")
+print(chat[1])
+print(chat[-1])
+print(len(chat))
+'''
+[break]
+code = '''
+chat = ["hi", "hello"]
+print(chat[2])
+'''
+expect = "IndexError"
+why = "Two messages sit at positions 0 and 1. There is nothing at position 2."
+[exercise]
+task = "Add `my order is late` to the end of chat. Then store the last two messages in a list called recent."
+starter = '''
+chat = ["hi", "hello", "how can I help?"]
+recent = []
+'''
+solution = '''
+chat = ["hi", "hello", "how can I help?"]
+chat.append("my order is late")
+recent = chat[-2:]
+'''
+tests = '''
+assert ns.get("chat") == ["hi", "hello", "how can I help?", "my order is late"], f"chat is {ns.get('chat')!r}."
+assert ns.get("recent") == ["how can I help?", "my order is late"], f"recent is {ns.get('recent')!r}."
+'''
+hints = ["Add the message first, then take the last two.", "chat.append(...) adds one thing to the end.", "The last two are chat[-2:] with the colon at the end."]
+[[recall]]
+q = "What is the position of the first thing in a list?"
+a = "0."
+[[recall]]
+q = "How do you get the last thing in a list?"
+a = "Use position -1, as in chat[-1]."

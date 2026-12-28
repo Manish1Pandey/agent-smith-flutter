@@ -1,0 +1,91 @@
+id = "s0-11"
+stage = 0
+title = "Saying what you expect"
+needs = "nothing"
+terms = ["type hint", "TypedDict", "Pydantic"]
+problem = "You return to your code after a month. Does price hold a number, or text such as `900 rupees`? A wrong guess can break a payment."
+explain = """
+A type hint says what kind of value you expect: `def fee(total: int) -> int:`. It means that total is a whole number, and so is the answer. Python does not enforce hints. They help people, editors and libraries.
+
+LangChain reads your hints to tell the model what each tool needs. That makes them more than decoration.
+
+`TypedDict` describes the labels a dictionary should have. LangGraph uses it to describe shared information. It is still only a description: nothing is checked.
+
+Pydantic does check. A class built on `BaseModel` refuses values that do not fit. Use it for information from outside, such as an answer from an AI model. In such a class, `paid: bool = False` means True or False, and False when nothing is given.
+"""
+picture = ["type hint: a note", "TypedDict: a note about labels", "Pydantic: a guard who checks"]
+picture_kind = "list"
+change = "Give price the text \"900\". Pydantic can turn it into the number 900. Then try \"lots\"."
+[predict]
+question = "The hint says total is an int, but you pass text. Does Python stop you at that moment?"
+options = ["Yes", "No"]
+answer = 1
+why = "Hints are notes. Only a checker such as Pydantic refuses the wrong kind of value."
+[run]
+code = '''
+from pydantic import BaseModel
+
+def show(total: int) -> str:
+    return f"Total: {total}"
+
+class Order(BaseModel):
+    item: str
+    price: int
+
+print(show("not a number"))
+print(Order(item="lamp", price=900))
+'''
+[break]
+code = '''
+from pydantic import BaseModel
+
+class Order(BaseModel):
+    item: str
+    price: int
+
+Order(item="lamp", price="lots")
+'''
+expect = "ValidationError"
+why = "The guard refused it, and the message names the label with the problem. The bad price never reached the rest of the program."
+[exercise]
+task = "Make a Pydantic class called Ticket with customer (text), amount (whole number) and urgent (True or False, which is False unless given). Then write make(data: dict) -> Ticket that builds one from a dictionary."
+starter = '''
+from pydantic import BaseModel
+
+class Ticket(BaseModel):
+    customer: str
+'''
+solution = '''
+from pydantic import BaseModel
+
+class Ticket(BaseModel):
+    customer: str
+    amount: int
+    urgent: bool = False
+
+def make(data: dict) -> Ticket:
+    """Build a checked ticket from a dictionary."""
+    return Ticket(**data)
+'''
+tests = '''
+from pydantic import ValidationError
+assert callable(ns.get("make")), "There is no function called make yet."
+ticket = ns["make"]({"customer": "Asha", "amount": 90})
+assert isinstance(ticket, ns["Ticket"]), f"make should return a Ticket, but it returned {ticket!r}."
+assert getattr(ticket, "amount", None) == 90 and getattr(ticket, "urgent", None) is False, f"For Asha with amount 90, and urgent not given, amount should be 90 and urgent should be False. The ticket is {ticket!r}."
+assert ns["make"]({"customer": "A", "amount": 1, "urgent": True}).urgent is True, "urgent was given as True, but the ticket does not have it."
+assert type(ticket.amount) is int, "amount should be a whole number. Check its hint."
+try:
+    ticket = ns["make"]({"customer": "Asha", "amount": "lots"})
+except ValidationError:
+    pass
+else:
+    raise AssertionError(f"An amount of 'lots' should be refused with a ValidationError, but make returned {ticket!r}.")
+'''
+hints = ["Add one line for each label: name, colon, kind.", "A starting value goes after an equals sign: urgent: bool = False", "Two stars open a dictionary into named values: Ticket(**data)."]
+[[recall]]
+q = "Which one refuses wrong values: a type hint, TypedDict or Pydantic?"
+a = "Pydantic. The other two only describe."
+[[recall]]
+q = "Why do type hints matter for AI tools?"
+a = "LangChain uses them to tell the model what each tool needs."

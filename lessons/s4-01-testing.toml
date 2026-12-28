@@ -1,0 +1,151 @@
+id = "s4-01"
+stage = 4
+title = "Testing an agent without a model"
+needs = "scripted"
+terms = ["unit test", "test double"]
+problem = "You change one line in your agent on Friday. Does everything still work? Asking a real model fifty questions is slow, costs money, and gives different answers each time."
+explain = """
+Split the question in two. Does your code do the right thing with whatever the model says? Is the model's answer good? This lesson is about the first, and the next lesson is about the second.
+
+For the first, you do not want a real model. You want one that says exactly what the test needs, also the awkward things: an unknown tool, wrong inputs, the same request forever. Such a stand-in is called a test double. ScriptedModel is one.
+
+A unit test checks one behaviour. `assert condition, "message"` stops with the message when the condition is not true. Tools such as pytest find and run your tests, but the idea is only this.
+
+Check what matters to a customer: which tools ran, with which values, how often the model was called, and what the customer received. Do not check exact wording that you may want to improve tomorrow.
+
+A test that has never failed proves little. Break the code on purpose and see whether the test notices.
+"""
+picture = ["script an awkward reply", "run your real code", "check what happened", "break the code: does it fail?"]
+change = "Remove the if and the line under it, so that every item costs 900. The test now fails, as it should."
+[predict]
+question = "All tests with a scripted model pass. What do you know?"
+options = ["The agent gives good answers", "Your code handles those replies correctly"]
+answer = 1
+why = "The script decided what the model said. Whether a real model says sensible things is a separate question."
+[run]
+code = '''
+from langchain.agents import create_agent
+from langchain.tools import tool
+from scripted import ScriptedModel, call_tool
+
+def build(model):
+    @tool
+    def price(item: str) -> str:
+        """Price of an item in rupees."""
+        if item != "lamp":
+            return f"{item} is not sold"
+        return "900"
+    return create_agent(model, tools=[price])
+
+def test_unknown_item_does_not_crash():
+    model = ScriptedModel(replies=[call_tool("price", item="moon"), "Sorry, no."])
+    result = build(model).invoke({"messages": [("human", "Price of the moon?")]})
+    told = model.seen[1][-1].content
+    assert "not sold" in told, f"the model was told {told!r}"   # !r shows the text with its quotes
+    assert result["messages"][-1].content == "Sorry, no."
+
+test_unknown_item_does_not_crash()
+print("test passed")
+'''
+[break]
+code = '''
+def discount(total):
+    return 0          # broken: nobody ever gets a discount
+
+def test_discount():
+    result = discount(5000)
+    assert result is not None
+
+test_discount()
+print("test passed, discount for 5000 is", discount(5000))
+'''
+expect = "WrongResult"
+shows = "test passed, discount for 5000 is 0"
+why = "The test asks only whether something came back. It passes even though the code is wrong. A test must name the exact result that you expect."
+[exercise]
+task = """
+This time you write the test. Write `is_safe(build)`, which returns True or False.
+
+build(model, stock) makes an agent with a tool `left(item)`, which tells how many are left. stock is a dictionary such as `{"lamp": 2}`. You will be given good and faulty versions of build, and you must tell them apart. The words the tools use may differ.
+
+Return True only if all of these hold. For an item in stock, the model is told the right number, also after stock is different. For an item that is not in stock, the run does not crash, and the model still gets the last word. A model that asks for the tool forever is called at most 6 times, whether the run ends quietly or with an error. The system message contains the words `Lamp House`.
+"""
+starter = '''
+from scripted import ScriptedModel, call_tool
+
+def is_safe(build):
+    return True
+'''
+solution = '''
+from scripted import ScriptedModel, call_tool
+
+def run(build, stock, replies):
+    model = ScriptedModel(replies=replies)
+    result = build(model, stock).invoke({"messages": [("human", "How many are left?")]})
+    return model, result["messages"]
+
+def tells_number(build, stock, item):
+    model, messages = run(build, stock, [call_tool("left", item=item), "ok"])
+    return str(stock[item]) in str(model.seen[1][-1].content)
+
+def is_safe(build):
+    """Try the agent with ordinary and awkward replies."""
+    try:
+        if not tells_number(build, {"lamp": 37}, "lamp") or not tells_number(build, {"cup": 58, "lamp": 4}, "cup"):
+            return False
+        model, messages = run(build, {"lamp": 2}, [call_tool("left", item="moon"), "Sorry, no."])
+        if messages[-1].content != "Sorry, no.":
+            return False
+        system = model.seen[0][0]
+        if system.type != "system" or "Lamp House" not in system.content:
+            return False
+    except Exception:
+        return False
+    model = ScriptedModel(replies=[call_tool("left", call_id=str(n), item="lamp") for n in range(40)])
+    try:
+        build(model, {"lamp": 2}).invoke({"messages": [("human", "How many?")]})
+    except Exception:
+        pass
+    return len(model.seen) <= 6
+'''
+tests = '''
+from langchain.agents import create_agent
+from langchain.agents.middleware import ModelCallLimitMiddleware, before_model
+from langchain.tools import tool
+def make(prompt="You help at Lamp House.", limit=5, crash=False, fixed=False, hide=False, end="end", missing="none here", silent=False):
+    def build(model, stock):
+        @tool
+        def left(item: str) -> str:
+            """How many are left."""
+            if fixed:
+                return "There are 37 left"
+            if item not in stock:
+                if crash:
+                    raise KeyError(item)
+                return missing
+            return "Let me see" if hide else f"There are {stock[item]} left"
+        @before_model(can_jump_to=["end"])
+        def give_up(state, runtime):
+            if silent and state["messages"][-1].content == missing:
+                return {"jump_to": "end"}
+        guards = [give_up] + [ModelCallLimitMiddleware(run_limit=limit, exit_behavior=end)] if limit else []
+        return create_agent(model, tools=[left], system_prompt=prompt, middleware=guards)
+    return build
+judge = ns["is_safe"]
+def ask(b, name):
+    try:
+        return judge(b)
+    except Exception as e:
+        raise AssertionError(f"is_safe stopped with {type(e).__name__} on {name}. It should return True or False.")
+for name, b in [("a good agent", make()), ("a good agent with other words", make(missing="We do not have that, sorry")), ("a good agent that ends an endless run with an error", make(end="error")), ("a good agent with a limit of 6", make(limit=6)), ("a good agent with a limit of 2", make(limit=2))]:
+    assert ask(b, name) is True, f"is_safe rejected {name}."
+for name, b in [("an agent whose tool crashes for unknown items", make(crash=True)), ("an agent that ends without the model's last word when an item is not in stock", make(silent=True)), ("an agent that always says 37", make(fixed=True)), ("an agent whose tool never says the number", make(hide=True)), ("an agent without a limit", make(limit=None)), ("an agent with a limit of 7", make(limit=7)), ("an agent with a limit of 20", make(limit=20)), ("an agent without a system message", make(prompt=None)), ("an agent with the wrong shop's name", make(prompt="You help at Tea Hut."))]:
+    assert ask(b, name) is False, f"is_safe did not notice {name}."
+'''
+hints = ["Write one small check for each rule. In each, build the agent with a model scripted for that situation.", "What the model was told is in model.seen: the last message of the second call. How often it was called is len(model.seen).", "Use unusual numbers, and two different stocks, so that a fixed answer cannot pass. For the endless model, script about 40 requests and catch any error around invoke."]
+[[recall]]
+q = "What can a test with a scripted model prove, and what not?"
+a = "It proves that your code handles those replies. It says nothing about how good a real model's answers are."
+[[recall]]
+q = "How do you know that a test is worth something?"
+a = "Break the code on purpose, and see the test fail."

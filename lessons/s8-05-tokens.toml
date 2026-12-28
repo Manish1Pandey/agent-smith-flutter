@@ -1,0 +1,231 @@
+id = "s8-05"
+stage = 8
+title = "Cutting text into tokens"
+needs = "nothing"
+terms = ["byte pair encoding", "tokenizer", "vocabulary"]
+problem = "A customer writes the same short sentence in English and in Hindi. With the small model of this stage, the Hindi one costs four times as many tokens. And a model that explains contracts can fail to count the letters in one word. Both have the same cause: the way text is cut before the model sees it."
+explain = """
+A network works with numbers, so text must become numbers first. The program that does this is called a tokenizer. It cuts the text into tokens, and each token has a number. All tokens that it knows are its vocabulary.
+
+Which pieces should be in the vocabulary? Whole words are too many, and a new word would have no number. Single letters are few, but then every text becomes very long. The usual answer lies between the two. Pieces that are often seen get a token of their own, and rare words are put together from smaller pieces.
+
+A computer stores text as bytes. A byte is a number from 0 to 255. An English letter is 1 byte. A Hindi letter or vowel sign is 3 bytes. If the 256 single bytes are in the vocabulary, every text in the world can be written with it, and nothing is ever unknown.
+
+Byte pair encoding finds the longer pieces. Cut the text into bytes. Count which two neighbours stand together most often. Join this pair everywhere: it is one new piece. Then count again, with the new pieces too. In our text, the letter e and the space after it are the first pair. Then l and a become la, la and m become lam, and lam and p become lamp. Each round adds one piece, and you decide how many rounds there are. This is learning by counting, without a network.
+
+To cut a new text, use the same joins in the same order. Often seen words become one token. The word lampshade was not in the text, so it becomes lamp and five single letters.
+
+Now you can explain what looks strange from outside. The model gets only the number of the token lamp. It does not see the letters l, a, m, p in it, so questions about spelling are hard for it. A typing mistake such as lmap breaks a known word into several pieces. Long numbers are often cut into pieces as well. The model then gets several tokens in place of one amount, and that can make arithmetic harder. A language that was rare in the text of the tokenizer stays in small pieces.
+
+We counted with the tokenizer of a real small model that you will train later in this stage. It has 49152 tokens. It cuts `I want to return a lamp.` into 7 tokens, and the same request in Hindi, `मुझे लैंप वापस करना है।`, into 28. More tokens mean more cost, more waiting, and less room in the context window. Other models have other tokenizers. Always count with the one that belongs to your model.
+
+Real tokenizers add rules of their own. This one cuts the text at its words before it joins anything, so no piece reaches over two words. It cuts every number into single digits. And it puts a space at the front of the word that follows, so ` lamp` with its space is 1 token, but `lamp` at the start of a text is 2. It also has special tokens, such as `<|im_end|>` for the end of a message. Counting did not find them. People added them, and the model learns in training what they mean.
+
+A tokenizer knows nothing about meaning. A piece is in the vocabulary because it was frequent, not because it is a real part of a word. And after a model is trained, you cannot exchange its tokenizer: token 300 would then mean something else.
+"""
+picture = ["text as bytes", "count all neighbours", "join the most frequent pair", "a new piece in the vocabulary", "count again"]
+change = "Set `text = ENGLISH + HINDI`. The tokenizer now learns from both languages, and the Hindi word for lamp needs 5 tokens instead of 12. The English results stay the same here."
+[predict]
+question = "The tokenizer has learned only from English text. The Hindi word नमस्ते has 6 signs, and each of them is 3 bytes. How many tokens does it become?"
+options = ["1, because it is one word", "6, one for each sign", "18, one for each byte"]
+answer = 2
+why = "No pair of these bytes was in the English text, so nothing gets joined. All 18 bytes stay single. The word can be written, but it is expensive."
+[run]
+code = '''
+from collections import Counter
+
+ENGLISH = "the lamp is new . the lamps are new . the old lamp is broken . the older lamps are broken . we sell a lamp and we fix a lamp ."
+HINDI = " लैंप नया है . लैंप पुराना है . यह लैंप टूटा है . हम लैंप बेचते हैं ."
+text = ENGLISH
+
+def join(pieces, pair):
+    """Join this pair wherever its two pieces are neighbours."""
+    result, i = [], 0
+    while i < len(pieces):
+        if tuple(pieces[i:i + 2]) == pair:
+            result.append(pieces[i] + pieces[i + 1])
+            i += 2
+        else:
+            result.append(pieces[i])
+            i += 1
+    return result
+
+def split(text):
+    return [bytes([number]) for number in text.encode("utf-8")]      # encode() turns text into bytes
+
+def learn(text, rounds):
+    """Returns the joins, in the order in which they were found."""
+    pieces, joins = split(text), []
+    for _ in range(rounds):
+        pairs = Counter(zip(pieces, pieces[1:]))                     # Counter counts equal things
+        if not pairs or pairs.most_common(1)[0][1] < 2:              # the most frequent pair, and how often it is there
+            break
+        joins.append(pairs.most_common(1)[0][0])
+        pieces = join(pieces, joins[-1])
+    return joins
+
+def cut(text, joins):
+    pieces = split(text)
+    for pair in joins:
+        pieces = join(pieces, pair)
+    return pieces
+
+joins = learn(text, 30)
+print("learned:", [(a + b).decode(errors="replace") for a, b in joins])      # decode() turns bytes into text again
+for word in ["the lamp", "the lampshade", "lmap", "4411", "नमस्ते", "लैंप"]:
+    pieces = cut(word, joins)
+    shown = [p.decode(errors="replace") for p in pieces] if len(pieces) < 8 else "(very small pieces)"
+    print(f"{word}: {len(word.encode())} bytes, {len(pieces)} tokens {shown}")
+'''
+[break]
+code = '''
+word = "लैंप"                              # lamp
+tokens = list(word.encode("utf-8"))       # single bytes, as in an English tokenizer
+print(len(word), "signs,", len(tokens), "tokens")
+
+limit = 4                                 # the answer may have only 4 tokens
+print(bytes(tokens[:limit]).decode("utf-8"))
+'''
+expect = "UnicodeDecodeError"
+why = "The limit cut through the middle of a sign. The first 3 bytes are one sign, and the fourth is only the beginning of the next. A single token need not be readable text. This also happens when an answer arrives token by token. Collect the bytes until a sign is complete, or use decode(errors=\"replace\"), which shows a � for a broken part."
+[exercise]
+task = """
+Build a complete tokenizer: a class `Tokenizer(texts, size)` with the methods `encode(text)` and `decode(ids)`.
+
+`texts` is a list of texts to learn from. `size` is the largest number of tokens in the vocabulary, and it is at least 256. The attribute `pieces` is a list of bytes, and the place in the list is the number of the token. The places 0 to 255 are the single bytes, in order. Each new piece gets the next number: 256, 257 and so on.
+
+In each round, find the pair that is most frequent in all texts together, and join it in all of them. Never count or join across the end of one text and the beginning of the next. If two pairs are equally frequent, take any of them. Stop when `size` is reached or when no pair appears at least twice.
+
+`encode` returns a list of token numbers. It uses the joins in the order in which they were learned. `decode` turns such a list back into text. For broken signs it shows `�`, as in decode(errors="replace"). Every text must come back unchanged, in any language, also the empty one.
+"""
+starter = '''
+from collections import Counter
+
+def join(pieces, pair):
+    """Join this pair wherever its two pieces are neighbours."""
+    result, i = [], 0
+    while i < len(pieces):
+        if tuple(pieces[i:i + 2]) == pair:
+            result.append(pieces[i] + pieces[i + 1])
+            i += 2
+        else:
+            result.append(pieces[i])
+            i += 1
+    return result
+
+def split(text):
+    return [bytes([number]) for number in text.encode("utf-8")]
+
+class Tokenizer:
+    def __init__(self, texts, size):
+        self.pieces = [bytes([number]) for number in range(256)]
+
+    def encode(self, text):
+        return []
+
+    def decode(self, ids):
+        return ""
+
+tokenizer = Tokenizer(["the lamp is new", "the old lamp", "a lamp for the desk"], size=270)
+print(len(tokenizer.pieces), tokenizer.pieces[256:])
+numbers = tokenizer.encode("the lamp")
+print(numbers, tokenizer.decode(numbers))
+'''
+solution = '''
+from collections import Counter
+
+def join(pieces, pair):
+    """Join this pair wherever its two pieces are neighbours."""
+    result, i = [], 0
+    while i < len(pieces):
+        if tuple(pieces[i:i + 2]) == pair:
+            result.append(pieces[i] + pieces[i + 1])
+            i += 2
+        else:
+            result.append(pieces[i])
+            i += 1
+    return result
+
+def split(text):
+    return [bytes([number]) for number in text.encode("utf-8")]
+
+class Tokenizer:
+    def __init__(self, texts, size):
+        self.pieces = [bytes([number]) for number in range(256)]
+        self.joins = []
+        cut = [split(text) for text in texts]
+        while len(self.pieces) < size:
+            pairs = Counter()
+            for pieces in cut:
+                pairs.update(zip(pieces, pieces[1:]))
+            if not pairs or pairs.most_common(1)[0][1] < 2:
+                break
+            pair = pairs.most_common(1)[0][0]
+            self.joins.append(pair)
+            self.pieces.append(pair[0] + pair[1])
+            cut = [join(pieces, pair) for pieces in cut]
+        self.numbers = {}
+        for number, piece in enumerate(self.pieces):
+            self.numbers.setdefault(piece, number)
+
+    def encode(self, text):
+        pieces = split(text)
+        for pair in self.joins:
+            pieces = join(pieces, pair)
+        return [self.numbers[piece] for piece in pieces]
+
+    def decode(self, ids):
+        return b"".join(self.pieces[number] for number in ids).decode("utf-8", errors="replace")
+
+tokenizer = Tokenizer(["the lamp is new", "the old lamp", "a lamp for the desk"], size=270)
+print(len(tokenizer.pieces), tokenizer.pieces[256:])
+numbers = tokenizer.encode("the lamp")
+print(numbers, tokenizer.decode(numbers))
+'''
+tests = '''
+Tokenizer = ns.get("Tokenizer")
+assert Tokenizer is not None, "There is no class called Tokenizer."
+SINGLE = [bytes([n]) for n in range(256)]
+
+plain = Tokenizer(["the lamp the lamp"], 256)
+assert list(plain.pieces) == SINGLE, "With size 256, pieces should hold only the 256 single bytes, in order."
+got = plain.encode("न")
+assert list(got) == [224, 164, 168], f"Without any joins, न should become its three bytes [224, 164, 168], but encode gave {got!r}."
+
+first = Tokenizer(["bc.bc!bc?bc,bc", "ab-ab+ab"], 300)
+assert list(first.pieces[:256]) == SINGLE, "The places 0 to 255 of pieces should stay the single bytes."
+assert list(first.pieces[256:]) == [b"bc", b"ab"], f"Here bc appears 5 times and ab 3 times, and no other pair twice. So the new pieces should be [b'bc', b'ab'], but they are {first.pieces[256:]!r}."
+got = first.encode("abc")
+assert list(got) == [97, 256], f"bc was learned before ab, so abc should become a and bc: [97, 256]. But encode gave {got!r}."
+
+apart = Tokenizer(["ab"] * 5, 300)
+assert list(apart.pieces[256:]) == [b"ab"], f"In five separate texts 'ab', the only pair is ab. But the new pieces are {apart.pieces[256:]!r}. Do not join across two texts."
+assert len(Tokenizer(["abc"], 300).pieces) == 256, "In the text abc, no pair appears twice, so nothing should be joined."
+assert len(Tokenizer([], 300).pieces) == 256, "Without any texts, only the single bytes should be there."
+
+ENGLISH = ["the lamp is new", "the old lamp is broken", "we fix the lamp", "the lamps are here"]
+HINDI = ["लैंप नया है", "लैंप पुराना है", "यह लैंप टूटा है"]
+english, both = Tokenizer(ENGLISH, 280), Tokenizer(ENGLISH + HINDI, 330)
+assert 257 < len(english.pieces) <= 280, f"With size 280 there should be more than 257 and at most 280 pieces, but there are {len(english.pieces)}."
+assert len(Tokenizer(ENGLISH, 260).pieces) == 260, "With size 260 there should be exactly 4 new pieces here."
+for name in (english, both):
+    for text in ["the lamp", "Lmap 4411!", "लैंप नया है", "नमस्ते", "", "a\n\n  b", "చాయ్ 茶"]:
+        ids = name.encode(text)
+        assert all(isinstance(n, int) and 0 <= n < len(name.pieces) for n in ids), f"encode({text!r}) should give numbers of the vocabulary, but it gave {ids!r}."
+        back = name.decode(ids)
+        assert back == text, f"{text!r} should come back unchanged, but decode gave {back!r}."
+assert len(english.encode("the lamp")) < 5, f"'the lamp' is frequent, so it should need fewer than 5 tokens, but it needs {len(english.encode('the lamp'))}."
+assert len(both.encode("लैंप")) < len(english.encode("लैंप")) == 12, "A tokenizer that also learned from Hindi should need fewer tokens for लैंप than the 12 of the English one."
+broken = english.decode(english.encode("लैंप")[:4])
+assert broken == "ल\ufffd", f"The first 4 bytes of लैंप are one whole sign and a broken one, so decode should give 'ल�', but it gave {broken!r}."
+'''
+hints = ["Keep one list of pieces for each text. Count the pairs of all these lists in one Counter, so that no pair reaches over the end of a text.", "Store each learned pair in a list, in order. encode goes through that list with join, as cut does in the example. Then it looks up the number of each piece.", "pairs.update(zip(pieces, pieces[1:])) adds the pairs of one text. For decode, put the bytes together with b\"\".join(...) first, and decode the whole at the end."]
+[[recall]]
+q = "How does byte pair encoding choose its pieces?"
+a = "It starts with single bytes and joins the most frequent pair of neighbours, again and again."
+[[recall]]
+q = "Why can a good model be bad at spelling?"
+a = "It gets the number of a whole token, not the letters inside it."
+[[recall]]
+q = "Why can the same sentence cost more in Hindi than in English?"
+a = "A Hindi sign is 3 bytes. If the tokenizer saw little Hindi, few of these bytes were joined, so the sentence becomes many tokens."

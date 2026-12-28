@@ -1,0 +1,222 @@
+id = "s8-11"
+stage = 8
+title = "Good examples to learn from"
+needs = "nothing"
+terms = ["JSONL", "chat template"]
+problem = "The shop has thousands of old messages, and a colleague wrote the right job beside each one. That looks like perfect training data. But some messages are there three times, some hold telephone numbers, for one the customer never agreed, and two colleagues disagree. What you put in now, the model learns."
+explain = """
+A model learns what its examples show, mistakes included. So the time you spend on the data often helps more than the time you spend on settings. Go through the data in this order.
+
+Rights first. May you use these texts for training? For messages, the person must have agreed, or the law must allow it. For texts from others, read the licence. Some allow reading but not training. If you are not sure, leave them out. The program cannot decide this for you.
+
+Then private data. Researchers got names, telephone numbers and e-mail addresses out of a trained language model, word for word. Some of them had been in only one document. And you cannot simply delete one person from a trained model. You would have to train again without that data. So take private things out before training. Patterns, as in the example, find e-mail addresses and long numbers. They do not find names, addresses or a story that everybody knows. A person has to read a part of the data.
+
+Then copies. The same message in other capitals or with more exclamation marks is still the same message. If it stays in ten times, it counts ten times. If two copies have different answers, ask a person which one is right, or leave them out. The program finds only the same words. My lamp broke and my lamp is broken are two messages for it, so read through the list yourself too.
+
+Now split into training and test data. Do not split message by message. One person writes many messages that are alike, and if some are on each side, the test asks what the model has already seen. This is called a leak. Split by whole persons, or by whole things, or by time. Think about what will be new in real life: that must be new in the test. If you also try out settings, split off validation data in the same way.
+
+Then look at the balance. If 95 of 100 examples are repairs, a model that always says repair is right 95 times. Count the jobs, collect more of the rare ones, and look at each job on its own when you measure. The test needs every job too. In our small example, sita alone is the test. She wrote two messages, both about repairs, so this test says nothing about delivery or refunds. Real work needs more persons and many more messages in the test.
+
+Last comes the form. A chat model learns from chats: a system text, a message of the user, and the answer that you want. The usual file is JSONL, with one example in JSON on each line. The model itself reads only one long text, so a chat template puts marks between the parts, to show who speaks. In the small model of the next lesson, a message of the user begins with `<|im_start|>user` and ends with `<|im_end|>`. Each model has its own template, and you must use the right one. The answer should look exactly as you want it later, in every example.
+
+How many examples do you need? No fixed number is right. It depends on the job. Begin with a small number of good ones, measure, and add examples of the kind that goes wrong.
+"""
+picture = ["may we use it?", "take out private data", "take out copies, ask about unclear ones", "split by person: training | test", "count the jobs", "one chat on each line"]
+change = "In the second row, change the job from `repair` to `refund`. Now Asha's two messages about the broken lamp disagree. The text my lamp is broken is listed as unclear, and it disappears for everybody, also for Ravi. The number without copies falls from 7 to 6."
+[predict]
+question = "Asha sent My lamp is broken, and Ravi sent the same words. You split message by message, by chance. Asha's message lands in the training data and Ravi's in the test data. What does the test tell you about Ravi's message?"
+options = ["That the model understands broken lamps", "Only that the model remembers a message that it has seen", "Nothing changes, because the persons are different"]
+answer = 1
+why = "The model saw exactly these words together with the right answer. Even a plain dictionary would pass. In Break you see such a dictionary with a perfect result."
+[run]
+code = '''
+import json
+import random
+import re
+from collections import Counter
+
+ROWS = [  # person, message, the right job, and whether the person agreed that we may use it
+    ("asha", "My lamp is broken.", "repair", True), ("asha", "my lamp is BROKEN!!", "repair", True),
+    ("asha", "Where is my chair? Call me on 98200 11223.", "delivery", True), ("ravi", "My lamp is broken", "repair", True),
+    ("ravi", "I want my money back for the clock.", "refund", True), ("ravi", "Write to ravi@shop.example, the fan has a crack.", "repair", True),
+    ("meera", "The kettle stopped working.", "repair", True), ("meera", "Please hurry with my kettle.", "repair", True),
+    ("john", "Please hurry with my kettle.", "delivery", True), ("john", "My sofa has not arrived.", "delivery", False),
+    ("sita", "The mirror has a scratch.", "repair", True), ("sita", "The clock does not tick.", "repair", True),
+]
+
+def hide(text):
+    """Take out e-mail addresses and long numbers."""
+    text = re.sub(r"\S+@\S+\w", "[email]", text)            # \S is any character that is not a space
+    return re.sub(r"\d[\d -]{6,}\d", "[number]", text)      # a digit, then 6 or more digits, spaces or -, then a digit
+
+def plain(text):
+    """The same text in every way of typing it: small letters, and only the words."""
+    return " ".join(re.findall(r"\w+", text.lower()))
+
+rows = [(person, hide(text), job) for person, text, job, agreed in ROWS if agreed]
+print("agreed:", len(rows), "of", len(ROWS))
+
+answers = {}
+for _, text, job in rows:
+    answers.setdefault(plain(text), set()).add(job)         # all jobs that anyone gave to this text
+unclear = [text for text, jobs in answers.items() if len(jobs) > 1]
+print("two different answers, so a person must decide:", unclear)
+
+clean, seen = [], set(unclear)
+for person, text, job in rows:
+    if plain(text) not in seen:
+        seen.add(plain(text))
+        clean.append((person, text, job))
+print("without copies:", len(clean))
+
+people = sorted({person for person, _, _ in clean})
+random.seed(1)
+random.shuffle(people)
+test_people = people[:1]                                    # whole persons, never single messages
+test = [row for row in clean if row[0] in test_people]
+train = [row for row in clean if row[0] not in test_people]
+print("test:", test_people, len(test), "| train:", len(train), dict(Counter(job for _, _, job in train)))
+
+def chat(text, job):
+    return {"messages": [{"role": "system", "content": "You sort messages for a shop."},
+                         {"role": "user", "content": text}, {"role": "assistant", "content": f"job: {job}"}]}
+
+with open("train.jsonl", "w", encoding="utf-8") as file:
+    for _, text, job in train:
+        file.write(json.dumps(chat(text, job), ensure_ascii=False) + "\n")      # one example on each line
+print(open("train.jsonl", encoding="utf-8").read())
+'''
+[break]
+code = '''
+import random
+import re
+
+def plain(text):
+    return " ".join(re.findall(r"\w+", text.lower()))
+
+messages = [("My lamp is broken", "repair"), ("Where is my chair", "delivery"), ("I want my money back", "refund"), ("The fan has a crack", "repair"),
+            ("When will the clock come", "delivery"), ("Please pay me back for the sofa", "refund")]
+rows = [(text + end, job) for text, job in messages for end in (".", "!", " ...", " !!")]     # people send the same thing again
+random.seed(0)
+random.shuffle(rows)
+train, test = rows[:18], rows[18:]                  # split message by message
+
+memory = {plain(text): job for text, job in train}              # this "model" learns nothing, it only remembers
+right = sum(memory.get(plain(text)) == job for text, job in test)
+print(f"right on the test: {right} of {len(test)}")
+print("right on a message in new words:", memory.get(plain("My mirror fell down")) == "repair")
+'''
+expect = "WrongResult"
+shows = "right on the test: 6 of 6"
+why = "Nearly every message is there four times with other endings. After a split by chance, each message in the test has a copy in the training data. So a dictionary that only remembers gets everything right, and it fails at the first new sentence. A model with such a test looks perfect too. Take out the copies first, and then split by whole groups."
+[exercise]
+task = """
+Write `prepare(rows, test_people, most)`. Each row is a dictionary such as `{"person": "asha", "text": "My lamp is broken.", "job": "repair", "agreed": True}`. Do these steps in this order.
+
+1. Keep only rows where agreed is True.
+
+2. In the text, replace each e-mail address with `[email]` and each long number with `[number]`. The function `hide` is given.
+
+3. Two texts are the same if `plain` gives the same for both. `plain` is given. Use it on the text after step 2. If the same text has different jobs, leave out all its rows, whoever wrote them.
+
+4. Of the rows with the same text, keep one. If a person from `test_people` wrote it, keep the first row of such a person, so that the test stays complete. Otherwise keep the first row.
+
+5. Rows of persons in `test_people` are test data, and all others are training data. In the training data, keep only the first `most` rows of each job. The test data is not cut.
+
+Return `{"train": [...], "test": [...]}`. Each example is a chat: `{"messages": [{"role": "user", "content": text}, {"role": "assistant", "content": job}]}`. The text is the one after step 2, with its capitals. Both lists keep the order of the rows. Do not change the rows that you get.
+"""
+starter = '''
+import re
+
+def hide(text):
+    text = re.sub(r"\S+@\S+\w", "[email]", text)
+    return re.sub(r"\d[\d -]{6,}\d", "[number]", text)
+
+def plain(text):
+    return " ".join(re.findall(r"\w+", text.lower()))
+
+def prepare(rows, test_people, most):
+    return {"train": [], "test": []}
+
+# Try it:
+rows = [{"person": "asha", "text": "My lamp is broken.", "job": "repair", "agreed": True},
+        {"person": "ravi", "text": "my lamp is BROKEN", "job": "repair", "agreed": True},
+        {"person": "ravi", "text": "Where is my fan? 98200 11223", "job": "delivery", "agreed": True}]
+print(prepare(rows, test_people=["ravi"], most=5))
+'''
+solution = '''
+import re
+
+def hide(text):
+    text = re.sub(r"\S+@\S+\w", "[email]", text)
+    return re.sub(r"\d[\d -]{6,}\d", "[number]", text)
+
+def plain(text):
+    return " ".join(re.findall(r"\w+", text.lower()))
+
+def chat(text, job):
+    return {"messages": [{"role": "user", "content": text}, {"role": "assistant", "content": job}]}
+
+def prepare(rows, test_people, most):
+    """Clean the rows and split them by person, without a leak."""
+    good = [(row["person"], hide(row["text"]), row["job"]) for row in rows if row["agreed"]]
+    jobs, in_test = {}, set()
+    for person, text, job in good:
+        jobs.setdefault(plain(text), set()).add(job)
+        if person in test_people:
+            in_test.add(plain(text))
+    result, seen, count = {"train": [], "test": []}, set(), {}
+    for person, text, job in good:
+        same = plain(text)
+        if len(jobs[same]) > 1 or same in seen:
+            continue
+        if person in test_people:
+            result["test"].append(chat(text, job))
+        elif same in in_test or count.get(job, 0) >= most:
+            continue
+        else:
+            count[job] = count.get(job, 0) + 1
+            result["train"].append(chat(text, job))
+        seen.add(same)
+    return result
+'''
+tests = '''
+import copy
+prepare = ns["prepare"]
+def row(person, text, job="repair", agreed=True):
+    return {"person": person, "text": text, "job": job, "agreed": agreed}
+def check(rows, people, most, train, test, about):
+    before = copy.deepcopy(rows)
+    got = prepare(rows, people, most)
+    assert isinstance(got, dict) and set(got) == {"train", "test"}, f"prepare should return a dictionary with train and test. It returned {got!r}."
+    for side, want in (("train", train), ("test", test)):
+        for x in got[side]:
+            ok = isinstance(x, dict) and set(x) == {"messages"} and [set(m) for m in x["messages"]] == [{"role", "content"}] * 2 and [m["role"] for m in x["messages"]] == ["user", "assistant"]
+            assert ok, f"Each example should be a chat with a message of the user and one of the assistant. In {side} there was {x!r}."
+        found = [(x["messages"][0]["content"], x["messages"][1]["content"]) for x in got[side]]
+        assert found == want, f"{about}: {side} should hold {want}. It holds {found}."
+    assert rows == before, f"{about}: prepare changed the rows that it got. Build new values instead."
+check([row("a", "My lamp is broken."), row("b", "Where is my fan?", "delivery"), row("a", "Pay me back.", "refund")], ["b"], 9,
+      [("My lamp is broken.", "repair"), ("Pay me back.", "refund")], [("Where is my fan?", "delivery")], "Three different messages of two persons")
+check([row("a", "One."), row("a", "Two.", agreed=False), row("b", "Three.", agreed=False)], ["b"], 9, [("One.", "repair")], [], "Two rows without agreement")
+check([row("a", "Call 98200 11223 or write to a.b@shop.example"), row("b", "call 91111 22222 or write to x@y.example!")], ["z"], 9,
+      [("Call [number] or write to [email]", "repair")], [], "Two messages that differ only in the number and the address")
+check([row("a", "My LAMP is broken!!"), row("a", "my lamp  is broken"), row("c", "Another one.")], ["b"], 9, [("My LAMP is broken!!", "repair"), ("Another one.", "repair")], [], "A copy in other letters")
+check([row("a", "Hurry up."), row("c", "Fine."), row("b", "hurry up", "delivery"), row("d", "Hurry up!")], ["b"], 9, [("Fine.", "repair")], [], "The same text with two different jobs, once in the test and twice in the training data")
+check([row("a", "Hurry up."), row("b", "hurry up", "delivery", agreed=False)], [], 9, [("Hurry up.", "repair")], [], "The row with the other job is not agreed, so it does not count at all")
+check([row("a", "My lamp is broken."), row("b", "my lamp is broken"), row("b", "MY LAMP IS BROKEN")], ["b"], 9, [], [("my lamp is broken", "repair")], "A person of the training data and one of the test data wrote the same. It belongs to the test only")
+check([row("a", "R1"), row("a", "D1", "delivery"), row("c", "R2"), row("a", "r1"), row("c", "R3"), row("b", "R4"), row("b", "R5"), row("b", "R6")], ["b"], 2,
+      [("R1", "repair"), ("D1", "delivery"), ("R2", "repair")], [("R4", "repair"), ("R5", "repair"), ("R6", "repair")], "With most=2, only the training data is cut, and a copy does not use up a place")
+check([row("b", "R1"), row("a", "r1"), row("a", "R2")], ["b"], 1, [("R2", "repair")], [("R1", "repair")], "most=1, and the first text of the training person is also in the test")
+check([], ["b"], 3, [], [], "No rows at all")
+'''
+hints = ["Work in rounds over the rows. The first round keeps the agreed rows with their hidden texts. Another one only collects facts: which jobs does each text have, and which texts did a test person write?", "A dictionary from `plain(text)` to a set of jobs shows the unclear texts: their set has more than one job. A set of the texts of test persons tells you which rows of others to leave out.", "In the last round, skip unclear texts and texts that you have already kept. A row of a test person goes to test. Any other row goes to train only if no test person wrote the same text and the job has fewer than `most` rows there. Count the job only when you really add the row."]
+[[recall]]
+q = "Why do you split by person and not message by message?"
+a = "One person writes many messages that are alike. If they are on both sides, the test asks what the model has already seen."
+[[recall]]
+q = "Why must private data go out before the training?"
+a = "A trained model can repeat it word for word, and one person cannot simply be deleted from it afterwards."
+[[recall]]
+q = "95 of 100 examples have the job repair, and the model is right 95 times. Why is that not good news?"
+a = "A model that always says repair gets the same result. Look at each job on its own."

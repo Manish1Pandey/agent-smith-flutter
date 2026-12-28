@@ -1,0 +1,243 @@
+id = "s8-22"
+stage = 8
+title = "Facts that are linked"
+needs = "scripted"
+terms = ["knowledge graph", "breadth-first search"]
+problem = "From which town does the shade of Asha's lamp come? One note says which lamp she bought. Another says who made its shade. A third says where this firm works. The third note shares no word with the question, so a search by words cannot find it. We also tried the search by meaning from Stage 5. It put this note in fifth place of six."
+explain = """
+Some answers are in no single text. They come out only when you go from one fact to the next. Think of a detective with a wall of photos and strings. No photo solves the case. The strings between them do.
+
+A knowledge graph is this wall in your program. Each fact has three parts: a name, a link, and another name. `Asha`, `bought`, `Luna` is one fact. `Luna`, `has a shade made by`, `Rao Glass` is the next one. The two hang together because the name Luna is in both. Keep the source with every fact, so that people can check it.
+
+To answer the question, start at Asha and walk. One step brings all facts that contain Asha. The names in these facts take you one step further. This walk, all near facts first and then those further away, is called breadth-first search. A list of names that you already know keeps you from walking in circles. A limit of steps keeps the result small: in a real graph, a few steps can reach nearly everything.
+
+The model has two jobs here. Before anybody asks, it reads each text and writes down its facts. Later it gets the facts from your walk and writes the answer. The walk itself is ordinary code.
+
+The first job is the weak point. We gave the six sentences of the example to `qwen3:8b`. With the short request from the code, not one fact came back in the form we asked for. Then we listed the only three links it may use and gave an example. Now 5 of 6 were right, and one was turned round: Rao Glass has a shade made by Luna. A wrong fact stays in the graph and spoils every walk that crosses it. In the example here, the replies are scripted.
+
+So when is it worth the work? When many questions go over several links, or ask for everything that hangs on one thing: who should know that Rao Glass is closed? In three other cases, do without a graph. When your data is already in tables, ask the database as in Stage 5, and you need no model to find facts. When a question needs one text, plain search is enough. And for a question of two steps now and then, an agent that searches twice is cheaper than a graph that somebody must keep up to date.
+"""
+picture = ["texts", "a model writes facts: name, link, name", "stored with their sources", "start at a name, walk a few steps", "the facts on the way go to the model"]
+change = "In the walk from Asha, change 3 to 2. The firm is found, but not its town. No error tells you that the answer was one step further away."
+[predict]
+question = "You walk 2 steps from Rao Glass, and links can be walked in both directions. Which customer is found?"
+options = ["Asha and Ravi", "Only Asha", "Nobody, because no fact says that Rao Glass has customers"]
+answer = 1
+why = "Rao Glass made the shade of the Luna, and Asha bought the Luna. Ravi bought another lamp, the Sol. No chain of links joins it with Rao Glass, however far you walk."
+[run]
+code = '''
+import json
+import re
+from scripted import ScriptedModel
+
+TEXTS = {"order-7.txt": "Asha bought the lamp Luna.", "order-8.txt": "Ravi bought the lamp Sol.", "luna.txt": "The shade of the Luna is made by Rao Glass.",
+         "sol.txt": "The shade of the Sol is made by Paper House.", "rao.txt": "Rao Glass has its workshop in Nagpur.", "paper.txt": "Paper House has its workshop in Pune."}
+# What a model replies when it is asked for the facts of each text:
+model = ScriptedModel(replies=['[["Asha", "bought", "Luna"]]', '[["Ravi", "bought", "Sol"]]', '[["Luna", "has a shade made by", "Rao Glass"]]',
+                               '[["Sol", "has a shade made by", "Paper House"]]', '[["Rao Glass", "works in", "Nagpur"]]', '[["Paper House", "works in", "Pune"]]'])
+
+facts = []                                              # the knowledge graph: (from, link, to, source)
+for source, text in TEXTS.items():
+    reply = model.invoke(f"Write the facts of this text as a JSON list of [from, link, to]: {text}")
+    for start, link, end in json.loads(reply.content):
+        facts.append((start, link, end, source))
+print("facts:", len(facts), "| calls of the model:", len(model.seen))
+
+def around(name, steps):
+    """All facts that you reach from a name, in at most so many steps. A link can be walked in both directions."""
+    known, found = {name}, []
+    for step in range(1, steps + 1):
+        reached = set()
+        for fact in facts:
+            start, link, end, source = fact
+            if fact not in found and (start in known or end in known):
+                found.append(fact)
+                reached.update([start, end])            # both ends are now known, but only for the next step
+                print(f"   step {step}: {start} {link} {end}  [{source}]")
+        known |= reached                                # |= puts all names of the second set into the first
+    return found
+
+question = "From which town does the shade of Asha's lamp come?"
+print("\n" + question)
+asked = set(re.findall(r"\w+", question.lower())) - {"the", "of", "does", "which", "from", "come", "s"}
+for source, text in TEXTS.items():
+    print("   shared words:", len(asked & set(re.findall(r"\w+", text.lower()))), "|", text)      # & keeps what is in both sets
+
+print("\nwalking from Asha, 3 steps:")
+around("Asha", 3)
+print("\nRao Glass closes for a month. Who should know? Walking from Rao Glass, 2 steps:")
+around("Rao Glass", 2)
+'''
+[break]
+code = '''
+facts = [("Asha", "bought", "Luna"), ("Luna", "has a shade made by", "Rao Glass Ltd."), ("Rao Glass", "works in", "Nagpur")]      # from three texts
+
+place = "Asha"
+for step in range(3):
+    following = [end for start, link, end in facts if start == place]
+    if not following:
+        break
+    place = following[0]
+print("the shade comes from:", place)
+'''
+expect = "WrongResult"
+shows = "the shade comes from: Rao Glass Ltd."
+why = "Two texts write the same firm in two ways, so the chain is cut and nobody notices. For the program, Rao Glass and Rao Glass Ltd. are two firms. Bring names into one form before you store them, and keep a list of other spellings. The opposite mistake is just as bad: two people called Asha become one."
+[exercise]
+task = """
+Write a class Facts. `Facts(model)` starts with an empty graph.
+
+`read(source, text)` asks the model once for the facts of one text. The text must be in the call. The model should reply with a JSON list such as `[["Asha", "bought", "Luna"]]`. Store each fact with its source. Leave out every entry that is not a list of three texts, or has an empty text. If the whole reply is not such a list, store nothing. Return how many new facts were stored. A fact that you already have is not stored again, also when it comes from another source: the first source stays.
+
+Names are often written differently. Two names are the same when they differ only in capital letters, in spaces at both ends, or in the word The at the start. So `the luna `, `Luna` and `The Luna` are one name. Two facts are the same when both names and the link are the same.
+
+`path(start, goal, most=4)` finds the shortest way from one name to another, over at most `most` facts. A link can be walked in both directions. Return the facts on the way in order, each as `{"fact": "Asha bought Luna", "source": "order-7.txt"}`, with the words as the model wrote them. If there is no such way, return an empty list. If start and goal are the same name, return an empty list too. The graph can have circles, and path must always end.
+"""
+starter = '''
+import json
+
+class Facts:
+    def __init__(self, model):
+        self.model = model
+        self.facts = []
+
+    def read(self, source, text):
+        reply = self.model.invoke(f"Write the facts of this text as a JSON list of [name, link, name]: {text}")
+        for start, link, end in json.loads(reply.content):
+            self.facts.append((start, link, end, source))
+        return len(self.facts)
+
+    def path(self, start, goal, most=4):
+        return []
+
+# Try it:
+from scripted import ScriptedModel
+graph = Facts(ScriptedModel(replies=['[["Asha", "bought", "Luna"]]', '[["The Luna", "has a shade made by", "Rao Glass"]]']))
+print(graph.read("order-7.txt", "Asha bought the lamp Luna."))
+print(graph.read("luna.txt", "The shade of the Luna is made by Rao Glass."))
+print(graph.path("Asha", "Rao Glass"))
+'''
+solution = '''
+import json
+
+def plain(name):
+    """One form for a name: small letters, no outside spaces, no The at the start."""
+    return name.strip().lower().removeprefix("the ").strip()
+
+class Facts:
+    """Facts from texts, and the ways between their names."""
+
+    def __init__(self, model):
+        self.model = model
+        self.facts = []
+
+    def read(self, source, text):
+        reply = self.model.invoke(f"Write the facts of this text as a JSON list of [name, link, name]: {text}")
+        try:
+            entries = json.loads(reply.content)
+        except ValueError:
+            return 0
+        if not isinstance(entries, list):
+            return 0
+        known = {(plain(s), link.strip(), plain(e)) for s, link, e, _ in self.facts}
+        new = 0
+        for entry in entries:
+            if not isinstance(entry, list) or len(entry) != 3 or not all(isinstance(x, str) and x.strip() for x in entry):
+                continue
+            start, link, end = entry
+            key = (plain(start), link.strip(), plain(end))
+            if key not in known:
+                known.add(key)
+                self.facts.append((start, link, end, source))
+                new += 1
+        return new
+
+    def path(self, start, goal, most=4):
+        start, goal = plain(start), plain(goal)
+        if start == goal:
+            return []
+        seen, ways = {start}, [(start, [])]           # each way: the name it has reached, and the facts so far
+        for step in range(most):
+            longer = []
+            for name, way in ways:
+                for s, link, e, source in self.facts:
+                    if name not in (plain(s), plain(e)):
+                        continue
+                    other = plain(e) if plain(s) == name else plain(s)
+                    if other in seen:
+                        continue
+                    seen.add(other)
+                    new_way = way + [{"fact": f"{s} {link} {e}", "source": source}]
+                    if other == goal:
+                        return new_way
+                    longer.append((other, new_way))
+            ways = longer
+        return []
+'''
+tests = '''
+import json
+from scripted import ScriptedModel
+Facts = ns["Facts"]
+def make(*batches):
+    """A graph from lists of facts, and what read returned for each."""
+    g = Facts(ScriptedModel(replies=[b if isinstance(b, str) else json.dumps(b) for b in batches]))
+    counts = []
+    for i, b in enumerate(batches):
+        try:
+            counts.append(g.read(f"t{i}.txt", f"text number {i}"))
+        except Exception as e:
+            raise AssertionError(f"The model replied {b!r}. read should not stop, but it stopped with {type(e).__name__}: {e}")
+    return g, counts
+def way(g, start, goal, **more):
+    try:
+        got = g.path(start, goal, **more)
+    except Exception as e:
+        raise AssertionError(f"path({start!r}, {goal!r}) stopped with {type(e).__name__}: {e}")
+    assert isinstance(got, list) and all(isinstance(f, dict) and set(f) == {"fact", "source"} for f in got), f"path should return a list of dictionaries with fact and source. It returned {got!r}."
+    return [(f["fact"], f["source"]) for f in got]
+
+g, counts = make([["Asha", "bought", "Luna"]], [["Luna", "has a shade made by", "Rao Glass"], ["Luna", "takes", "9 watts"]], [["Rao Glass", "works in", "Nagpur"]], [["Ravi", "bought", "Sol"]])
+assert counts == [1, 2, 1, 1], f"read should return the number of new facts of this one text. Four texts with 1, 2, 1 and 1 facts gave {counts}."
+sent = [str(m[-1].content) for m in g.model.seen]
+assert len(sent) == 4 and all(f"text number {i}" in s for i, s in enumerate(sent)), f"read should ask the model once for each text, and the text must be in the call. The calls were {sent}."
+A, B, C = ("Asha bought Luna", "t0.txt"), ("Luna has a shade made by Rao Glass", "t1.txt"), ("Rao Glass works in Nagpur", "t2.txt")
+got = way(g, "Asha", "Nagpur")
+assert got == [A, B, C], f"From Asha to Nagpur there are three facts, in this order: {[A, B, C]}. path gave {got}."
+got = way(g, "Nagpur", "Asha")
+assert got == [C, B, A], f"A link can be walked in both directions. From Nagpur to Asha the same three facts come in the other order. path gave {got}."
+got = way(g, "Asha", "Nagpur", most=3)
+assert got == [A, B, C], f"With most=3 the way of three facts is allowed. path gave {got}."
+got = way(g, "Asha", "Nagpur", most=2)
+assert got == [], f"With most=2 the way of three facts is too long, so the list should be empty. path gave {got}."
+assert way(g, "Asha", "Ravi") == [], "No link leads from Asha to Ravi, so the list should be empty."
+assert way(g, "Asha", "Meera") == [] and way(g, "asha", "Asha") == [], "An unknown name, or the same name twice, should give an empty list."
+
+g, counts = make([["Asha", "bought", "The Luna"]], [[" luna", "is made by", "Rao Glass"], ["the luna ", "is made by", "rao glass"]], [["ASHA", "bought", "Luna"], ["Asha", "returned", "Luna"]])
+assert counts == [1, 1, 1], f"'The Luna', ' luna' and 'the luna ' are one name. So the second text has 1 new fact, and the third text too: only the link returned is new. read gave {counts}."
+got = way(g, "the ASHA", "Rao Glass")
+assert len(got) == 2 and got[0][1] == "t0.txt" and got[1][1] == "t1.txt", f"The names are written in different ways, but they are the same. The way has 2 facts, from t0.txt and t1.txt. path gave {got}."
+assert got[0][0] == "Asha bought The Luna", f"The words of a fact should stay as the model wrote them: 'Asha bought The Luna'. path gave {got[0][0]!r}."
+g, _ = make([["Theo", "knows", "Mina"], ["o", "knows", "Zed"]])
+assert way(g, "Theo", "Zed") == [], "Only the whole word The is left out. Theo is not the same name as o."
+
+g, counts = make("I found no facts.", '{"facts": 1}', [["Asha", "bought"], "Asha", ["Asha", "bought", 7], ["Asha", "", "Luna"], ["Asha", "bought", "Sol"]], [], "null")
+assert counts == [0, 0, 1, 0, 0], f"Replies that do not fit store nothing, and in the third reply only the last entry has three texts, none of them empty. read gave {counts}."
+
+long_way = [["a", "to", "b"], ["b", "to", "c"], ["c", "to", "d"], ["d", "to", "a"], ["d", "to", "e"], ["b", "to", "x"], ["x", "to", "b"]]
+g, _ = make(long_way)
+got = [f for f, _ in way(g, "a", "e")]
+assert got == ["d to a", "d to e"], f"This graph has a circle: a, b, c, d and back to a. The shortest way from a to e goes over d, with 2 facts. path gave {got}."
+assert way(g, "a", "nobody", most=50) == [], "In a graph with circles, path must end and give an empty list when there is no way."
+g, _ = make([[f"n{i}", "to", f"n{i + 1}"] for i in range(6)])
+assert len(way(g, "n0", "n4")) == 4 and way(g, "n0", "n5") == [], "most is 4 if nobody says otherwise. A way of 4 facts is found, and one of 5 is not."
+'''
+hints = ["Write a small function that brings a name into one form, and compare names only through it. Keep the words of the model for the output.", "For path, keep a list of ways. Each way remembers the name it has reached and the facts so far. In each step, make every way longer by one fact, and remember all names that you have seen.", "In one step: for each way and each fact, check if the reached name is one of its two ends. The other end is the next name. Skip it if you have seen it. If it is the goal, return way + [this fact] at once: the first way that arrives is the shortest."]
+[[recall]]
+q = "Which questions need linked facts and not only a better search?"
+a = "Those whose answer is in no single text, because you must go from one fact to the next, or collect all that hangs on one thing."
+[[recall]]
+q = "Why must names be brought into one form?"
+a = "The links hang on equal names. If one text writes a firm in another way, the chain is cut, and no error appears."
+[[recall]]
+q = "Name one reason not to build a knowledge graph."
+a = "One text is enough for most questions, or the data is already in tables, or nobody has time to check the facts and keep them up to date."

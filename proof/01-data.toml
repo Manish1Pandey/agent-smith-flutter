@@ -1,0 +1,113 @@
+id = "data"
+name = "Work through a list of records"
+lessons = ["s0-04", "s0-05", "s0-06", "s0-07"]
+
+[a]
+task = '''
+A shop has a list of orders. Each order is a dictionary such as `{"who": "asha", "amount": 40}`.
+
+Write `total_per_person(orders)`. It returns a dictionary with each name and the sum of that person's amounts. An order with an amount below 10 does not count, and a person with only such orders does not appear. An empty list gives an empty dictionary.
+'''
+starter = '''
+def total_per_person(orders):
+    return {}
+'''
+solution = '''
+def total_per_person(orders):
+    totals = {}
+    for order in orders:
+        if order["amount"] >= 10:
+            totals[order["who"]] = totals.get(order["who"], 0) + order["amount"]
+    return totals
+'''
+tests = '''
+f = ns["total_per_person"]
+for given, want in [
+    ([{"who": "asha", "amount": 40}, {"who": "ben", "amount": 15}, {"who": "asha", "amount": 25}], {"asha": 65, "ben": 15}),
+    ([{"who": "ben", "amount": 9}, {"who": "ben", "amount": 10}, {"who": "cara", "amount": 3}], {"ben": 10}),
+    ([], {}),
+]:
+    got = f([dict(x) for x in given])
+    assert got == want, f"{given} should give {want}. It gave {got}."
+'''
+wrong = [
+'''
+def total_per_person(orders):
+    totals = {}
+    for order in orders:
+        if order["amount"] > 10:
+            totals[order["who"]] = totals.get(order["who"], 0) + order["amount"]
+    return totals
+''',
+'''
+def total_per_person(orders):
+    totals = {}
+    for order in orders:
+        if order["amount"] >= 10:
+            totals[order["who"]] = order["amount"]
+    return totals
+''',
+'''
+def total_per_person(orders):
+    totals = {}
+    for order in orders:
+        if order["amount"] >= 10 or True:
+            totals[order["who"]] = totals.get(order["who"], 0) + order["amount"]
+    return totals
+''',
+]
+
+[b]
+task = '''
+A sports club has a list of training visits. Each visit is a dictionary such as `{"member": "omar", "minutes": 45}`.
+
+Write `minutes_per_member(visits)`. It returns a dictionary with each name and the sum of that member's minutes. A visit with fewer than 20 minutes does not count, and a member with only such visits does not appear. An empty list gives an empty dictionary.
+'''
+starter = '''
+def minutes_per_member(visits):
+    return {}
+'''
+solution = '''
+def minutes_per_member(visits):
+    totals = {}
+    for visit in visits:
+        if visit["minutes"] >= 20:
+            totals[visit["member"]] = totals.get(visit["member"], 0) + visit["minutes"]
+    return totals
+'''
+tests = '''
+f = ns["minutes_per_member"]
+for given, want in [
+    ([{"member": "omar", "minutes": 45}, {"member": "lin", "minutes": 30}, {"member": "omar", "minutes": 20}], {"omar": 65, "lin": 30}),
+    ([{"member": "lin", "minutes": 19}, {"member": "lin", "minutes": 20}, {"member": "eva", "minutes": 3}], {"lin": 20}),
+    ([], {}),
+]:
+    got = f([dict(x) for x in given])
+    assert got == want, f"{given} should give {want}. It gave {got}."
+'''
+wrong = [
+'''
+def minutes_per_member(visits):
+    totals = {}
+    for visit in visits:
+        if visit["minutes"] > 20:
+            totals[visit["member"]] = totals.get(visit["member"], 0) + visit["minutes"]
+    return totals
+''',
+'''
+def minutes_per_member(visits):
+    totals = {}
+    for visit in visits:
+        if visit["minutes"] >= 20:
+            totals[visit["member"]] = visit["minutes"]
+    return totals
+''',
+'''
+def minutes_per_member(visits):
+    totals = {}
+    for visit in visits:
+        if visit["minutes"] >= 20 or True:
+            totals[visit["member"]] = totals.get(visit["member"], 0) + visit["minutes"]
+    return totals
+''',
+]

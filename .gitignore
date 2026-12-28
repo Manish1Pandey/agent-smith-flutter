@@ -1,0 +1,10 @@
+.venv/
+.setup/
+/data/
+/models/
+__pycache__/
+.pytest_cache/
+.env
+.DS_Store
+setup-windows.log
+.asked-restart

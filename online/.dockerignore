@@ -1,0 +1,10 @@
+# Everything is left out, except what the app needs to run. A new file with a secret is then left out too.
+*
+!requirements.txt
+!settings.py
+!models.py
+!agent.py
+!limits.py
+!memory.py
+!app.py
+!page

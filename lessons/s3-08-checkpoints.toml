@@ -1,0 +1,193 @@
+id = "s3-08"
+stage = 3
+title = "Saving after every step"
+needs = "nothing"
+terms = ["checkpoint", "super-step"]
+problem = "A job has five steps, and step four fails because the network is down. You start again. Step two sends the customer a second email."
+explain = """
+A checkpointer saves the state after every step. Each saved copy is a checkpoint. You used one for chats. Now see what else it gives you.
+
+`graph.get_state(settings)` shows the newest checkpoint. `.values` is the state, and `.next` names the steps that are still to run. If .next is empty, the run is finished.
+
+When a step fails, everything before it is already saved. Call `graph.invoke(None, settings)` to continue. None means: no new input, carry on from where you were. The finished steps do not run again.
+
+If you send the input again instead, you start a new run from the beginning on the same thread.
+
+The step that failed does run again from its first line. If it did half its work before failing, that half is repeated. So keep steps small, with one outside action in each. Steps that run side by side form one round, called a super-step. If one of them fails, the finished ones are kept, and only the failed one runs again.
+"""
+picture = ["one: saved", "two: saved", "three: fails", "invoke(None): only three runs"]
+change = "Add `print(graph.get_state(settings).next)` as the last line. Before the second call it was ('send',), and now it is (), which means finished. Ask again each time: saved is a copy from the earlier moment and does not change."
+[predict]
+question = "Step three fails halfway, after sending an email. You continue with None. What happens to the email?"
+options = ["It is sent again", "LangGraph remembers that it was sent"]
+answer = 0
+why = "Only finished steps are saved. The failed step starts again from its first line."
+[run]
+code = '''
+from typing import TypedDict
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.graph import StateGraph, START, END
+
+class Job(TypedDict):
+    done: str
+
+ran = []
+network = {"up": False}
+
+def pack(state: Job):
+    ran.append("pack")
+    return {"done": "packed"}
+
+def send(state: Job):
+    ran.append("send")
+    if not network["up"]:
+        raise ConnectionError("network is down")
+    return {"done": "sent"}
+
+plan = StateGraph(Job)
+plan.add_node("pack", pack)
+plan.add_node("send", send)
+plan.add_edge(START, "pack")
+plan.add_edge("pack", "send")
+plan.add_edge("send", END)
+graph = plan.compile(checkpointer=InMemorySaver())
+settings = {"configurable": {"thread_id": "order-1"}}
+
+try:
+    graph.invoke({"done": ""}, settings)
+except ConnectionError as error:
+    print("stopped:", error)
+saved = graph.get_state(settings)
+print("saved:", saved.values, "| still to run:", saved.next)
+
+network["up"] = True
+print(graph.invoke(None, settings))
+print("steps that ran:", ran)
+'''
+[break]
+code = '''
+from typing import TypedDict
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.graph import StateGraph, START, END
+
+class Job(TypedDict):
+    order: str
+
+emails, tries = [], []
+
+def email(state: Job):
+    emails.append(state["order"])
+
+def ship(state: Job):
+    tries.append(1)
+    if len(tries) == 1:
+        raise ConnectionError("down")
+
+plan = StateGraph(Job)
+plan.add_node("email", email)
+plan.add_node("ship", ship)
+plan.add_edge(START, "email")
+plan.add_edge("email", "ship")
+plan.add_edge("ship", END)
+graph = plan.compile(checkpointer=InMemorySaver())
+settings = {"configurable": {"thread_id": "1"}}
+try:
+    graph.invoke({"order": "lamp"}, settings)
+except ConnectionError:
+    graph.invoke({"order": "lamp"}, settings)      # sends the input again
+print("emails sent:", len(emails))
+'''
+expect = "WrongResult"
+shows = "emails sent: 2"
+why = "Sending the input again began a new run, so the email step ran twice. invoke(None, settings) would have continued with ship only."
+[exercise]
+task = """
+Write `work(graph, start, thread, tries=3)`. graph has a checkpointer, and thread is text to use as the thread_id. It returns the final state.
+
+If this thread has an unfinished run, continue it. If its last run is finished, return the saved state without running anything. If the thread is new, begin with start.
+
+If a step raises a ConnectionError, continue from the checkpoint, and run at most tries times in all. If it still fails, let the ConnectionError go upwards. Other errors go upwards at once.
+"""
+starter = '''
+def work(graph, start, thread, tries=3):
+    settings = {"configurable": {"thread_id": thread}}
+    return graph.invoke(start, settings)
+'''
+solution = '''
+def work(graph, start, thread, tries=3):
+    """Run a job to its end without repeating finished steps."""
+    settings = {"configurable": {"thread_id": thread}}
+    for number in range(1, tries + 1):
+        saved = graph.get_state(settings)
+        if saved.created_at is not None and not saved.next:
+            return saved.values
+        try:
+            return graph.invoke(None if saved.next else start, settings)
+        except ConnectionError:
+            if number == tries:
+                raise
+'''
+tests = '''
+from typing import TypedDict
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.graph import StateGraph, START, END
+class Job(TypedDict):
+    n: int
+    out: str
+def make(fails, kind=ConnectionError):
+    ran, left = [], [fails]
+    def one(s):
+        ran.append("one")
+        return {"n": s["n"] + 1}
+    def two(s):
+        ran.append("two")
+        if left[0] > 0:
+            left[0] -= 1
+            raise kind("down")
+        return {"out": f"n={s['n']}"}
+    p = StateGraph(Job)
+    p.add_node("one", one); p.add_node("two", two)
+    p.add_edge(START, "one"); p.add_edge("one", "two"); p.add_edge("two", END)
+    return p.compile(checkpointer=InMemorySaver()), ran
+work = ns["work"]
+graph, ran = make(0)
+got = work(graph, {"n": 1}, "a")
+assert got == {"n": 2, "out": "n=2"}, f"A new job without problems should return the final state, {{'n': 2, 'out': 'n=2'}}. It returned {got}."
+got = work(graph, {"n": 1}, "a")
+assert ran == ["one", "two"], f"A finished job should not run again. The steps that ran: {ran}."
+assert got == {"n": 2, "out": "n=2"}, f"For a finished job, work should return the saved state, {{'n': 2, 'out': 'n=2'}}. It returned {got}."
+work(graph, {"n": 5}, "b")
+assert ran == ["one", "two"] * 2, f"Another thread should do its own work, so one and two should run again. The steps that ran in both threads: {ran}."
+graph, ran = make(2)
+try:
+    got = work(graph, {"n": 1}, "a")
+except ConnectionError:
+    raise AssertionError("The step failed twice and tries was 3, so the third try should succeed.")
+assert ran == ["one", "two", "two", "two"], f"The step one should run once, and two should run three times. They ran: {ran}."
+assert got == {"n": 2, "out": "n=2"}, f"After the third try, work should return the final state, {{'n': 2, 'out': 'n=2'}}. It returned {got}."
+graph, ran = make(3)
+try:
+    work(graph, {"n": 1}, "a", tries=2)
+except ConnectionError:
+    pass
+else:
+    raise AssertionError("After the last try, the ConnectionError should go upwards.")
+assert ran.count("two") == 2, f"tries was 2, but the step two ran {ran.count('two')} times."
+got = work(graph, {"n": 100}, "a")
+assert got == {"n": 2, "out": "n=2"} and ran.count("one") == 1, f"A later call should continue the unfinished job, not begin again. Got {got}, and the steps were {ran}."
+graph, ran = make(1, KeyError)
+try:
+    work(graph, {"n": 1}, "a")
+except KeyError:
+    pass
+else:
+    raise AssertionError("A KeyError should go upwards, but work returned as if nothing had happened.")
+assert ran.count("two") == 1, "Only a ConnectionError should be tried again."
+'''
+hints = ["Before each try, look at the saved state. It tells you which of the three cases you are in.", "saved.next has something in it when a run is unfinished. saved.created_at is None when the thread has never been used.", "graph.invoke(None if saved.next else start, settings) covers both ways to run. In the except part, use raise alone when this was the last try."]
+[[recall]]
+q = "How do you continue a run that failed?"
+a = "Call invoke with None as the input and the same thread_id."
+[[recall]]
+q = "Which work is repeated after a failure?"
+a = "The step that failed, from its first line. Finished steps are not repeated."

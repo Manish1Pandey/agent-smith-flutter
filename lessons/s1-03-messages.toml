@@ -1,0 +1,106 @@
+id = "s1-03"
+stage = 1
+title = "The model forgets everything"
+needs = "scripted"
+terms = ["system message"]
+problem = "You tell the model your name, and it replies politely. In the next question you ask for your name, and it has no idea. Nothing is broken. This is how models work."
+explain = """
+A model starts fresh on every call. It sees only what you send this time. A chat app seems to remember because it sends the whole conversation again with each question.
+
+So a conversation is a list of messages, and each one has a role. A system message holds your instructions to the model. A human message is what the person said. An AI message is what the model replied.
+
+You can write each one as a pair: `("human", "My name is Asha")`. The reply must be added to the list as well, or the model will not know what it said before.
+
+The model here replies from a script. `model.seen` shows exactly what was sent to it each time, which is what matters.
+"""
+picture = ["system: be brief", "human: I am Asha", "ai: Hello Asha", "human: what is my name?"]
+change = "Remove the line that adds the reply to chat, and run it again. The second call no longer contains what the model said."
+[predict]
+question = "How many messages does the model receive on the second call?"
+options = ["1, only the new question", "4, the whole conversation"]
+answer = 1
+why = "The program sends the full list each time. That list is the only memory there is."
+[run]
+code = '''
+from scripted import ScriptedModel
+
+model = ScriptedModel(replies=["Hello Asha.", "Your name is Asha."])
+
+chat = [("system", "Be brief."), ("human", "My name is Asha.")]
+reply = model.invoke(chat)
+chat.append(reply)
+
+chat.append(("human", "What is my name?"))
+print(model.invoke(chat).content)
+
+for number, messages in enumerate(model.seen, start=1):   # enumerate also counts
+    # [m.type for m in messages] is a loop in one line: it makes a list with the type of every message
+    print("call", number, "received", [m.type for m in messages])
+'''
+[break]
+code = '''
+from scripted import ScriptedModel
+
+model = ScriptedModel(replies=["Hello Asha.", "I do not know your name."])
+model.invoke([("human", "My name is Asha.")])
+print(model.invoke([("human", "What is my name?")]).content)
+print("second call received", len(model.seen[1]), "message")
+'''
+expect = "WrongResult"
+shows = "second call received 1 message"
+why = "There is no error, which makes this easy to miss. The second call sent only the new question, so the name was never there to find."
+[exercise]
+task = "Write a class Chat. `Chat(model, rules)` starts a conversation with rules as the system message. `send(text)` adds the person's message, calls the model with the whole conversation, stores the reply, and returns the reply's words. If the model call fails, the error should continue upwards, but the person's message must not stay in the conversation."
+starter = '''
+class Chat:
+    def __init__(self, model, rules):
+        self.model = model
+        self.messages = [("system", rules)]
+
+    def send(self, text):
+        return self.model.invoke([("human", text)]).content
+'''
+solution = '''
+class Chat:
+    """A conversation that sends its whole history each time."""
+
+    def __init__(self, model, rules):
+        self.model = model
+        self.messages = [("system", rules)]
+
+    def send(self, text):
+        trial = self.messages + [("human", text)]
+        reply = self.model.invoke(trial)
+        self.messages = trial + [reply]
+        return reply.content
+'''
+tests = '''
+from scripted import ScriptedModel
+model = ScriptedModel(replies=["one", "two"])
+chat = ns["Chat"](model, "Be kind.")
+assert chat.send("first") == "one", "send should return the reply's words."
+assert chat.send("second") == "two", "The second reply is wrong."
+kinds = [m.type for m in model.seen[1]]
+assert kinds == ["system", "human", "ai", "human"], f"The second call should receive system, human, ai, human. It received {kinds}."
+assert [m.content for m in model.seen[1]] == ["Be kind.", "first", "one", "second"], "The messages are there, but the words are wrong or out of order."
+try:
+    chat.send("third")
+except Exception:
+    pass
+else:
+    raise AssertionError("The model failed, but send hid the error.")
+model.replies.append("three")
+chat.send("again")
+sent = [m.content for m in model.seen[-1]]
+assert "third" not in sent, "A message from a failed call stayed in the conversation."
+other = ns["Chat"](ScriptedModel(replies=["x"]), "Hi")
+other.send("mine")
+assert "first" not in [m.content for m in other.model.seen[0]], "Two chats share their messages."
+'''
+hints = ["Keep one list for the whole conversation, and send all of it each time.", "Build the longer list first, without storing it. Store it only after the model has answered.", "self.messages + [new] makes a new list and leaves the old one alone, so a failure changes nothing."]
+[[recall]]
+q = "How does a chat app seem to remember?"
+a = "It sends the whole conversation again with each question."
+[[recall]]
+q = "Why must you store the model's reply too?"
+a = "The model has no record of what it said. It sees only what you send."

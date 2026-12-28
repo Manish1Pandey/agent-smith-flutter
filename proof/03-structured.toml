@@ -1,0 +1,211 @@
+id = "structured"
+name = "Check what a model wrote before using it"
+lessons = ["s1-07"]
+
+[a]
+task = '''
+A model was asked to answer in JSON, but you cannot trust it to do so.
+
+Write `read_order(text)`. A good text holds an object with `item`, a text, and `count`, a whole number from 1 to 20. For a good text return a dictionary with exactly those two. For anything else return None: text that is not JSON, a missing part, a number outside the limits. Your function must never raise an error.
+'''
+starter = '''
+def read_order(text):
+    return None
+'''
+solution = '''
+from pydantic import BaseModel, Field, ValidationError
+
+class Order(BaseModel):
+    item: str
+    count: int = Field(ge=1, le=20)
+
+def read_order(text):
+    try:
+        return Order.model_validate_json(text).model_dump()
+    except ValidationError:
+        return None
+'''
+tests = '''
+f = ns["read_order"]
+for given, want in [
+    ('{"item": "lamp", "count": 2}', {"item": "lamp", "count": 2}),
+    ('{"item": "lamp", "count": 20, "note": "soon"}', {"item": "lamp", "count": 20}),
+    ('{"item": "lamp", "count": 0}', None), ('{"item": "lamp", "count": 21}', None), ('{"item": "lamp"}', None), ('{"count": 3}', None),
+    ('{"item": "lamp", "count": "many"}', None), ("Sure! Here is your order.", None), ("", None), ("[]", None),
+    ('{"item": "lamp", "count": 2.5}', None), ('{"item": 5, "count": 2}', None), ("null", None), ("5", None),
+]:
+    try:
+        got = f(given)
+    except Exception as error:
+        raise AssertionError(f"{given!r} should give {want}, but your function raised {type(error).__name__}.")
+    assert got == want, f"{given!r} should give {want}. It gave {got}."
+'''
+wrong = [
+'''
+from pydantic import BaseModel, Field, ValidationError
+
+class Order(BaseModel):
+    item: str
+    count: int = Field(ge=0, le=20)
+
+def read_order(text):
+    try:
+        return Order.model_validate_json(text).model_dump()
+    except ValidationError:
+        return None
+''',
+'''
+from pydantic import BaseModel, Field, ValidationError
+
+class Order(BaseModel):
+    item: str
+    count: int = Field(ge=1)
+
+def read_order(text):
+    try:
+        return Order.model_validate_json(text).model_dump()
+    except ValidationError:
+        return None
+''',
+'''
+from pydantic import BaseModel, Field, ValidationError
+
+class Order(BaseModel):
+    item: str = ""
+    count: int = Field(ge=1, le=20)
+
+def read_order(text):
+    try:
+        return Order.model_validate_json(text).model_dump()
+    except ValidationError:
+        return None
+''',
+'''
+import json
+
+def read_order(text):
+    try:
+        data = json.loads(text)
+        if 1 <= data["count"] <= 20:
+            return {"item": data["item"], "count": data["count"]}
+    except (ValueError, KeyError, TypeError):
+        pass
+    return None
+''',
+'''
+import json
+
+def read_order(text):
+    try:
+        data = json.loads(text)
+    except ValueError:
+        return None
+    if "item" not in data or "count" not in data or type(data["item"]) is not str or type(data["count"]) is not int or not 1 <= data["count"] <= 20:
+        return None
+    return {"item": data["item"], "count": data["count"]}
+''',
+]
+
+[b]
+task = '''
+A model was asked to answer in JSON, but you cannot trust it to do so.
+
+Write `read_booking(text)`. A good text holds an object with `city`, a text, and `nights`, a whole number from 1 to 30. For a good text return a dictionary with exactly those two. For anything else return None: text that is not JSON, a missing part, a number outside the limits. Your function must never raise an error.
+'''
+starter = '''
+def read_booking(text):
+    return None
+'''
+solution = '''
+from pydantic import BaseModel, Field, ValidationError
+
+class Booking(BaseModel):
+    city: str
+    nights: int = Field(ge=1, le=30)
+
+def read_booking(text):
+    try:
+        return Booking.model_validate_json(text).model_dump()
+    except ValidationError:
+        return None
+'''
+tests = '''
+f = ns["read_booking"]
+for given, want in [
+    ('{"city": "Pune", "nights": 2}', {"city": "Pune", "nights": 2}),
+    ('{"city": "Pune", "nights": 30, "note": "soon"}', {"city": "Pune", "nights": 30}),
+    ('{"city": "Pune", "nights": 0}', None), ('{"city": "Pune", "nights": 31}', None), ('{"city": "Pune"}', None), ('{"nights": 3}', None),
+    ('{"city": "Pune", "nights": "many"}', None), ("Sure! Here is your booking.", None), ("", None), ("[]", None),
+    ('{"city": "Pune", "nights": 2.5}', None), ('{"city": 5, "nights": 2}', None), ("null", None), ("5", None),
+]:
+    try:
+        got = f(given)
+    except Exception as error:
+        raise AssertionError(f"{given!r} should give {want}, but your function raised {type(error).__name__}.")
+    assert got == want, f"{given!r} should give {want}. It gave {got}."
+'''
+wrong = [
+'''
+from pydantic import BaseModel, Field, ValidationError
+
+class Booking(BaseModel):
+    city: str
+    nights: int = Field(ge=0, le=30)
+
+def read_booking(text):
+    try:
+        return Booking.model_validate_json(text).model_dump()
+    except ValidationError:
+        return None
+''',
+'''
+from pydantic import BaseModel, Field, ValidationError
+
+class Booking(BaseModel):
+    city: str
+    nights: int = Field(ge=1)
+
+def read_booking(text):
+    try:
+        return Booking.model_validate_json(text).model_dump()
+    except ValidationError:
+        return None
+''',
+'''
+from pydantic import BaseModel, Field, ValidationError
+
+class Booking(BaseModel):
+    city: str = ""
+    nights: int = Field(ge=1, le=30)
+
+def read_booking(text):
+    try:
+        return Booking.model_validate_json(text).model_dump()
+    except ValidationError:
+        return None
+''',
+'''
+import json
+
+def read_booking(text):
+    try:
+        data = json.loads(text)
+        if 1 <= data["nights"] <= 30:
+            return {"city": data["city"], "nights": data["nights"]}
+    except (ValueError, KeyError, TypeError):
+        pass
+    return None
+''',
+'''
+import json
+
+def read_booking(text):
+    try:
+        data = json.loads(text)
+    except ValueError:
+        return None
+    if "city" not in data or "nights" not in data or type(data["city"]) is not str or type(data["nights"]) is not int or not 1 <= data["nights"] <= 30:
+        return None
+    return {"city": data["city"], "nights": data["nights"]}
+''',
+]

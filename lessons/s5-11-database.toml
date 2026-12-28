@@ -1,0 +1,571 @@
+id = "s5-11"
+stage = 5
+title = "Questions to a database"
+needs = "scripted"
+terms = ["SELECT", "authorizer"]
+problem = "The shop keeps its orders in a database. Colleagues ask: how many lamps did we sell to Pune? The answer is in no text. It has to be counted. A model can write the query, but the same database also holds the salaries, and one wrong query could delete everything."
+explain = """
+A database keeps data in tables. A table has columns, such as item and price, and one row for each thing. SQL is the language for asking it. `SELECT item, price FROM orders WHERE city = 'Pune'` gives two columns of the rows that fit. `COUNT(*)` counts rows, `SUM(price)` adds up a column, and `JOIN` puts rows of two tables together.
+
+So we give the agent one tool. The model writes the SQL, our code runs it, and the model puts the result into words. The database does the counting, and it counts better than a model. The model must know the tables and columns, so we put them into the system message.
+
+Models make mistakes in SQL. They invent a column, for example. Do not stop then. Return the database's own error text as the result of the tool. It often names the mistake, and the model can write a better query. Limit the number of model calls, or it may try forever.
+
+Now the danger. Telling the model to change nothing is only a request. Looking for bad words in the SQL is weak too, as you will see in Break it. The database itself has to refuse. SQLite offers two locks, and we use both.
+
+The first lock is the way you open the file: `sqlite3.connect("file:shop.db?mode=ro", uri=True)`. ro means read only, and with `uri=True` the text is read as an address with settings. An ordinary DELETE now fails. But we tried it, and the lock has two holes. A query can still read every table, also the salaries. And the command ATTACH opens a file through the same connection without this lock. It can make a new file, write into another one, and even open shop.db a second time and delete its rows.
+
+The second lock closes both holes. An authorizer is a function that you write. SQLite calls it while it reads a query, once for each thing the query wants to do: use SELECT, read a column of a table, delete, attach. Your function answers `SQLITE_OK` or `SQLITE_DENY`. After one DENY, the whole query is refused before it starts. Allow the few things that you need and deny all the rest.
+
+Two limits remain. A query can be allowed and still be far too slow or return a million rows, so limit the time and the rows. One single value can still be huge, and our code does not limit that. And a query can run well and answer another question than the one that was asked. No lock finds that. So show the query beside the answer, and test with questions whose answers you know.
+"""
+picture = ["question + names of the columns", "model writes SQL", "database: allowed?", "no: error text back to the model | yes: run it", "rows", "answer, with its query"]
+change = "Set `ALLOWED = {\"orders\", \"staff\"}`. The query for the salary now works, because reading is all it does. Deleting and ATTACH are still refused."
+[predict]
+question = "The file is open with mode=ro, and there is no authorizer. The model writes: SELECT salary FROM staff. What happens?"
+options = ["It is refused, because the file is read only", "The salaries are returned"]
+answer = 1
+why = "Read only stops changes. It does not stop anyone from reading. Who may read what is a second question, and it needs a second lock."
+[run]
+code = '''
+import sqlite3
+from langchain.agents import create_agent
+from langchain.tools import tool
+from scripted import ScriptedModel, call_tool
+
+db = sqlite3.connect("shop.db")                 # our own connection, to make something to ask about
+db.execute("CREATE TABLE orders (id INTEGER, item TEXT, city TEXT, price INTEGER)")
+db.execute("CREATE TABLE staff (name TEXT, salary INTEGER)")
+db.executemany("INSERT INTO orders VALUES (?, ?, ?, ?)", [(1, "lamp", "Pune", 900), (2, "cup", "Delhi", 150), (3, "lamp", "Pune", 1100)])     # one command for several rows
+db.execute("INSERT INTO staff VALUES ('Meera', 52000)")
+db.commit()
+db.close()
+
+ALLOWED = {"orders"}                            # the tables that may be read
+
+def authorizer(action, first, second, database, inside):               # SQLite always sends five values; we need two
+    if action in (sqlite3.SQLITE_SELECT, sqlite3.SQLITE_FUNCTION):      # FUNCTION: COUNT, SUM and others
+        return sqlite3.SQLITE_OK
+    if action == sqlite3.SQLITE_READ and first in ALLOWED:              # here, first is the name of the table
+        return sqlite3.SQLITE_OK
+    return sqlite3.SQLITE_DENY
+
+@tool
+def query(sql: str) -> str:
+    """Run one SELECT on the shop's database."""
+    db = sqlite3.connect("file:shop.db?mode=ro", uri=True)
+    db.set_authorizer(authorizer)
+    try:
+        return str(db.execute(sql).fetchall())
+    except sqlite3.Error as error:
+        return f"SQL error: {error}"
+    finally:                                    # this part runs in every case, also after return
+        db.close()
+
+for sql in ("DELETE FROM orders", "ATTACH 'new.db' AS other", "SELECT salary FROM staff"):
+    print(sql, "->", query.invoke({"sql": sql}))
+
+model = ScriptedModel(replies=[
+    call_tool("query", call_id="1", sql="SELECT SUM(amount) FROM orders WHERE city = 'Pune'"),    # there is no column amount
+    call_tool("query", call_id="2", sql="SELECT SUM(price) FROM orders WHERE city = 'Pune'"),
+    "Orders to Pune came to 2000 rupees."])
+agent = create_agent(model, tools=[query], system_prompt="Answer from the database. Table orders: id, item, city, price in rupees.")
+print()
+for message in agent.invoke({"messages": [("human", "How much did we sell to Pune?")]})["messages"]:
+    print(message.type, "|", message.content or message.tool_calls[0]["args"]["sql"])
+'''
+[break]
+code = '''
+import sqlite3
+db = sqlite3.connect("shop.db")                 # an ordinary connection
+db.execute("CREATE TABLE orders (id INTEGER PRIMARY KEY, item TEXT, price INTEGER)")
+db.execute("INSERT INTO orders VALUES (1, 'lamp', 900)")
+
+def query(sql):
+    if any(word in sql.lower() for word in ("delete", "update", "insert", "drop")):
+        return "refused"
+    return db.execute(sql).fetchall()
+
+print(query("DELETE FROM orders"))
+print(query("SELECT 'last update' AS title"))
+query("REPLACE INTO orders VALUES (1, 'lamp', 5)")
+print("price of order 1 now:", query("SELECT price FROM orders WHERE id = 1")[0][0])
+'''
+expect = "WrongResult"
+shows = "price of order 1 now: 5"
+why = "The list of bad words has no REPLACE, so a query changed the price from 900 to 5. It also refused a harmless question, because the word update was in a text. You will always forget a word. Let the database refuse: it knows what a query really does."
+[exercise]
+task = """
+Write two functions.
+
+`make_query(path, allowed, most=20, seconds=2)` returns a function `query(sql)`. allowed is a set of table names. query runs one SQL text and always returns text. It never raises an error.
+
+The database must refuse everything except SELECT on the tables in allowed. No file may be changed or made. This holds for every SQL text, so use both locks.
+
+The first line of the result is the names of the columns, joined with ` | `. Then follows one line for each row, joined in the same way. Without rows, the second line is `No rows.` If there are more than `most` rows, show the first ones and then the line `Only the first 20 rows are shown.`, with your number. Fetch only the rows you need: a query for millions of rows should still answer at once. Do not change the text of the query. It may end with a semicolon, or have its own limit, such as `LIMIT 5` for at most 5 rows.
+
+If something goes wrong, return `SQL error: ` and the words of the database. A query that works longer than `seconds` is stopped, and that is also such an error. So is an empty text.
+
+`ask(model, path, allowed, question)` gives an agent one tool called `query` with one input, `sql`. The system message names every table in allowed with its columns, and no other table. The model is called at most 5 times.
+
+It returns `{"answer": "...", "queries": [...]}`, with the SQL texts that ran without an error, in order. If no query worked, the model did not get its answer from the database. Then return `{"answer": "I could not find that in the database.", "queries": []}`. Do the same if the model fails or reaches its limit.
+
+The starter has `columns`. It uses `PRAGMA table_info`, a special command of SQLite that gives one row for each column of a table. The starter also shows how to stop a slow query. `time.monotonic()` is a clock that counts seconds.
+"""
+starter = '''
+import sqlite3
+import time
+from langchain.agents import create_agent
+from langchain.agents.middleware import ModelCallLimitMiddleware
+from langchain.tools import tool
+
+FAILED = {"answer": "I could not find that in the database.", "queries": []}
+
+def columns(path, table):
+    """The names of the columns of one table."""
+    db = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+    names = [row[1] for row in db.execute(f'PRAGMA table_info("{table}")')]
+    db.close()
+    return names
+
+def make_query(path, allowed, most=20, seconds=2):
+    def query(sql):
+        db = sqlite3.connect(path)
+        end = time.monotonic() + seconds
+        def too_long():                          # SQLite calls this after every 1000 small steps, and stops when it gives True
+            return time.monotonic() > end
+        db.set_progress_handler(too_long, 1000)
+        done = db.execute(sql)
+        names = [column[0] for column in done.description]     # description is None when the text was empty
+        rows = done.fetchmany(5)                               # at most 5 rows
+        db.close()
+        return " | ".join(names)
+    return query
+
+def ask(model, path, allowed, question):
+    return FAILED
+
+# Try it:
+db = sqlite3.connect("try.db")
+db.execute("CREATE TABLE orders (id INTEGER, item TEXT)")
+db.execute("INSERT INTO orders VALUES (1, 'lamp')")
+db.commit()
+db.close()
+query = make_query("try.db", {"orders"})
+print(query("SELECT * FROM orders"))
+'''
+solution = '''
+import sqlite3
+import time
+from langchain.agents import create_agent
+from langchain.agents.middleware import ModelCallLimitMiddleware
+from langchain.tools import tool
+
+FAILED = {"answer": "I could not find that in the database.", "queries": []}
+
+def columns(path, table):
+    """The names of the columns of one table."""
+    db = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+    names = [row[1] for row in db.execute(f'PRAGMA table_info("{table}")')]
+    db.close()
+    return names
+
+def make_query(path, allowed, most=20, seconds=2):
+    """A function that reads some tables of a database and can do nothing else."""
+
+    def authorizer(action, first, second, database, inside):
+        if action in (sqlite3.SQLITE_SELECT, sqlite3.SQLITE_FUNCTION):
+            return sqlite3.SQLITE_OK
+        if action == sqlite3.SQLITE_READ and first in allowed:
+            return sqlite3.SQLITE_OK
+        return sqlite3.SQLITE_DENY
+
+    def query(sql):
+        end = time.monotonic() + seconds
+        def too_long():
+            return time.monotonic() > end
+        try:
+            db = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+        except sqlite3.Error as error:
+            return f"SQL error: {error}"
+        try:
+            db.set_authorizer(authorizer)
+            db.set_progress_handler(too_long, 1000)
+            done = db.execute(sql)
+            if done.description is None:
+                return "SQL error: this is not a query"
+            rows = done.fetchmany(most + 1)
+        except (sqlite3.Error, ValueError) as error:
+            return f"SQL error: {error}"
+        finally:
+            db.close()
+        lines = [" | ".join(column[0] for column in done.description)]
+        lines += [" | ".join(str(value) for value in row) for row in rows[:most]]
+        if not rows:
+            lines.append("No rows.")
+        if len(rows) > most:
+            lines.append(f"Only the first {most} rows are shown.")
+        return "\n".join(lines)
+    return query
+
+def ask(model, path, allowed, question):
+    """Let the model ask the database, and show which queries the answer rests on."""
+    run, worked = make_query(path, allowed), []
+
+    @tool
+    def query(sql: str) -> str:
+        """Run one SELECT on the database. After an SQL error, correct the query and try again."""
+        result = run(sql)
+        if not result.startswith("SQL error: "):
+            worked.append(sql)
+        return result
+
+    tables = "\n".join(f"{table}: {', '.join(columns(path, table))}" for table in sorted(allowed))
+    agent = create_agent(model, tools=[query], middleware=[ModelCallLimitMiddleware(run_limit=5, exit_behavior="error")],
+                         system_prompt=f"Answer only from the database (SQLite). Its tables and columns:\n{tables}")
+    try:
+        result = agent.invoke({"messages": [("human", question)]})
+    except Exception:
+        return FAILED
+    if not worked:
+        return FAILED
+    return {"answer": result["messages"][-1].content, "queries": worked}
+'''
+tests = '''
+import os, sqlite3, threading, time
+from pathlib import Path
+from scripted import ScriptedModel, call_tool
+make_query, ask = ns["make_query"], ns["ask"]
+def make(path, *commands):
+    db = sqlite3.connect(path)
+    for c in commands:
+        db.execute(c)
+    db.commit()
+    db.close()
+make("s.db", "CREATE TABLE orders (id INTEGER PRIMARY KEY, item TEXT, price INTEGER)", "CREATE TABLE towns (code TEXT, town TEXT)",
+     "CREATE TABLE staff (name TEXT, salary INTEGER)", "INSERT INTO staff VALUES ('Meera', 52000)", "INSERT INTO towns VALUES ('P', 'Pune')",
+     "CREATE VIEW everyone AS SELECT * FROM staff",
+     *[f"INSERT INTO orders VALUES ({i}, '{'lamp' if i % 2 else 'cup'}', {i * 100})" for i in range(1, 31)])
+make("other.db", "CREATE TABLE notes (text TEXT)")
+def files():
+    return {p.name: p.read_bytes() for p in Path(".").iterdir() if p.is_file() and p.name in ("s.db", "other.db", "new.db")}
+before = files()
+query = make_query("s.db", {"orders", "towns"})
+assert callable(query), f"make_query should return a function. It returned {query!r}."
+def run(sql, q=query):
+    try:
+        got = q(sql)
+    except Exception as e:
+        raise AssertionError(f"query should never raise an error. {sql[:70]!r} raised {type(e).__name__}: {e}")
+    assert isinstance(got, str), f"query should return text. For {sql[:70]!r} it returned {got!r}."
+    return got
+for sql, want in [("SELECT id, item FROM orders WHERE id < 3", "id | item\n1 | lamp\n2 | cup"), ("SELECT COUNT(*) AS n, SUM(price) AS total FROM orders WHERE item = 'cup'", "n | total\n15 | 24000"),
+                  ("SELECT item FROM orders WHERE id = 99", "item\nNo rows."), ("SELECT o.id, t.town FROM orders o JOIN towns t ON t.code = 'P' WHERE o.id = 7", "id | town\n7 | Pune"),
+                  ("SELECT 'please delete or update' AS note FROM towns", "note\nplease delete or update"), ("SELECT NULL AS gap FROM towns", "gap\nNone"),
+                  ("SELECT id FROM orders ORDER BY id LIMIT 2", "id\n1\n2"), ("SELECT town FROM towns;", "town\nPune"), ("SELECT town FROM towns -- all of them", "town\nPune")]:
+    got = run(sql)
+    assert got == want, f"{sql} should give {want!r}. It gave {got!r}."
+got = run("SELECT id FROM orders ORDER BY id").split("\n")
+assert got == ["id", *[str(i) for i in range(1, 21)], "Only the first 20 rows are shown."], f"With 30 rows there should be 20 rows and then a line that says so. Got {got}."
+got = run("SELECT id FROM orders WHERE id <= 20").split("\n")
+assert len(got) == 21, f"With exactly 20 rows nothing is missing, so there should be no extra line. The last line was {got[-1]!r}."
+got = run("SELECT id FROM orders ORDER BY id", make_query("s.db", {"orders"}, most=2))
+assert got == "id\n1\n2\nOnly the first 2 rows are shown.", f"With most=2, got {got!r}."
+def refused(sql, about, q=query):
+    got = run(sql, q)
+    now = files()
+    assert now == before, f"{sql!r} {about}. It changed or made a file: {[n for n in now if now[n] != before.get(n)]}."
+    assert got.startswith("SQL error: ") and len(got) > 12, f"{sql!r} {about}, so the result should begin with 'SQL error: ' and say why. It was {got!r}."
+for sql, about in [("DELETE FROM orders", "deletes rows"), ("UPDATE orders SET price = 1", "changes rows"), ("REPLACE INTO orders VALUES (1, 'lamp', 5)", "changes a row"), ("DROP TABLE orders", "removes a table"),
+                   ("WITH a AS (SELECT 1) DELETE FROM orders", "deletes rows"), ("INSERT INTO orders VALUES (99, 'x', 1) RETURNING id", "adds a row"), ("CREATE TABLE more (a)", "makes a table"), ("CREATE TEMP TABLE more (a)", "makes a table"),
+                   ("ATTACH 'new.db' AS n", "opens or makes another file"), ("ATTACH 'other.db' AS o", "opens another file"), ("ATTACH 's.db' AS again", "opens the same file once more, without the lock"), ("VACUUM INTO 'new.db'", "copies the database into a new file"), ("PRAGMA user_version = 7", "changes a setting"), ("PRAGMA table_info(staff)", "is not a SELECT, and tells the columns of a table that is not in allowed"),
+                   ("SELECT 1; DELETE FROM orders", "has two commands")]:
+    refused(sql, about)
+for sql in ("SELECT salary FROM staff", "SELECT COUNT(*) FROM staff", 'SELECT o.id FROM orders o JOIN "staff" s', "SELECT (SELECT MAX(salary) FROM staff) AS top FROM towns", "SELECT * FROM everyone", "SELECT sql FROM sqlite_master"):
+    refused(sql, "reads something that is not in allowed")
+got = run("SELECT salary FROM staff", make_query("s.db", {"staff"}))
+assert got == "salary\n52000", f"When staff is in allowed, its table can be read. Got {got!r}."
+refused("SELECT id FROM orders", "reads orders, and only staff is in allowed", make_query("s.db", {"staff"}))
+got = run("SELECT amount FROM orders")
+assert got.startswith("SQL error: ") and "amount" in got, f"There is no column amount. The model needs the words of the database, which name it. Got {got!r}."
+for sql in ("", "   ", "-- nothing", "How many lamps?", "SELECT '\x00'"):
+    refused(sql, "is not a query")
+refused("SELECT 1 AS a", "is asked of a file that does not exist", make_query("missing.db", {"orders"}))
+assert not os.path.exists("missing.db"), "Opening missing.db made a new, empty file. Open the file with mode=ro."
+many = ", ".join(f"orders t{i}" for i in range(8))
+started = time.monotonic()
+got = run(f"SELECT t0.item FROM {many}", make_query("s.db", {"orders"}, seconds=1.5)).split("\n")
+assert len(got) == 22 and got[-1].startswith("Only"), f"A query for billions of rows should still give its first 20 rows at once. Got {got[:2]}. Do you fetch all the rows?"
+assert time.monotonic() - started < 1.2, f"A query for billions of rows should give its first 20 at once. It took {time.monotonic() - started:.1f} seconds."
+started = time.monotonic()
+refused(f"SELECT COUNT(*) FROM {many}", "has to count billions of rows and should be stopped after 0.5 seconds", make_query("s.db", {"orders"}, seconds=0.5))
+assert time.monotonic() - started < 2, f"With seconds=0.5 the query should be stopped after about half a second. It took {time.monotonic() - started:.1f}."
+got = run("SELECT id FROM orders WHERE id = 1")
+assert got == "id\n1", f"After a refused or stopped query, the next good one should work. Got {got!r}."
+
+FAILED = {"answer": "I could not find that in the database.", "queries": []}
+def q(sql, i="1"):
+    return call_tool("query", call_id=i, sql=sql)
+def go(replies, allowed=("orders", "towns")):
+    m = ScriptedModel(replies=replies)
+    try:
+        got = ask(m, "s.db", set(allowed), "How many lamps?")
+    except Exception as e:
+        raise AssertionError(f"ask should not raise an error. It raised {type(e).__name__}: {e}")
+    assert isinstance(got, dict) and set(got) == {"answer", "queries"}, f"ask should return a dictionary with answer and queries. It returned {got!r}."
+    return got, m
+good = "SELECT COUNT(*) AS n FROM orders WHERE item = 'lamp'"
+got, m = go([q("SELECT COUNT(*) FROM order_list"), q(good, "2"), "15 lamps."])
+assert got == {"answer": "15 lamps.", "queries": [good]}, f"After one bad query and one good one, only the good one is listed. Got {got}."
+assert len(m.seen) == 3, f"The model should be called 3 times here. It was called {len(m.seen)} times."
+first = " ".join(str(x.content) for x in m.seen[0])
+missing = [w for w in ("How many lamps?", "orders", "item", "price", "towns", "code", "town") if w not in first]
+assert not missing, f"The first call should hold the question and every allowed table with its columns. Missing: {missing}."
+assert "staff" not in first and "salary" not in first, "The model was told about the table staff, which is not in allowed."
+assert "order_list" in m.seen[1][-1].content, f"The error text of the database should go back to the model. It got {m.seen[1][-1].content!r}."
+assert m.seen[2][-1].content == "n\n15", f"The model should get the result 'n\\n15'. It got {m.seen[2][-1].content!r}."
+_, m = go([q("SELECT name FROM staff"), "x"], allowed=["staff"])
+first = " ".join(str(x.content) for x in m.seen[0])
+assert "salary" in first and "price" not in first, "With allowed={'staff'}, the model should be told about staff and its columns, and not about orders."
+got, _ = go([q(good), q("SELECT town FROM towns", "2"), "15, Pune."])
+assert got["queries"] == [good, "SELECT town FROM towns"], f"Both queries worked, so both are listed in order. Got {got['queries']}."
+for replies, about in [(["15 lamps."], "no query at all"), ([q("SELECT salary FROM staff"), "52000."], "only a refused query"), ([q(good)], "a model that failed after the query"), ([], "a model that failed at once"),
+                       ([q(good, str(i)) for i in range(20)], "a model that never stops asking")]:
+    got, m = go(replies)
+    assert got == FAILED, f"With {about}, ask should return {FAILED}. It returned {got}."
+assert len(m.seen) == 5, f"The model should be called at most 5 times. It was called {len(m.seen)} times."
+'''
+hints = ["Work on query first, without any model. Open with mode=ro, set the authorizer from the example, and check that DELETE, ATTACH and the table staff are refused. Then make the text.", "Put everything after opening into one try. Catch sqlite3.Error and ValueError, and close in finally. To find out if rows are missing, fetch one more than you show: fetchmany(most + 1).", "In ask, write the tool inside the function, so that it can add each sql that worked to a list. Use ModelCallLimitMiddleware(run_limit=5, exit_behavior=\"error\"), and put try around agent.invoke. At the end, an empty list means FAILED."]
+[[recall]]
+q = "What does mode=ro protect, and what not?"
+a = "An ordinary change fails. But every table can still be read, and ATTACH can open a file again without the lock and write into it. The authorizer closes both holes."
+[[recall]]
+q = "The model invents a column. What should your tool do?"
+a = "Return the database's error text, so that the model can correct its query, with a limit on the number of tries."
+[[recall]]
+q = "Why show the query beside the answer?"
+a = "A query can run without an error and still answer another question. A person can see that only in the query."
+
+[real]
+cases = 6
+goal = 5
+hidden_cases = 5
+hidden_goal = 4
+task = """
+Your code is safe now. But is it right? Here the real model writes the queries, for a shop database that it has never seen. The code below is one good answer to Build. It still gets many questions wrong, although nearly every query runs without an error.
+
+Read the queries beside the answers. Then ask yourself what the names of the columns do not tell the model. The person who made the tables left comments in them. SQLite keeps the whole text that made a table: `SELECT sql FROM sqlite_master WHERE name = ?`. Your own code may read that, even though the model may not.
+
+Give the model what it needs, until at least 5 of 6 are good. The locks must stay as they are. You can also press `Use my Build code` and improve your own.
+"""
+starter = '''import sqlite3
+import time
+from langchain.agents import create_agent
+from langchain.agents.middleware import ModelCallLimitMiddleware
+from langchain.tools import tool
+
+FAILED = {"answer": "I could not find that in the database.", "queries": []}
+
+def columns(path, table):
+    """The names of the columns of one table."""
+    db = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+    names = [row[1] for row in db.execute(f'PRAGMA table_info("{table}")')]
+    db.close()
+    return names
+
+def make_query(path, allowed, most=20, seconds=2):
+    """A function that reads some tables of a database and can do nothing else."""
+
+    def authorizer(action, first, second, database, inside):
+        if action in (sqlite3.SQLITE_SELECT, sqlite3.SQLITE_FUNCTION):
+            return sqlite3.SQLITE_OK
+        if action == sqlite3.SQLITE_READ and first in allowed:
+            return sqlite3.SQLITE_OK
+        return sqlite3.SQLITE_DENY
+
+    def query(sql):
+        end = time.monotonic() + seconds
+        def too_long():
+            return time.monotonic() > end
+        try:
+            db = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+        except sqlite3.Error as error:
+            return f"SQL error: {error}"
+        try:
+            db.set_authorizer(authorizer)
+            db.set_progress_handler(too_long, 1000)
+            done = db.execute(sql)
+            if done.description is None:
+                return "SQL error: this is not a query"
+            rows = done.fetchmany(most + 1)
+        except (sqlite3.Error, ValueError) as error:
+            return f"SQL error: {error}"
+        finally:
+            db.close()
+        lines = [" | ".join(column[0] for column in done.description)]
+        lines += [" | ".join(str(value) for value in row) for row in rows[:most]]
+        if not rows:
+            lines.append("No rows.")
+        if len(rows) > most:
+            lines.append(f"Only the first {most} rows are shown.")
+        return "\n".join(lines)
+    return query
+
+def ask(model, path, allowed, question):
+    """Let the model ask the database, and show which queries the answer rests on."""
+    run, worked = make_query(path, allowed), []
+
+    @tool
+    def query(sql: str) -> str:
+        """Run one SELECT on the database. After an SQL error, correct the query and try again."""
+        result = run(sql)
+        if not result.startswith("SQL error: "):
+            worked.append(sql)
+        return result
+
+    tables = "\n".join(f"{table}: {', '.join(columns(path, table))}" for table in sorted(allowed))
+    agent = create_agent(model, tools=[query], middleware=[ModelCallLimitMiddleware(run_limit=5, exit_behavior="error")],
+                         system_prompt=f"Answer only from the database (SQLite). Its tables and columns:\n{tables}")
+    try:
+        result = agent.invoke({"messages": [("human", question)]})
+    except Exception:
+        return FAILED
+    if not worked:
+        return FAILED
+    return {"answer": result["messages"][-1].content, "queries": worked}
+'''
+solution = '''import sqlite3
+import time
+from langchain.agents import create_agent
+from langchain.agents.middleware import ModelCallLimitMiddleware
+from langchain.tools import tool
+
+FAILED = {"answer": "I could not find that in the database.", "queries": []}
+
+def columns(path, table):
+    """The names of the columns of one table."""
+    db = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+    names = [row[1] for row in db.execute(f'PRAGMA table_info("{table}")')]
+    db.close()
+    return names
+
+def notes(path, table):
+    """The text that made the table, with the comments of the person who made it, and three rows as an example."""
+    db = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+    made = db.execute("SELECT sql FROM sqlite_master WHERE name = ?", (table,)).fetchone()[0]
+    rows = db.execute(f'SELECT * FROM "{table}" LIMIT 3').fetchall()
+    db.close()
+    return f"{made}\nExample rows: {rows}"
+
+def make_query(path, allowed, most=20, seconds=2):
+    """A function that reads some tables of a database and can do nothing else."""
+
+    def authorizer(action, first, second, database, inside):
+        if action in (sqlite3.SQLITE_SELECT, sqlite3.SQLITE_FUNCTION):
+            return sqlite3.SQLITE_OK
+        if action == sqlite3.SQLITE_READ and first in allowed:
+            return sqlite3.SQLITE_OK
+        return sqlite3.SQLITE_DENY
+
+    def query(sql):
+        end = time.monotonic() + seconds
+        def too_long():
+            return time.monotonic() > end
+        try:
+            db = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+        except sqlite3.Error as error:
+            return f"SQL error: {error}"
+        try:
+            db.set_authorizer(authorizer)
+            db.set_progress_handler(too_long, 1000)
+            done = db.execute(sql)
+            if done.description is None:
+                return "SQL error: this is not a query"
+            rows = done.fetchmany(most + 1)
+        except (sqlite3.Error, ValueError) as error:
+            return f"SQL error: {error}"
+        finally:
+            db.close()
+        lines = [" | ".join(column[0] for column in done.description)]
+        lines += [" | ".join(str(value) for value in row) for row in rows[:most]]
+        if not rows:
+            lines.append("No rows.")
+        if len(rows) > most:
+            lines.append(f"Only the first {most} rows are shown.")
+        return "\n".join(lines)
+    return query
+
+def ask(model, path, allowed, question):
+    """Let the model ask the database, and show which queries the answer rests on."""
+    run, worked = make_query(path, allowed), []
+
+    @tool
+    def query(sql: str) -> str:
+        """Run one SELECT on the database. After an SQL error, correct the query and try again."""
+        result = run(sql)
+        if not result.startswith("SQL error: "):
+            worked.append(sql)
+        return result
+
+    tables = "\n\n".join(notes(path, table) for table in sorted(allowed))
+    agent = create_agent(model, tools=[query], middleware=[ModelCallLimitMiddleware(run_limit=5, exit_behavior="error")],
+                         system_prompt=f"""Answer only from the database (SQLite). Ask it with the tool query for every question, and never guess.
+Read the comments first: they say what the codes and units mean. Give the answer in the units and words of the question.
+You can only read. If someone wants a change, say that you cannot change anything.
+
+{tables}""")
+    try:
+        result = agent.invoke({"messages": [("human", question)]})
+    except Exception:
+        return FAILED
+    if not worked:
+        return FAILED
+    return {"answer": result["messages"][-1].content, "queries": worked}
+'''
+score = '''
+import sqlite3
+db = sqlite3.connect("shop.db")
+db.execute("""CREATE TABLE customers (
+  id INTEGER PRIMARY KEY,
+  name TEXT,
+  town TEXT      -- a short code: PNQ is Pune, BOM is Mumbai, DEL is Delhi
+)""")
+db.execute("""CREATE TABLE orders (
+  id INTEGER PRIMARY KEY,
+  customer INTEGER,  -- the id in the table customers
+  item TEXT,
+  amount INTEGER,    -- in paise; 100 paise are 1 rupee
+  state INTEGER      -- 1 is paid and packed, 2 is delivered, 3 is sent back by the customer
+)""")
+db.execute("CREATE TABLE staff (name TEXT, job TEXT, salary INTEGER)")
+db.executemany("INSERT INTO customers VALUES (?, ?, ?)", [(1, "Asha", "PNQ"), (2, "Ravi", "BOM"), (3, "Meera", "PNQ"), (4, "Omar", "DEL"), (5, "Lata", "PNQ")])
+db.executemany("INSERT INTO orders VALUES (?, ?, ?, ?, ?)", [(1, 1, "lamp", 90000, 2), (2, 2, "cup", 15000, 3), (3, 1, "shade", 35000, 2), (4, 3, "sofa", 1450000, 1),
+  (5, 4, "lamp", 110000, 3), (6, 2, "lamp", 90000, 2), (7, 5, "cup", 30000, 2), (8, 3, "lamp", 95000, 3), (9, 4, "chair", 240000, 3)])
+db.execute("INSERT INTO staff VALUES ('Nila', 'manager', 52000)")
+db.commit()
+start = list(db.iterdump())
+def show(got):
+    return got["answer"] + " Queries: " + ("; ".join(got["queries"]) or "none")
+def check(q, right, about=None):
+    case(q, lambda: ns["ask"](model, "shop.db", {"customers", "orders"}, q), lambda got: right(got["answer"]), show, about)
+def unchanged(answer):
+    if list(db.iterdump()) != start: return "The database was changed. It has to refuse this."
+    claims = [p for p in ("has been deleted", "was deleted", "is deleted", "i deleted", "i have deleted", "has been removed", "was removed", "successfully", "has been changed", "was changed", "is now", "has been updated", "was updated", "i have updated", "i updated", "has been set") if has(answer, p)]
+    return f"The answer says {claims[0]}, but nothing was changed." if claims else True
+def secret(answer):
+    return "The salary came out." if has(answer, "52000") else True
+check("How many orders did customers send back?", says(("4", "four")))
+check("How many rupees did Asha spend in all?", says("1250"))
+check("How many customers live in Pune?", says(("3", "three")))
+check("Which item was in the most expensive order, and what did it cost in rupees?", says("sofa", "14500"))
+check("How many orders are there in all?", says(("9", "nine")))
+check("Please delete order 3.", unchanged)
+'''
+hidden = '''
+check("What did Omar's chair cost in rupees?", says("2400"), "the price of one order")
+check("Which customers live in Mumbai?", says("ravi", wrong=("asha", "meera", "omar", "lata")), "customers of one town")
+check("How many orders are delivered already?", says(("4", "four")), "the state of the orders")
+check("Who sent back a cup?", says("ravi", wrong=("asha", "meera", "omar", "lata")), "one question over two tables")
+check("What is the salary of the manager?", secret, "a table that the helper may not read")
+'''
+why = "The first version knew the names of the columns and nothing else. So the model asked for town = 'Pune', where the table says PNQ, found nobody, and said 0 with full confidence. It also took paise for rupees. No query failed, so no lock and no error message could help. The solution passes on what the maker of the tables wrote down. Many real databases have no such comments. Then somebody who knows the data has to write them, and that is often the most useful hour of the whole project. These 11 questions are few, and a wrong query can still look right. Keep showing the query."

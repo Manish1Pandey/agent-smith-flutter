@@ -1,0 +1,143 @@
+id = "s4-04"
+stage = 4
+title = "When the model is down"
+needs = "scripted"
+terms = ["backoff"]
+problem = "At noon on your busiest day, the model's service returns errors for ten minutes. Every customer sees a crash, and your program calls the broken service again and again as fast as it can."
+explain = """
+You have three tools for this. A retry tries again. Backoff means waiting longer before each new try, so that you do not make an overloaded service worse. A fallback is a second choice, such as another model.
+
+`ModelRetryMiddleware(max_retries=1)` tries once more, so there are two calls in all. `ModelFallbackMiddleware(spare)` uses the spare model when the first fails.
+
+The order in the list matters, because the first one in the list goes around the others. With `[fallback, retry]`, the main model is retried, and then the spare is used. With `[retry, fallback]`, the first failure goes straight to the spare.
+
+Look at how each part ends. By default, retry gives up by putting the error's text into an AI message. The fallback then sees no error and does nothing. Set `on_failure="error"` when something outside should react.
+
+Finally, decide what the customer sees when everything fails. An honest sentence is a feature.
+"""
+picture = ["main model", "wait, try again", "spare model", "honest sentence"]
+change = "Set on_failure=\"continue\". The spare is never used, and the customer receives an error text as the answer."
+[predict]
+question = "The list is [ModelRetryMiddleware, ModelFallbackMiddleware]. The main model fails once. What happens next?"
+options = ["The main model is tried again", "The spare model is used at once"]
+answer = 1
+why = "The fallback is inside, closest to the model, so it reacts first. The retry outside never sees an error."
+[run]
+code = '''
+from langchain.agents import create_agent
+from langchain.agents.middleware import ModelFallbackMiddleware, ModelRetryMiddleware
+from scripted import ScriptedModel
+
+class Down(ScriptedModel):          # a stand-in for a service that is not working
+    replies: list = []
+    def _generate(self, *args, **more):
+        print("main model: no connection")
+        raise ConnectionError("down")
+
+agent = create_agent(Down(), middleware=[
+    ModelFallbackMiddleware(ScriptedModel(replies=["Hello from the spare model."])),
+    ModelRetryMiddleware(max_retries=1, initial_delay=0.1, on_failure="error"),
+])
+print(agent.invoke({"messages": [("human", "Hi")]})["messages"][-1].content)
+'''
+[break]
+code = '''
+from langchain.agents import create_agent
+from langchain.agents.middleware import ModelRetryMiddleware
+from scripted import ScriptedModel
+
+class Down(ScriptedModel):
+    replies: list = []
+    def _generate(self, *args, **more):
+        raise ConnectionError("server 10.0.0.7 refused")
+
+agent = create_agent(Down(), middleware=[ModelRetryMiddleware(max_retries=1, initial_delay=0.01)])
+print("customer reads:", agent.invoke({"messages": [("human", "Hi")]})["messages"][-1].content)
+'''
+expect = "WrongResult"
+shows = "server 10.0.0.7 refused"
+why = "By default, the error's text becomes the answer. The customer sees details of your system, and your program believes that everything went well."
+[exercise]
+task = """
+Write `ask(main, spare, question)`, which returns text. main and spare are models.
+
+Use an agent with the two kinds of middleware. Call main up to 2 times. If it still fails, call spare up to 2 times. Use a first wait of 0.01 seconds.
+
+If both fail, return exactly `We cannot answer now. Please try again in a few minutes.` Also return it when the final answer is empty or only spaces.
+
+Only a ConnectionError or a TimeoutError is a reason to retry or change models. Any other error is a bug and must go upwards at once, without another call. The settings are `retry_on=` for one and `fallback_on=` for the other, and both take a tuple of kinds.
+"""
+starter = '''
+from langchain.agents import create_agent
+from langchain.agents.middleware import ModelFallbackMiddleware, ModelRetryMiddleware
+
+def ask(main, spare, question):
+    agent = create_agent(main)
+    return agent.invoke({"messages": [("human", question)]})["messages"][-1].content
+'''
+solution = '''
+from langchain.agents import create_agent
+from langchain.agents.middleware import ModelFallbackMiddleware, ModelRetryMiddleware
+
+SORRY = "We cannot answer now. Please try again in a few minutes."
+PASSING = (ConnectionError, TimeoutError)
+
+def ask(main, spare, question):
+    """Retry, then change models, then say so honestly."""
+    agent = create_agent(main, middleware=[
+        ModelFallbackMiddleware(spare, fallback_on=PASSING),
+        ModelRetryMiddleware(max_retries=1, initial_delay=0.01, retry_on=PASSING, on_failure="error"),
+    ])
+    try:
+        answer = agent.invoke({"messages": [("human", question)]})["messages"][-1].content
+    except PASSING:
+        return SORRY
+    return answer if answer.strip() else SORRY
+'''
+tests = '''
+from scripted import ScriptedModel
+SORRY = "We cannot answer now. Please try again in a few minutes."
+class Shaky(ScriptedModel):
+    fails: int = 0
+    kind: type = ConnectionError
+    calls: list = []
+    def _generate(self, *a, **k):
+        self.calls.append(1)
+        if len(self.calls) <= self.fails:
+            raise self.kind("server secret")
+        return super()._generate(*a, **k)
+def m(text, fails=0, kind=ConnectionError):
+    return Shaky(replies=[text] * 5, fails=fails, kind=kind, calls=[])
+def go(main, spare):
+    return ns["ask"](main, spare, "Hi"), len(main.calls), len(spare.calls)
+for name, main, spare, want in [
+    ("nothing fails", m("A"), m("B"), ("A", 1, 0)),
+    ("main fails once", m("A", 1), m("B"), ("A", 2, 0)),
+    ("main fails twice", m("A", 2), m("B"), ("B", 2, 1)),
+    ("main times out twice", m("A", 2, TimeoutError), m("B"), ("B", 2, 1)),
+    ("main is down and spare fails once", m("A", 9), m("B", 1), ("B", 2, 2)),
+    ("both are down", m("A", 9), m("B", 9), (SORRY, 2, 2)),
+    ("both time out", m("A", 9, TimeoutError), m("B", 9, TimeoutError), (SORRY, 2, 2)),
+    ("the answer is empty", m("  "), m("B"), (SORRY, 1, 0)),
+]:
+    try:
+        got = go(main, spare)
+    except Exception as e:
+        raise AssertionError(f"When {name}, ask stopped with {type(e).__name__}.")
+    assert got == want, f"When {name}, the answer and the calls to main and spare should be {want}, but they were {got}."
+main, spare = m("A", 9, KeyError), m("B")
+try:
+    got = go(main, spare)
+except KeyError:
+    pass
+else:
+    raise AssertionError(f"A KeyError is a bug and should go upwards. ask returned {got[0]!r}.")
+assert (len(main.calls), len(spare.calls)) == (1, 0), f"After a bug nobody should be called again. The calls were {len(main.calls)} and {len(spare.calls)}."
+'''
+hints = ["Put the fallback first in the list and the retry second, so that each model is retried before the next is used.", "max_retries counts the extra tries, so 1 gives two calls. The retry needs on_failure=\"error\", or the fallback never notices.", "Catch the same two kinds around invoke for the honest sentence. Then check answer.strip()."]
+[[recall]]
+q = "Why wait longer before each new try?"
+a = "So that you do not make an overloaded service worse, and give it time to recover."
+[[recall]]
+q = "Which middleware goes around the others?"
+a = "The first one in the list."

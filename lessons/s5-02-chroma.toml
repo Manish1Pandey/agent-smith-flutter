@@ -1,0 +1,261 @@
+id = "s5-02"
+stage = 5
+title = "A store that is still there tomorrow"
+needs = "model"
+models = ["embeddinggemma"]
+terms = ["Chroma", "PDF", "upsert", "PersistentClient"]
+problem = "Asha and Ravi each give your helper their rent contract as a PDF. After a restart, the helper has forgotten both. And when Ravi asks about pets, he gets an answer from Asha's contract."
+explain = """
+`InMemoryVectorStore` loses everything when the program stops. Turning texts into numbers takes time, so you want to do it once and keep the result. Chroma is a vector store that keeps its texts and numbers in a folder on this computer.
+
+`chromadb.PersistentClient(path="store")` opens that folder, or makes it. `Chroma(client=..., collection_name=..., embedding_function=...)` is the LangChain part around it. A collection is a named box of pieces inside the folder. Call `client.close()` when you are done. The version used in this course sends no usage data to its makers.
+
+Give every piece an id that you can work out again, such as owner, file and page. Adding a piece with an id that is already there replaces the old piece. That is called an upsert. Without your own ids, Chroma makes new ones each time, and adding a file twice gives you everything twice.
+
+A filter keeps people apart. Put the owner into the metadata of every piece, and pass `filter={"owner": "ravi"}` with every search. Chroma then looks only at Ravi's pieces. For two conditions, write `{"$and": [{"owner": "ravi"}, {"source": "rent.pdf"}]}`. The owner must come from your login, never from the question or from the model. One search without the filter shows everything, so let only one function in your program search.
+
+There is one limit. To be quick, Chroma does not compare the question with every piece. In our test, one owner had 2000 pieces with exactly the same numbers. Another owner's search then found nothing, although the pieces were there. With 2000 different pieces it found them all. So do not store copies.
+
+Look carefully at the score. Chroma gives a distance: here it is 1 minus the cosine similarity, because we chose `cosine`. A small distance is good, and 0 is the best.
+
+`PdfReader(path).pages` from pypdf gives the pages of a PDF, and `extract_text()` gives the text of one. A scanned page is only a picture of a page, so you get empty text for it. Always check for that. Tables and columns can come out in a strange order, so read what you got before you trust it.
+"""
+picture = ["PDF page", "text + owner, file, page", "stored in a folder under its id", "restart", "search with the owner's filter"]
+change = "Take `, filter={\"owner\": owner}` out of the search. Now Asha and Ravi both see each other's contract."
+[predict]
+question = "Each contract has 2 pages. The program adds Asha's file, then Ravi's, then Asha's again with the same ids. How many pieces are in the store?"
+options = ["4", "6"]
+answer = 0
+why = "The ids of Asha's pages are already there, so those two pieces are replaced, not added. With ids that Chroma makes up, it would be 6."
+[run]
+code = '''
+import chromadb
+from langchain_chroma import Chroma
+from langchain_core.documents import Document
+from langchain_ollama import OllamaEmbeddings
+from pypdf import PdfReader
+from make_pdf import make_pdf      # writes a small PDF, so that we have something to read
+
+make_pdf("asha.pdf", ["The rent is 9000 rupees a month.", "The tenant may keep a cat."])
+make_pdf("ravi.pdf", ["The rent is 14000 rupees a month.", "No animals in the flat."])
+embeddings = OllamaEmbeddings(model="embeddinggemma")
+
+def open_store():
+    client = chromadb.PersistentClient(path="store")
+    store = Chroma(client=client, collection_name="contracts", embedding_function=embeddings,
+                   collection_configuration={"hnsw": {"space": "cosine"}})     # how to measure the distance (hnsw is Chroma's way of searching)
+    return client, store
+
+def add(store, owner, path):
+    pieces, ids = [], []
+    for number, page in enumerate(PdfReader(path).pages, start=1):
+        facts = {"owner": owner, "source": path, "page": number}
+        pieces.append(Document(page_content=page.extract_text(), metadata=facts))
+        ids.append(f"{owner}/{path}/{number}")       # enough for these names; the exercise needs a safer way
+    store.add_documents(pieces, ids=ids)
+
+client, store = open_store()
+add(store, "asha", "asha.pdf")
+add(store, "ravi", "ravi.pdf")
+add(store, "asha", "asha.pdf")       # the same file once more
+print("pieces in the store:", len(store.get()["ids"]))
+client.close()
+
+client, store = open_store()         # opened again: nothing is added now
+print("pieces after opening it again:", len(store.get()["ids"]))
+for owner in ("asha", "ravi"):
+    print("\n" + owner, "asks: Can I have a pet?")
+    for piece, distance in store.similarity_search_with_score("Can I have a pet?", k=2, filter={"owner": owner}):
+        print(f"  distance {distance:.2f}  {piece.metadata['source']} page {piece.metadata['page']}: {piece.page_content}")
+client.close()
+'''
+[break]
+code = '''
+import chromadb
+from langchain_chroma import Chroma
+from recorded import RecordedEmbeddings      # real numbers, recorded earlier
+
+client = chromadb.PersistentClient(path="store")
+store = Chroma(client=client, collection_name="contracts", embedding_function=RecordedEmbeddings(),
+               collection_configuration={"hnsw": {"space": "cosine"}})
+store.add_texts(["The tenant may keep a cat.", "The rent is 9000 rupees a month."], ids=["1", "2"])
+
+for piece, score in store.similarity_search_with_score("Can I have a pet?", k=2):
+    if score >= 0.6:                         # this was right for the store in Stage 2
+        print("good enough:", piece.page_content)
+client.close()
+'''
+expect = "WrongResult"
+shows = "good enough: The rent"
+why = "The code keeps high scores, but Chroma gives a distance, and a low one is good. The cat has 0.33 and is thrown away. The rent has 0.66 and is kept. With a distance, write score <= highest. Before you use a score from a new store, print one good and one bad result and look at them."
+[exercise]
+task = """
+Write a class Library that keeps the PDF files of many people in one folder.
+
+`Library(folder, embeddings)` opens the store in that folder. `close()` closes it. A new Library on the same folder must find everything again.
+
+`add(owner, path)` stores one piece for each page that has text, and returns the numbers of the pages without text, such as `[2]`. Pages are counted from 1. A page with only spaces has no text. All pages may be without text. The source is only the name of the file: `Path(path).name`.
+
+When the same owner adds a file with the same name again, the new file replaces the old one completely, even if it has fewer pages. Files of other owners and other files must stay.
+
+`search(owner, question, most=3)` returns at most that many pages of this owner, closest first, each as `{"text": "...", "source": "rent.pdf", "page": 1}`. It never returns anything of another owner. It returns an empty list for an owner without files.
+
+Owner names and file names may contain any sign. `json.dumps([owner, source, page])` makes an id that is different for each page. `store.delete(where={...})` takes the same conditions as a filter, and does nothing when no piece fits. We check with WordVectors and with made-up numbers, so no model is needed.
+"""
+starter = '''
+import json
+from pathlib import Path
+import chromadb
+from langchain_chroma import Chroma
+from langchain_core.documents import Document
+from pypdf import PdfReader
+
+class Library:
+    def __init__(self, folder, embeddings):
+        self.client = chromadb.PersistentClient(path=str(folder))
+        self.store = Chroma(client=self.client, collection_name="library", embedding_function=embeddings)
+
+    def close(self):
+        self.client.close()
+
+    def add(self, owner, path):
+        return []
+
+    def search(self, owner, question, most=3):
+        return []
+
+# Try it:
+from make_pdf import make_pdf
+from wordvectors import WordVectors
+make_pdf("rent.pdf", ["The rent is 9000 rupees.", "", "A cat is allowed."])     # page 2 has no text
+library = Library("try", WordVectors())
+print(library.add("asha", "rent.pdf"))
+print(library.search("asha", "Is a cat allowed?"))
+library.close()
+'''
+solution = '''
+import json
+from pathlib import Path
+import chromadb
+from langchain_chroma import Chroma
+from langchain_core.documents import Document
+from pypdf import PdfReader
+
+class Library:
+    """Keeps the PDF pages of many people apart, in one folder."""
+
+    def __init__(self, folder, embeddings):
+        self.client = chromadb.PersistentClient(path=str(folder))
+        self.store = Chroma(client=self.client, collection_name="library", embedding_function=embeddings)
+
+    def close(self):
+        self.client.close()
+
+    def add(self, owner, path):
+        source = Path(path).name
+        pieces, ids, empty = [], [], []
+        for number, page in enumerate(PdfReader(path).pages, start=1):
+            text = page.extract_text().strip()
+            if not text:
+                empty.append(number)
+                continue
+            pieces.append(Document(page_content=text, metadata={"owner": owner, "source": source, "page": number}))
+            ids.append(json.dumps([owner, source, number]))
+        self.store.delete(where={"$and": [{"owner": owner}, {"source": source}]})
+        if pieces:
+            self.store.add_documents(pieces, ids=ids)
+        return empty
+
+    def search(self, owner, question, most=3):
+        found = self.store.similarity_search(question, k=most, filter={"owner": owner})
+        return [{"text": p.page_content, "source": p.metadata["source"], "page": p.metadata["page"]} for p in found]
+'''
+tests = '''
+from pathlib import Path
+from make_pdf import make_pdf
+from wordvectors import WordVectors
+Library = ns["Library"]
+Path("in", "a").mkdir(parents=True)
+Path("in", "b").mkdir()
+def pdf(name, *pages):
+    make_pdf(Path("in", name), list(pages))
+    return str(Path("in", name))
+def places(found):
+    return [(f["source"], f["page"]) for f in found]
+lib = Library("shelf", WordVectors())
+got = lib.add("asha", pdf("rent.pdf", "Rent costs 9000 rupees", "", "Cat allowed", "   "))
+assert got == [2, 4], f"Pages 2 and 4 of this file have no text, so add should return [2, 4]. It returned {got!r}."
+got = lib.search("asha", "cat allowed")
+assert got and got[0] == {"text": "Cat allowed", "source": "rent.pdf", "page": 3}, f"The closest page should come first, with its text, source and page. search returned {got}. This was asked right after add stored the file, so look at both."
+assert places(got) == [("rent.pdf", 3), ("rent.pdf", 1)], f"Only the two pages with text should be stored. search returned {places(got)}."
+lib.add("ravi", pdf("ravi.pdf", *["cat allowed"] * 12))
+got = lib.search("asha", "cat allowed", most=2)
+assert places(got) == [("rent.pdf", 3), ("rent.pdf", 1)], f"Ravi has 12 pages that fit better, but Asha should get her own 2 pages and nothing else. She got {places(got)}. Is the owner's filter inside the search?"
+assert lib.search("meera", "cat") == [], f"Meera has no files, so she should get an empty list. She got {lib.search('meera', 'cat')}."
+assert len(lib.search("ravi", "cat")) == 3, f"Without most, search should return 3 of Ravi's 12 pages. It returned {len(lib.search('ravi', 'cat'))}."
+got = len(lib.search("ravi", "cat", most=10))
+assert got == 10, f"With most=10, search should return 10 of Ravi's 12 pages. It returned {got}."
+lib.add("ravi", pdf("b/rent.pdf", "Rent costs 14000 rupees"))
+lib.add("asha", pdf("bill.pdf", "Lamp bill"))
+got = lib.add("asha", pdf("rent.pdf", "Rent costs 9500 rupees"))
+assert got == [], f"The new file has text on its only page, so add should return []. It returned {got!r}."
+got = lib.search("asha", "rent cat", most=10)
+assert sorted(places(got)) == [("bill.pdf", 1), ("rent.pdf", 1)], f"Asha's new rent.pdf has 1 page, and her bill.pdf should stay. Her pieces are now {sorted(places(got))}."
+assert [g["text"] for g in got if g["source"] == "rent.pdf"] == ["Rent costs 9500 rupees"], f"The new text should replace the old one. Asha's pieces are {got}."
+got = [g["text"] for g in lib.search("ravi", "rent", most=20) if g["source"] == "rent.pdf"]
+assert got == ["Rent costs 14000 rupees"], f"Ravi also has a file called rent.pdf. It should still be there with its own text. Found {got}."
+before = len(lib.search("ravi", "cat", most=50))
+lib.add("ravi", "in/ravi.pdf")
+after = len(lib.search("ravi", "cat", most=50))
+assert before == after == 13, f"Adding the same file again should change nothing. Ravi had {before} pieces, then {after}. It should be 13."
+lib.close()
+lib = Library("shelf", WordVectors())
+got = lib.search("asha", "rent")
+assert sorted(places(got)) == [("bill.pdf", 1), ("rent.pdf", 1)], f"After closing and opening the same folder, Asha's 2 pieces should still be there. Found {places(got)}."
+other = Library("other", WordVectors())
+assert other.search("asha", "rent") == [], "A Library in another folder should be empty."
+try:
+    got = other.add("asha", pdf("scan.pdf", "", ""))
+except Exception as e:
+    raise AssertionError(f"A file with only scanned pages should give [1, 2]. add stopped with {type(e).__name__}.")
+assert got == [1, 2] and other.search("asha", "x") == [], f"A file with only scanned pages should give [1, 2] and store nothing. add returned {got!r}."
+other.add("asha", pdf("notes.pdf", "Old words"))
+other.add("asha", pdf("notes.pdf", ""))
+assert other.search("asha", "old") == [], f"The new notes.pdf has no text, so the old page should be gone. Found {other.search('asha', 'old')}."
+for sign in ":-_|, ":
+    Path("in", "s").mkdir(exist_ok=True)
+    first, second = f"x{sign}y", "x"
+    name = f"y{sign}k.pdf"
+    other.add(first, pdf("k.pdf", f"first {ord(sign)}"))
+    other.add(second, pdf(name, f"second {ord(sign)}"))
+    got = [g["text"] for g in other.search(first, "first", most=50)]
+    assert got == [f"first {ord(sign)}"], f"Owner {first!r} with the file k.pdf lost its page when owner {second!r} added {name!r}. Both seem to have the same id. Found {got}."
+other.close()
+lib.close()
+
+import random
+from langchain_core.embeddings import Embeddings
+class Made(Embeddings):
+    """Made-up numbers, always the same for the same text. Texts with the word cat are close together."""
+    def embed_query(self, text):
+        chance = random.Random(text)
+        return [chance.gauss(4 if i < 8 and "cat" in text else 0, 1) for i in range(64)]
+    def embed_documents(self, texts):
+        return [self.embed_query(t) for t in texts]
+big = Library("big", Made())
+big.add("asha", pdf("old.pdf", "The lift is old", "Rent is paid on Monday"))
+big.add("ravi", pdf("cats.pdf", *[f"cat number {n}" for n in range(1, 151)]))
+got = big.search("asha", "Where is the cat?")
+assert sorted(places(got)) == [("old.pdf", 1), ("old.pdf", 2)], f"Ravi has 150 pages that are closer to the question, but Asha should still get her own 2 pages. She got {places(got)}. The filter must be inside the search: if you sort out the owners afterwards, Ravi's pages fill all the places."
+big.close()
+'''
+hints = ["Work on add first. Go through the pages with enumerate(..., start=1), and sort each page into one of two lists: pieces to store, or numbers without text.", "Before you store the new pieces, delete what this owner had under this file name. You need both conditions: {\"$and\": [{\"owner\": owner}, {\"source\": source}]}.", "In search, pass k=most and filter={\"owner\": owner} to similarity_search. Do not search first and sort out the owners afterwards. In add, call add_documents only when there is at least one piece."]
+[[recall]]
+q = "Why give each piece an id that you can work out again?"
+a = "Adding the same page again then replaces it. Otherwise you would store it twice."
+[[recall]]
+q = "Why filter by owner in the search itself, and not afterwards?"
+a = "Other people's pieces could fill all the places, and forgetting the second step would show them. Inside the search, they are never found."
+[[recall]]
+q = "extract_text() gives empty text. What kind of page is it probably?"
+a = "A scanned page. It is a picture, so there are no letters to take out."

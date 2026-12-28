@@ -1,0 +1,156 @@
+id = "s3-07"
+stage = 3
+title = "Ready-made parts, and moving with a note"
+needs = "scripted"
+terms = ["ToolNode", "tools_condition", "Command"]
+problem = "You have now written the same tools step and the same router twice. And in another graph, you decide the way in one place and write down the reason in another, and the two no longer agree."
+explain = """
+`ToolNode(tools)` is the tools step, ready made. It runs every request and returns the ToolMessages. `tools_condition` is the router, ready made. It returns the name `tools` or END, so call your step `tools`.
+
+Check how a part treats errors. ToolNode knows two kinds. When the model sends wrong inputs, ToolNode tells the model, and it can try again. When your own tool raises an error, the graph stops. If the model should be told about that error too, write `ToolNode(tools, handle_tool_errors=True)`.
+
+A `Command` lets a node change the state and choose the next step together: `Command(update={"reason": "too large"}, goto="manager")`. The decision and its reason can then never disagree.
+
+When you use goto, tell the drawing where the node can go. Write it as the return hint: `-> Command[Literal["pay", "manager"]]`. `Literal` lists the exact values allowed.
+
+Use a conditional edge when you only choose. Use a Command when you choose and write at the same time.
+"""
+picture = ["triage reads", "writes the reason", "and goes to manager", "in one move"]
+change = "Set the amount to 300. Both the reason and the way change together."
+[predict]
+question = "A node returns Command(goto=\"pay\") and also has a plain edge to manager. What runs next?"
+options = ["Only pay", "Both pay and manager"]
+answer = 1
+why = "goto adds a destination and does not remove your edges. Do not give the same node both."
+[run]
+code = '''
+from typing import Literal, TypedDict
+from langgraph.graph import StateGraph, START, END
+from langgraph.types import Command
+
+class Refund(TypedDict):
+    amount: int
+    reason: str
+    result: str
+
+def triage(state: Refund) -> Command[Literal["pay", "manager"]]:
+    if state["amount"] > 1000:
+        return Command(update={"reason": "above 1000"}, goto="manager")
+    return Command(update={"reason": "small amount"}, goto="pay")
+
+def pay(state: Refund):
+    return {"result": "paid"}
+
+def manager(state: Refund):
+    return {"result": "waiting"}
+
+plan = StateGraph(Refund)
+plan.add_node("triage", triage)
+plan.add_node("pay", pay)
+plan.add_node("manager", manager)
+plan.add_edge(START, "triage")
+plan.add_edge("pay", END)
+plan.add_edge("manager", END)
+graph = plan.compile()
+print(graph.invoke({"amount": 5000}))
+'''
+[break]
+code = '''
+from langchain.messages import AIMessage
+from langchain.tools import tool
+from langgraph.graph import MessagesState, StateGraph, START
+from langgraph.prebuilt import ToolNode
+
+@tool
+def share(total: int, people: int) -> float:
+    """Split a bill between people."""
+    return total / people
+
+plan = StateGraph(MessagesState)
+plan.add_node("tools", ToolNode([share]))
+plan.add_edge(START, "tools")
+request = AIMessage("", tool_calls=[{"name": "share", "args": {"total": 900, "people": 0}, "id": "1"}])
+plan.compile().invoke({"messages": [request]})
+'''
+expect = "ZeroDivisionError"
+why = "The inputs fitted, so the tool ran and failed inside. ToolNode lets that error through unless you set handle_tool_errors."
+[exercise]
+task = """
+Three desks handle one message, and a desk can pass it on. Build a graph called graph. The state has text and path, a list that joins. Each desk adds its own name to path and uses Command to move. Small and capital letters count as the same.
+
+`front` goes to `billing` if text contains refund, otherwise to `delivery` if it contains parcel, otherwise to END.
+
+`billing` goes to `delivery` if text contains parcel, otherwise to END. `delivery` always goes to END.
+
+Give front and billing return hints, so the drawing shows every possible way. For END in a hint, write `"__end__"`.
+"""
+starter = '''
+import operator
+from typing import Annotated, Literal, TypedDict
+from langgraph.graph import StateGraph, START, END
+from langgraph.types import Command
+
+class Case(TypedDict):
+    text: str
+    path: Annotated[list, operator.add]
+'''
+solution = '''
+import operator
+from typing import Annotated, Literal, TypedDict
+from langgraph.graph import StateGraph, START, END
+from langgraph.types import Command
+
+class Case(TypedDict):
+    text: str
+    path: Annotated[list, operator.add]
+
+def front(state: Case) -> Command[Literal["billing", "delivery", "__end__"]]:
+    text = state["text"].lower()
+    if "refund" in text:
+        goto = "billing"
+    elif "parcel" in text:
+        goto = "delivery"
+    else:
+        goto = END
+    return Command(update={"path": ["front"]}, goto=goto)
+
+def billing(state: Case) -> Command[Literal["delivery", "__end__"]]:
+    goto = "delivery" if "parcel" in state["text"].lower() else END
+    return Command(update={"path": ["billing"]}, goto=goto)
+
+def delivery(state: Case) -> Command[Literal["__end__"]]:
+    return Command(update={"path": ["delivery"]}, goto=END)
+
+plan = StateGraph(Case)
+plan.add_node("front", front)
+plan.add_node("billing", billing)
+plan.add_node("delivery", delivery)
+plan.add_edge(START, "front")
+graph = plan.compile()
+'''
+tests = '''
+graph = ns.get("graph")
+assert graph is not None, "There is no compiled graph called graph yet."
+for text, want in [("Hello", ["front"]), ("REFUND please", ["front", "billing"]), ("Where is my Parcel", ["front", "delivery"]), ("refund my lost parcel", ["front", "billing", "delivery"]), ("REFUND my lost PARCEL", ["front", "billing", "delivery"])]:
+    try:
+        got = graph.invoke({"text": text, "path": []})["path"]
+    except TypeError as e:
+        t, own = e.__traceback__, False
+        while t:
+            own, t = own or t.tb_frame.f_code.co_filename == "your_code.py", t.tb_next
+        if own or 'can only concatenate list (not "str")' not in str(e):  # own: a line of the learner failed, not the joining of the state
+            raise
+        raise AssertionError(f"For {text!r} the graph stopped with TypeError: {e}. path is a list that joins, so a desk must give it a list, also for one name. The way should be {want}. Here a desk gave a text where a list is joined.")
+    assert got == want, f"For {text!r} the path should be {want}, but it was {got}."
+assert "Command(" in code, "The path is right. Now let each desk use Command to move, not a conditional edge."
+arrows = {(e.source, e.target) for e in graph.get_graph().edges}
+need = {("front", "billing"), ("front", "delivery"), ("front", "__end__"), ("billing", "delivery"), ("billing", "__end__")}
+assert need <= arrows, f"The drawing is missing these ways: {sorted(need - arrows)}. Add them to the return hints."
+'''
+hints = ["Each desk works out goto first and then returns one Command.", "path joins, so update it with a list that holds only this desk's name.", "Only START needs a plain edge. The hint for front is Command[Literal[\"billing\", \"delivery\", \"__end__\"]]."]
+[[recall]]
+q = "What can a Command do that a router cannot?"
+a = "Change the state and choose the next step together."
+[[recall]]
+q = "What does ToolNode do when your tool raises an error?"
+a = "It lets the error stop the graph, unless you set handle_tool_errors."

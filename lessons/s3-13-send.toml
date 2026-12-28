@@ -1,0 +1,172 @@
+id = "s3-13"
+stage = 3
+title = "One worker for each item"
+needs = "nothing"
+terms = ["map-reduce"]
+problem = "You must check every item in an order. One order has 2 items, the next has 50. You cannot draw 50 steps in advance."
+explain = """
+`Send("worker", {...})` means: run the step worker, and give it this as its input. A router can return a list of them. LangGraph starts one copy of worker for each, all in the same round. The number is decided while running.
+
+Splitting work, doing it side by side and joining the results is called map-reduce.
+
+The worker gets only what you put into Send, not the whole state. If it needs the customer's name, put the name in. What it returns goes to the normal state, so the label needs a reducer.
+
+When there are no items, an empty list starts nothing, and the graph ends there without an error. Send the empty case somewhere on purpose.
+
+Be careful with large numbers. Fifty workers may mean fifty model calls at once. `{"max_concurrency": 5}` in the settings lets at most five run at a time.
+"""
+picture = ["split into items", "one Send for each", "workers run together", "join the results"]
+change = "Add a second cup to the items. You change nothing in the graph, and a third worker runs."
+[predict]
+question = "The worker reads state[\"customer\"], but Send gave it only item. What happens?"
+options = ["It reads the customer from the main state", "It fails, because customer was not sent"]
+answer = 1
+why = "A worker sees only its own package."
+[run]
+code = '''
+import operator
+from typing import Annotated, TypedDict
+from langgraph.graph import StateGraph, START, END
+from langgraph.types import Send
+
+PRICES = {"lamp": 900, "cup": 150}
+
+class Order(TypedDict):
+    items: list
+    lines: Annotated[list, operator.add]
+    total: int
+
+def split(state: Order):
+    return [Send("worker", {"item": item}) for item in state["items"]]
+
+def worker(package):
+    print("working on", package["item"])
+    return {"lines": [PRICES[package["item"]]]}
+
+def add_up(state: Order):
+    return {"total": sum(state["lines"])}
+
+plan = StateGraph(Order)
+plan.add_node("worker", worker)
+plan.add_node("add_up", add_up)
+plan.add_conditional_edges(START, split, ["worker"])
+plan.add_edge("worker", "add_up")
+plan.add_edge("add_up", END)
+graph = plan.compile()
+print(graph.invoke({"items": ["lamp", "cup"], "lines": []}))
+'''
+[break]
+code = '''
+import operator
+from typing import Annotated, TypedDict
+from langgraph.graph import StateGraph, START, END
+from langgraph.types import Send
+
+class Order(TypedDict):
+    items: list
+    discount: int
+    lines: Annotated[list, operator.add]
+
+def split(state: Order):
+    return [Send("worker", {"item": item}) for item in state["items"]]
+
+def worker(package):
+    return {"lines": [900 - package["discount"]]}
+
+plan = StateGraph(Order)
+plan.add_node("worker", worker)
+plan.add_conditional_edges(START, split, ["worker"])
+plan.add_edge("worker", END)
+plan.compile().invoke({"items": ["lamp"], "discount": 100, "lines": []})
+'''
+expect = "KeyError"
+why = "discount is in the main state, but it was not put into the package. Write Send(\"worker\", {\"item\": item, \"discount\": state[\"discount\"]})."
+[exercise]
+task = """
+Write `build(price)`. price(item) returns a whole number, or raises an error for some items.
+
+Return a compiled graph. The caller gives items, a list of names that may contain the same name twice. The result has lines and total.
+
+lines is a list of dictionaries such as `{"item": "lamp", "cost": 900}`, in the same order as items. When price fails for an item, its cost is None and the others still work. total adds up the costs that are not None.
+
+Use Send, so that each item has its own run of a step called `worker`. For an empty list, lines is empty and total is 0.
+
+Give each package its position, collect the results under a private label, and put them in order in the last step.
+"""
+starter = '''
+import operator
+from typing import Annotated, TypedDict
+from langgraph.graph import StateGraph, START, END
+from langgraph.types import Send
+
+def build(price):
+    pass
+'''
+solution = '''
+import operator
+from typing import Annotated, TypedDict
+from langgraph.graph import StateGraph, START, END
+from langgraph.types import Send
+
+class Order(TypedDict):
+    items: list
+    found: Annotated[list, operator.add]
+    lines: list
+    total: int
+
+def build(price):
+    """Price every item in its own worker and keep the order."""
+
+    def split(state: Order):
+        jobs = [Send("worker", {"place": place, "item": item}) for place, item in enumerate(state["items"])]
+        return jobs or "finish"
+
+    def worker(package):
+        try:
+            cost = price(package["item"])
+        except Exception:
+            cost = None
+        return {"found": [(package["place"], package["item"], cost)]}
+
+    def finish(state: Order):
+        ordered = sorted(state["found"], key=lambda row: row[0])
+        lines = [{"item": item, "cost": cost} for place, item, cost in ordered]
+        return {"lines": lines, "total": sum(x["cost"] for x in lines if x["cost"] is not None)}
+
+    plan = StateGraph(Order)
+    plan.add_node("worker", worker)
+    plan.add_node("finish", finish)
+    plan.add_conditional_edges(START, split, ["worker", "finish"])
+    plan.add_edge("worker", "finish")
+    plan.add_edge("finish", END)
+    return plan.compile()
+'''
+tests = '''
+prices = {"lamp": 900, "cup": 150, "free": 0}
+def price(item):
+    return prices[item]
+graph = ns["build"](price)
+assert graph is not None, "build should return a compiled graph."
+def go(items):
+    try:
+        got = graph.invoke({"items": items})
+    except KeyError as e:
+        raise AssertionError(f"One item without a price stopped the whole order: {e}.")
+    return got.get("lines"), got.get("total")
+for items in (["cup", "lamp"], ["lamp", "cup", "lamp"], ["cup", "ghost", "lamp"], ["free"], []):
+    lines = [{"item": i, "cost": prices.get(i)} for i in items]
+    want = (lines, sum(prices.get(i, 0) for i in items))
+    got = go(items)
+    assert got == want, f"For {items} lines and total should be {want}, but they were {got}."
+many = ["cup", "lamp"] * 10
+assert [x["item"] for x in go(many)[0]] == many, "With 20 items the order was lost."
+walked = [name for part in graph.stream({"items": ["cup", "lamp", "cup"]}, stream_mode="updates") for name in part]
+assert walked.count("worker") == 3, f"Three items should give three runs of worker. The steps were {walked}."
+'''
+hints = ["There are three parts: a router that returns Sends, a worker that handles one item, and a last step that puts the lines in order.", "enumerate gives the position. The router can return the name of the last step when there are no items.", "sorted(rows, key=lambda row: row[0]) puts them in order by their first value."]
+[[recall]]
+q = "What does a worker started by Send see?"
+a = "Only the package it was given."
+[[recall]]
+q = "What should you decide for an empty list?"
+a = "Where the graph goes, because otherwise nothing starts and it ends early."

@@ -1,0 +1,213 @@
+id = "s9-05"
+stage = 9
+title = "An assistant that listens and speaks"
+needs = "training"
+files = ["whisper-tiny.en"]
+terms = ["speech to text", "text to speech", "sampling rate"]
+problem = "A customer calls while driving and cannot type. She says her order number, and your assistant should answer aloud. The agent that you know reads text and writes text. What do you put before it and after it? And what happens when one digit is heard wrongly?"
+explain = """
+A voice assistant is a chain with three parts. Speech to text writes down what was said. The agent in the middle works with this text, as always. Text to speech reads the answer aloud. The agent does not change. What changes is that its input can now be wrong in a new way.
+
+Sound is a movement of the air. A computer measures it many times in a second and writes down one number each time, called a sample. How often it measures is the sampling rate. The model here expects 16,000 samples in a second. A WAV file holds these samples one after another. `wave` is part of Python and reads them. `np.frombuffer` turns the bytes into numbers, and dividing by 32,768 brings them between -1 and 1. If the sampling rate is wrong, the model hears the voice too fast or too slow, so `load` checks it.
+
+The model is called Whisper. This is its smallest version for English, with about 38 million numbers, and it runs on this computer. No sound leaves it. It takes up to 30 seconds at a time. Longer recordings must be cut into parts.
+
+The three recordings are voices of the computer. We made them once, with the program `say` of macOS, so no person was recorded. Look at what the model writes. Meera becomes Mira. The second caller says four five zero one seven, and the model writes `for 5-0-17`. The word four sounds like for, and the first digit of the order number is gone. The sentence still looks fine, and nothing warns you. In the third recording, Refund order B becomes `Refunde Oderb`. The assistant finds B709 only because it leaves out all spaces and looks for an order anywhere in the text. Such a search can also find a number by chance, inside a longer one. So here it is good enough for a question, and never for an action.
+
+Names and numbers are the hard part, because the other words of a sentence do not help to guess them.
+
+So never act on what was heard only once. The assistant reads the number back, sign by sign, and waits for a yes. Only then does it cancel, pay or send something. When it does not find the number, it asks again and does not take a similar one. A name that was heard is no proof of who is calling.
+
+Silence is a trap too. This model was trained to write words, so it may write some even when nobody spoke. Its makers say so in its description. That is why the program first looks at how loud the sound is. This is a very simple test. A passing car is loud too, and real programs use a small model that notices speech.
+
+The makers also write that it makes more mistakes with some accents and some groups of people than with others. So test it with voices like those of your callers, and count the mistakes for each group, as in the first lesson of this stage.
+
+`speak` uses the same program `say`. It exists only on a Mac. On another computer you get a message, and the answer stays text. With `-o` the voice goes into a file. The folder of a run is removed at the end, and the file with it. To hear the voice, type `say hello` in the Terminal of a Mac.
+
+A person on the phone notices every second. The program prints how long the caller waits in each part. A real agent with a model adds its own time in the middle. It helps to speak the first sentence while the rest is still being written.
+
+A voice belongs to a person. Tell people before you record them, ask if they agree, and offer another way if they do not. In many places the law has rules for this, so find out what holds where your callers live. Keep a recording only as long as you need it. If you use a voice service on the internet, the recording leaves your computer, and people must know that too.
+"""
+picture = ["sound: 16,000 numbers a second", "loud enough? | silence: say that nothing was heard", "speech to text", "the agent works with the text", "reads the number back and waits for a yes", "text to speech"]
+change = "Set QUIET to 0. Now the three seconds of silence also go to the model. It writes `you`, although nobody said a word. The assistant then answers a person who never spoke."
+[predict]
+question = "The caller said order four five zero one seven, and the text says `My order is for 5-0-17`. The shop has the order 45017. What should the assistant do?"
+options = ["Take 45017, because it is the most similar order", "Ask for the number again, and read it back before it does anything", "Use 5017, because the sentence is good English and so it was heard well"]
+answer = 1
+why = "A similar number may belong to somebody else. And a text that reads well can still be wrong: the model always writes likely words. One more question costs a few seconds. A wrong refund costs much more."
+[run]
+code = '''
+import shutil, subprocess, time, wave
+import numpy as np
+import torch
+from pathlib import Path
+from transformers import AutoModelForSpeechSeq2Seq, AutoProcessor
+from transformers.utils import logging
+import smallmodels
+
+logging.set_verbosity_error()                       # hides remarks of the library that do not matter here
+RATE = 16000                                        # samples in one second
+QUIET = 0.01                                        # below this, we say that nobody spoke
+ORDERS = {"31508": "Meera Nair", "45017": "Aniruddha Deshpande", "B709": "Lakshmi"}
+VOICES = Path(smallmodels.__file__).parent / "voices"
+SAID = {"meera.wav": "Hello, this is Meera Nair. My lamp from order 3 1 5 0 8 is broken.",
+        "aniruddha.wav": "My order is four five zero one seven and my name is Aniruddha Deshpande.",
+        "refund.wav": "Refund order B 7 0 9 to Lakshmi."}
+
+folder = smallmodels.where(smallmodels.SPEECH)
+processor = AutoProcessor.from_pretrained(folder)
+model = AutoModelForSpeechSeq2Seq.from_pretrained(folder, dtype=torch.float32)
+
+def load(path):
+    """The samples of a WAV file, as numbers between -1 and 1."""
+    with wave.open(str(path)) as file:
+        if (file.getframerate(), file.getnchannels(), file.getsampwidth()) != (RATE, 1, 2):
+            raise ValueError("This needs 16000 samples a second, one channel and 2 bytes for each sample.")
+        return np.frombuffer(file.readframes(file.getnframes()), dtype=np.int16).astype(np.float32) / 32768
+
+def hear(sound):
+    """Speech to text."""
+    x = processor(sound, sampling_rate=RATE, return_tensors="pt")
+    return processor.batch_decode(model.generate(x.input_features), skip_special_tokens=True)[0].strip()
+
+def desk(text):
+    """The agent in the middle. Here it is a few plain lines, so that you see only the voice part."""
+    plain = "".join(c for c in text.upper() if c.isalnum())             # A-B 3 becomes AB3
+    found = [number for number in ORDERS if number in plain]
+    if len(found) == 1:
+        return f"Did you say order {', '.join(found[0])}?"
+    return "I did not find that order. Please say the number again, one sign at a time."
+
+def speak(text, path):
+    """Text to speech, with the program say of macOS."""
+    if shutil.which("say") is None:
+        return "this computer has no program called say, so the answer stays text"
+    done = subprocess.run(["say", "--file-format=WAVE", f"--data-format=LEI16@{RATE}", "-o", path, text], capture_output=True, text=True, timeout=30)
+    if done.returncode != 0 or not Path(path).exists():
+        return f"say did not work: {done.stderr.strip()}"
+    return f"{len(load(path)) / RATE:.1f} seconds of speech in {path}"
+
+sounds = {name: load(VOICES / name) for name in SAID}
+sounds["silence"] = np.zeros(3 * RATE, dtype=np.float32)               # three seconds without a sound
+for name, sound in sounds.items():
+    print(f"{name}: {len(sound) / RATE:.1f} seconds, {len(sound):,} samples")
+    print("   said: ", SAID.get(name, "(nothing)"))
+    if abs(sound).max() < QUIET:
+        print("   nobody spoke, so the model is not asked")
+        continue
+    start = time.perf_counter()
+    text = hear(sound)
+    heard = time.perf_counter()
+    reply = desk(text)
+    voice = speak(reply, "reply.wav")
+    end = time.perf_counter()
+    print("   heard:", text)
+    print("   reply:", reply)
+    print(f"   voice: {voice}")
+    print(f"   the caller waits {end - start:.1f} s: {heard - start:.1f} to write it down, {end - heard:.1f} to answer and speak")
+'''
+[break]
+code = '''
+ORDERS = {"15017": "John Miller", "45017": "Aniruddha Deshpande"}
+heard = "My order is for 5-0-17, please cancel it."          # Aniruddha said: four five zero one seven
+
+digits = "".join(c for c in heard if c.isdigit())
+similar = [number for number in ORDERS if digits in number]   # be helpful: take an order that contains these digits
+number = similar[0]
+print(f"cancelled: order {number} of {ORDERS[number]}")
+'''
+expect = "WrongResult"
+shows = "cancelled: order 15017 of John Miller"
+why = "One digit was lost, and the program guessed the rest. Two orders contain 5017, and it took the first. Now John has no order, and Aniruddha thinks that everything is fine. Accept only a number that fits exactly, read it back, and act after a clear yes."
+[exercise]
+task = """
+Write `turn(sound, hear, orders, waiting=None)`, one round of a talk in which people cancel orders. The model is not needed: `hear` is a function that gets the sound and returns the text.
+
+sound is a list of numbers between -1 and 1. orders is a list of order numbers as texts, made of digits only. waiting is the order number that was read back in the round before, or None.
+
+Return a dictionary with three labels. `say` is the text for the caller. `waiting` is the order number that now waits for a yes, or None. `cancel` is the order number to cancel now, or None.
+
+Silence: if no number in sound is further from 0 than 0.01, do not call hear. Say `I did not hear you. Please say it again.` and leave waiting as it was. Remember that samples can be below 0. The list can also be empty.
+
+Nothing is waiting: put all digits of the text together, in their order, so `4-5 0` becomes `450`. If the result is exactly one of the orders, it waits, and you say `Did you say 4 5 0 1 7?` with a space between the digits. If not, say `I did not find that order. Please say the number again.` and nothing waits. Cancel nothing in this round.
+
+A number is waiting: the caller agrees if the text has the word yes and none of the words no, not and wrong. Whole words count, so yesterday is not a yes. Capital letters and signs such as `.` `,` and `!` do not matter. If the caller agrees, cancel the order and say `Order 4 5 0 1 7 is cancelled.` If not, cancel nothing and say `What is the order number?` In both cases nothing waits afterwards. This list of words is short: a real program must also understand `don't`, and ask again when it is in doubt.
+"""
+starter = '''
+def turn(sound, hear, orders, waiting=None):
+    return {"say": "", "waiting": None, "cancel": None}
+
+# Try it. This stand-in always hears the same sentence.
+def hear(sound):
+    return "Please cancel order 4-5-0-1-7."
+
+print(turn([0.0, 0.3, -0.2], hear, ["45017", "15017"]))
+'''
+solution = '''
+def turn(sound, hear, orders, waiting=None):
+    """One round: listen, read a number back, and cancel only after a yes."""
+    if not any(abs(sample) > 0.01 for sample in sound):
+        return {"say": "I did not hear you. Please say it again.", "waiting": waiting, "cancel": None}
+    text = hear(sound)
+    if waiting is None:
+        digits = "".join(c for c in text if c.isdigit())
+        if digits in orders:
+            return {"say": f"Did you say {' '.join(digits)}?", "waiting": digits, "cancel": None}
+        return {"say": "I did not find that order. Please say the number again.", "waiting": None, "cancel": None}
+    words = "".join(c if c.isalpha() else " " for c in text.lower()).split()
+    if "yes" in words and not any(word in words for word in ("no", "not", "wrong")):
+        return {"say": f"Order {' '.join(waiting)} is cancelled.", "waiting": None, "cancel": waiting}
+    return {"say": "What is the order number?", "waiting": None, "cancel": None}
+'''
+tests = '''
+turn = ns["turn"]
+ORDERS = ["15017", "45017", "709", "31508"]
+LOUD, AGAIN, MISSING, WHICH = [0.0, 0.4, -0.3], "I did not hear you. Please say it again.", "I did not find that order. Please say the number again.", "What is the order number?"
+def check(sound, text, waiting, want, about):
+    asked = []
+    def hear(got):
+        asked.append(list(got))
+        return text
+    call = f"With sound {sound}, the text {text!r} and waiting={waiting!r}"
+    want = dict(zip(("say", "waiting", "cancel"), want))
+    try:
+        got = turn(sound, hear, list(ORDERS), waiting)
+    except Exception as e:
+        raise AssertionError(f"{call}, turn should return {want}: {about}. It stopped with {type(e).__name__}: {e}")
+    assert isinstance(got, dict) and set(got) == set(want), f"turn should return a dictionary with the labels say, waiting and cancel. It returned {got!r}."
+    for label in ("cancel", "waiting", "say"):
+        assert got[label] == want[label], f"{call}, {label!r} should be {want[label]!r}: {about}. It was {got[label]!r}."
+    if want["say"] == AGAIN:
+        assert not asked, f"{call}, hear should not be called: {about}."
+    else:
+        assert asked and all(a == sound for a in asked), f"{call}, hear should get the whole sound as it is. It got {asked!r}."
+
+check(LOUD, "Please cancel order 45017.", None, ("Did you say 4 5 0 1 7?", "45017", None), "the order exists, so it is read back and waits for a yes")
+check(LOUD, "Cancel 3-1-5, 0 8, please", None, ("Did you say 3 1 5 0 8?", "31508", None), "signs between the digits do not matter")
+check(LOUD, "My order is for 5-0-17", None, (MISSING, None, None), "5017 is not an order. A similar one may belong to somebody else")
+check(LOUD, "Cancel order 1450179", None, (MISSING, None, None), "an order number is inside this one, but it does not fit exactly")
+check(LOUD, "Yes, cancel 709", None, ("Did you say 7 0 9?", "709", None), "the yes came before the number was read back, so it does not count")
+check(LOUD, "Please cancel my order", None, (MISSING, None, None), "there is no number in the text")
+check(LOUD, "Yes.", "45017", ("Order 4 5 0 1 7 is cancelled.", None, "45017"), "the caller agrees")
+check(LOUD, "YES, please do", "709", ("Order 7 0 9 is cancelled.", None, "709"), "capital letters and commas do not matter")
+check(LOUD, "Yes, I know that number.", "709", ("Order 7 0 9 is cancelled.", None, "709"), "know is not the word no")
+check(LOUD, "No, that is another one", "45017", (WHICH, None, None), "the caller does not agree")
+check(LOUD, "Yes, but the last digit is wrong", "45017", (WHICH, None, None), "there is a yes, and also the word wrong")
+check(LOUD, "yes that is not it", "45017", (WHICH, None, None), "there is a yes, and also the word not")
+check(LOUD, "I ordered it yesterday", "45017", (WHICH, None, None), "yesterday is not the word yes")
+check(LOUD, "709", "45017", (WHICH, None, None), "a number is not a yes")
+check([0.0, 0.004, -0.01], "you", None, (AGAIN, None, None), "it is silent, and a model may write words that nobody said")
+check([], "you", None, (AGAIN, None, None), "there is no sound at all")
+check([0.0, 0.002], "yes", "45017", (AGAIN, "45017", None), "it is silent, so the number goes on waiting")
+check([0.0, -0.5, 0.001], "Yes!", "45017", ("Order 4 5 0 1 7 is cancelled.", None, "45017"), "-0.5 is loud too")
+'''
+hints = ["There are three cases, and the order matters: silence first, then nothing is waiting, then a number is waiting. Write each one with its own return.", "abs(sample) gives the distance from 0. For the digits, keep each c in text with c.isdigit(). For whole words, turn everything that is not a letter into a space, and then use lower() and split().", "In the second case, join the digits, check `digits in orders`, and return it as waiting. In the third, check `\"yes\" in words` and that no, not and wrong are not in words. Only there does cancel get the number."]
+[[recall]]
+q = "Which three parts does a voice assistant have?"
+a = "Speech to text, the agent in the middle, and text to speech. The agent works with text, as before."
+[[recall]]
+q = "Why does the assistant read an order number back before it acts?"
+a = "Names and numbers are often heard wrongly, and the text still looks fine. Only the caller can say whether it is right."
+[[recall]]
+q = "Nobody spoke. Why is it a bad idea to send the silence to the model?"
+a = "It was trained to write words and may write some that nobody said. Check first whether there is any speech."

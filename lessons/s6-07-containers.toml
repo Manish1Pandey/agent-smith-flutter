@@ -1,0 +1,170 @@
+id = "s6-07"
+stage = 6
+title = "The whole app in a box"
+needs = "nothing"
+terms = ["Dockerfile", "container image", "smoke test"]
+problem = "It works on your computer. The server has another Python version, no libraries and no database. You spend an evening installing things by hand, and next month you must do it again."
+explain = """
+A container image is a packed box with everything that a program needs: a small Linux system, Python, the libraries and your code. A container is a running copy of it. The same box runs on your computer and on a server, so there is nothing left to install there.
+
+The box is built from a list of instructions, the Dockerfile. Open `online/Dockerfile` and read it with this list. FROM names the box to start from. COPY takes files from your folder. RUN carries out a command while the box is being built. WORKDIR chooses the folder inside the box for the next steps. ENV gives an environment variable a value, and ARG gives one that is used only while building. EXPOSE is a note about the port, the number of the door where the program listens. USER says as whom the program runs. CMD is the command that starts it.
+
+The order matters. Every step is kept, and it is used again as long as nothing changed in it or before it. So the libraries, which change rarely and take minutes, come before your code, which changes every day.
+
+Three rules keep it safe. First, the program must not run as root, the user who may do everything. Second, no secret goes into the box, because everyone who gets the box can open it. Secrets are given to the container when it starts. Third, the file `.dockerignore` lists what COPY must leave out, and ours leaves out everything except the files that it names.
+
+One more thing surprises many people. Inside a container, the address 127.0.0.1 means only the container itself. To be reached from outside, the program must listen on 0.0.0.0.
+
+The app also needs Postgres. `online/compose.yaml` describes both containers together, and `docker compose up` starts them. The database keeps its files in a volume, a place that stays when the container is replaced.
+
+Then comes the smoke test: a short test that asks the running app a few questions from outside. Is it healthy, can two users log in, is the conversation kept, is a stranger refused? `online/smoke.py` does this for any address. Try all of it now on your own computer. The exact steps are in `online/README.md`. You do not need it for the exercise below.
+"""
+picture = ["Dockerfile", "container image", "app container | Postgres container", "smoke test from outside"]
+change = "In the last line, put `\"requirements.txt\"` in place of `\"app.py\"`. Now the slow step runs again too, because a file before it changed."
+[predict]
+question = "The Dockerfile copies .env into the image, and a later step deletes it. Is the secret gone?"
+options = ["Yes, it was deleted", "No, the earlier step is still kept in the image"]
+answer = 1
+why = "Every step is kept. Whoever has the image can look into the earlier step. The file must never get in."
+[run]
+code = '''
+STEPS = [("FROM python:3.13-slim", [], 20),
+         ("COPY requirements.txt .", ["requirements.txt"], 1),
+         ("RUN pip install -r requirements.txt", [], 90),
+         ("COPY *.py ./", ["app.py", "agent.py"], 1)]
+
+def build(changed):
+    """Which steps run again when one file has changed?"""
+    seconds, again = 0, False
+    for step, files, cost in STEPS:
+        again = again or changed in files       # one changed step means that all later ones run again
+        print("run again " if again else "kept      ", step)
+        seconds += cost if again else 0
+    print("seconds:", seconds)
+
+build(changed="app.py")
+'''
+[break]
+code = '''
+folder = ["app.py", "agent.py", "requirements.txt", ".env"]
+ignored = []                                # nobody wrote a .dockerignore
+
+image = [name for name in folder if name not in ignored]      # COPY . . takes everything
+print("in the image:", image)
+'''
+expect = "WrongResult"
+shows = "'.env'"
+why = "COPY . . takes every file of the folder, also the one with your secrets, and says nothing about it. List in .dockerignore what stays out. It is safer to leave out everything and name what may come in."
+[exercise]
+task = """
+Write `check(dockerfile, files, ignore)`. It looks for four mistakes in a Dockerfile and returns their words as a list in alphabetical order, each at most once. If all is well, the list is empty.
+
+dockerfile is the text of the file. Each instruction is one line. Empty lines, and lines that begin with `#`, mean nothing. files is a list of the names in the folder, and ignore is a list of names that COPY leaves out.
+
+`COPY . .` copies all files. `COPY a.py b.py ./` copies only the files that it names, and the last word is the place where they go.
+
+`root`: there is no USER line, or the last one says root or 0.
+
+`secret`: a file whose name begins with `.env` is copied into the image. Only `.env.example` is allowed. It is also a secret when an ENV or ARG line, such as `ENV API_KEY=abc`, gives a value to a name that contains KEY, TOKEN, PASSWORD or SECRET.
+
+`slow`: a line `RUN pip install ...` comes later than a line `COPY . .`.
+
+`unreachable`: the CMD line contains 127.0.0.1 or localhost.
+"""
+starter = '''
+def check(dockerfile, files, ignore):
+    problems = []
+    if "USER" not in dockerfile:
+        problems.append("root")
+    return problems
+'''
+solution = '''
+def check(dockerfile, files, ignore):
+    """The mistakes in a Dockerfile, as words in alphabetical order."""
+    problems = set()
+    user, copied_all = "root", False
+    for line in dockerfile.splitlines():
+        words = line.split()
+        if not words or words[0].startswith("#"):
+            continue
+        order, rest = words[0], words[1:]
+        if order == "USER":
+            user = rest[0]
+        elif order == "COPY":
+            everything = rest[0] == "."
+            copied_all = copied_all or everything
+            for name in files:
+                taken = (everything or name in rest[:-1]) and name not in ignore
+                if taken and name.startswith(".env") and name != ".env.example":
+                    problems.add("secret")
+        elif order in ("ENV", "ARG"):
+            name, _, value = " ".join(rest).partition("=")
+            if value and any(part in name for part in ("KEY", "TOKEN", "PASSWORD", "SECRET")):
+                problems.add("secret")
+        elif order == "RUN" and rest[:2] == ["pip", "install"] and copied_all:
+            problems.add("slow")
+        elif order == "CMD" and ("127.0.0.1" in line or "localhost" in line):
+            problems.add("unreachable")
+    if user in ("root", "0"):
+        problems.add("root")
+    return sorted(problems)
+'''
+tests = '''
+from pathlib import Path
+import scripted
+check = ns["check"]
+GOOD = """# our app
+FROM python:3.13-slim
+
+ENV PYTHONUNBUFFERED=1
+WORKDIR /srv
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+COPY . .
+USER agent
+CMD ["uvicorn", "app:app", "--host", "0.0.0.0"]
+"""
+FILES = ["app.py", "requirements.txt", ".env", ".env.example"]
+def t(text, expected, about, files=FILES, ignore=(".env",)):
+    got = check(text, list(files), list(ignore))
+    assert got == expected, f"{about}: expected {expected}, got {got}."
+def swap(old, new):
+    assert old in GOOD
+    return GOOD.replace(old, new)
+t(GOOD, [], "A good Dockerfile")
+t(GOOD, ["secret"], "COPY . . with .env in the folder and an empty ignore list", ignore=[])
+t(GOOD, [], "COPY . . without any .env file in the folder", files=["app.py", ".env.example"], ignore=[])
+t(GOOD, ["secret"], ".env is ignored, but .env.hosted is not", files=[".env", ".env.hosted"])
+t(GOOD, ["secret"], "Two secret files are copied, but each word should be in the list only once", files=[".env", ".env.hosted"], ignore=[])
+named = swap("COPY . .", "COPY app.py agent.py ./")
+t(named, [], "COPY names only app.py and agent.py, so .env stays out", ignore=[])
+t(swap("COPY . .", "COPY app.py .env ./"), ["secret"], "COPY names .env", ignore=[])
+t(swap("COPY . .", "COPY app.py .env ./"), [], "COPY names .env, but it is ignored")
+t(swap("COPY . .", "COPY .env.example ./"), [], ".env.example may be copied", ignore=[])
+t(swap("USER agent\n", ""), ["root"], "No USER line")
+t(swap("USER agent", "# USER agent"), ["root"], "The USER line begins with #")
+t(swap("USER agent", "USER root"), ["root"], "USER root")
+t(swap("USER agent", "USER 0"), ["root"], "USER 0")
+t(swap("USER agent", "USER agent\nUSER root"), ["root"], "The last USER line says root")
+t(swap("USER agent", "USER root\nRUN apt-get update\nUSER agent"), [], "First USER root, then RUN apt-get update, and at the end USER agent")
+for line in ("ENV API_KEY=abc", "ARG DB_PASSWORD=abc", "ENV LOGIN_TOKEN=abc", "ENV SECRET=x"):
+    t(swap("WORKDIR /srv", line), ["secret"], line)
+for line in ("ARG API_KEY", "ENV PORT=8000", "# ENV API_KEY=abc", "ENV API_KEY=", "ENV SORT_BY=KEY"):
+    t(swap("WORKDIR /srv", line), [], line)
+t(swap("COPY requirements.txt .\n", "COPY . .\n"), ["slow"], "COPY . . before pip install")
+t(swap("COPY requirements.txt .\n", "# COPY . .\nCOPY requirements.txt .\n"), [], "The early COPY . . begins with #, so it means nothing")
+for host in ("127.0.0.1", "localhost"):
+    t(swap("0.0.0.0", host), ["unreachable"], f"CMD with {host}")
+t(swap("CMD [", "RUN echo 127.0.0.1\nCMD ["), [], "127.0.0.1 stands in a RUN line, not in CMD")
+bad = "FROM python\nENV KEY=1\nCOPY . .\nRUN pip install fastapi\nCMD uvicorn app:app --host localhost\n"
+t(bad, ["root", "secret", "slow", "unreachable"], "A Dockerfile with every mistake")
+real = Path(scripted.__file__).resolve().parent.parent / "online" / "Dockerfile"
+t(real.read_text(), [], "The Dockerfile of our app", files=[], ignore=[])
+'''
+hints = ["Go through the lines one at a time, and use line.split() to get the words. The first word says which instruction it is.", "Some answers are known only at the end: remember the last USER, and whether COPY . . was seen. Start with user = \"root\".", "Collect the words in a set, so that each comes once, and return sorted(...). In a COPY line, rest[:-1] are the files and rest[-1] is the place."]
+[[recall]]
+q = "Why are the libraries installed before your code is copied?"
+a = "Steps are kept until something changes. The slow installation is then used again when only your code changes."
+[[recall]]
+q = "Why must no secret be in a container image?"
+a = "Everyone who gets the image can look into every step of it. Secrets are given when the container starts."

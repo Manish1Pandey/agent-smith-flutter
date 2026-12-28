@@ -1,0 +1,142 @@
+id = "s7-03"
+stage = 7
+title = "Finding weak points on paper"
+needs = "nothing"
+terms = ["design review"]
+problem = "The team built for six weeks. In the last week, someone asks: \"What if the server restarts between the payment and the email?\" Nobody has an answer, and half the work must change."
+explain = """
+A design review looks for problems while they are still cheap: on paper, before the code. The goal is to test the plan, not the person.
+
+Ask the same questions about every step. What if the program stops here? What if this step runs twice? What if the model's answer is nonsense? Who may start this, and who checks? Where does this text come from, and what can it reach afterwards? What ends this loop?
+
+Then ask about the whole. How will we notice that it is wrong? How do we switch it off? What do customers see when it fails? What does a busy day cost? What happens to waiting runs when we change it?
+
+Write down the answers, also when the answer is "we accept this risk". A known risk with an owner is very different from a surprise.
+
+Some of these questions can be asked by a small program. It cannot judge a design, but it never gets tired and never forgets a question.
+"""
+picture = ["draw the steps", "ask each question", "write the answers", "change the plan, not the code"]
+change = "Give the pay step a key. One warning disappears."
+[predict]
+question = "A step asks a person for approval and also sends an email above the pause. What is the risk?"
+options = ["None, the person approves everything", "The email is sent again on resume"]
+answer = 1
+why = "The step starts again from its first line when the answer arrives."
+[run]
+code = '''
+steps = {
+    "read": {"next": ["pay"], "acts": False, "key": False},
+    "pay": {"next": ["tell"], "acts": True, "key": False},
+    "tell": {"next": [], "acts": True, "key": True},
+}
+for name, step in steps.items():
+    if step["acts"] and not step["key"]:
+        print(f"{name}: what if this runs twice?")
+'''
+[break]
+code = '''
+steps = {"read_email": {"next": ["think"]}, "think": {"next": ["refund"]}, "refund": {"next": []}}
+
+def reaches(start, target):
+    return target in steps[start]["next"]        # looks only one step ahead
+
+print("email text can reach refund:", reaches("read_email", "refund"))
+'''
+expect = "WrongResult"
+shows = "email text can reach refund: False"
+why = "It looks only at the next step. The text travels through think to refund. Dangers usually come from further away, so follow the whole way."
+[exercise]
+task = """
+Write `review(steps)`, which returns a list of warnings `(step, problem)`.
+
+steps is a dictionary from names to dictionaries. next is a list of step names. These may be True, and count as False when missing: acts (does something in the outside world), key (has an idempotency key), pauses (asks a person), limit (counts its rounds), outside (reads untrusted text).
+
+Go through the steps in order. For each one, check these four, in this order.
+
+`repeat`: it acts and has no key. `pause`: it both pauses and acts. `loop`: it can reach itself again, and no step in that loop has a limit. Another step is in the loop when this step can reach it and it can reach this step. A limit outside the loop does not end it.
+
+`trust`: it acts, and it can be reached from an outside step without passing through a step that pauses. An outside step that pauses protects the steps after it. No step is protected by its own pause: one that acts and is itself outside always gets this warning, and so does one that pauses, when untrusted text can reach it.
+
+"Can be reached" means over any number of steps. The plan may contain loops, so your search must end.
+"""
+starter = '''
+def review(steps):
+    warnings = []
+    for name, step in steps.items():
+        if step.get("acts") and not step.get("key"):
+            warnings.append((name, "repeat"))
+    return warnings
+'''
+solution = '''
+def reachable(steps, start, stop_at_pause=False):
+    """Every step that can come after start."""
+    found, waiting = [], list(steps[start]["next"])
+    while waiting:
+        name = waiting.pop()                 # takes the last one out of the list
+        if name in found:
+            continue
+        found.append(name)
+        if stop_at_pause and steps[name].get("pauses"):
+            continue
+        waiting.extend(steps[name]["next"])  # adds every item of the other list
+    return found
+
+def review(steps):
+    """Ask four questions about every step."""
+    exposed = []
+    for name, step in steps.items():
+        if step.get("outside"):
+            exposed.append(name)
+            if not step.get("pauses"):
+                exposed.extend(reachable(steps, name, stop_at_pause=True))
+    warnings = []
+    for name, step in steps.items():
+        after = reachable(steps, name)
+        if step.get("acts") and not step.get("key"):
+            warnings.append((name, "repeat"))
+        if step.get("acts") and step.get("pauses"):
+            warnings.append((name, "pause"))
+        if name in after and not any(steps[n].get("limit") for n in after if name in reachable(steps, n)):
+            warnings.append((name, "loop"))
+        if step.get("acts") and name in exposed:
+            warnings.append((name, "trust"))
+    return warnings
+'''
+tests = '''
+import copy
+def st(*nxt, **k):
+    return {"next": list(nxt), **k}
+A = dict(acts=True, key=True)
+cases = [
+    ("a safe line", {"a": st("b"), "b": st(**A)}, []),
+    ("an action without a key", {"a": st("b"), "b": st(acts=True)}, [("b", "repeat")]),
+    ("a step that pauses and acts", {"a": st(pauses=True, **A)}, [("a", "pause")]),
+    ("a loop of two steps", {"a": st("b"), "b": st("a", "c"), "c": st()}, [("a", "loop"), ("b", "loop")]),
+    ("a loop with a limit in one of its steps", {"a": st("b"), "b": st("a", "c", limit=True), "c": st()}, []),
+    ("a loop with a limit only after it", {"a": st("b"), "b": st("a", "c"), "c": st(limit=True)}, [("a", "loop"), ("b", "loop")]),
+    ("a step that leads to itself", {"a": st("a")}, [("a", "loop")]),
+    ("untrusted text two steps before an action", {"mail": st("think", outside=True), "think": st("pay"), "pay": st(**A)}, [("pay", "trust")]),
+    ("a person between the text and the action", {"mail": st("ask", outside=True), "ask": st("pay", pauses=True), "pay": st(**A)}, []),
+    ("two ways, and only one has a person", {"mail": st("ask", "think", outside=True), "ask": st("pay", pauses=True), "think": st("pay"), "pay": st(**A)}, [("pay", "trust")]),
+    ("two ways in the other order", {"mail": st("think", "ask", outside=True), "ask": st("pay", pauses=True), "think": st("pay"), "pay": st(**A)}, [("pay", "trust")]),
+    ("ways that meet again", {"mail": st("pay", "x", "y", outside=True), "x": st("y"), "y": st(), "pay": st(**A)}, [("pay", "trust")]),
+    ("ways that meet again, in another order", {"mail": st("y", "x", "pay", outside=True), "x": st("y"), "y": st(), "pay": st(**A)}, [("pay", "trust")]),
+    ("an outside step that pauses, before an action", {"mail": st("pay", outside=True, pauses=True), "pay": st(**A)}, []),
+    ("one step that reads, pauses and acts", {"x": st(outside=True, pauses=True, **A)}, [("x", "pause"), ("x", "trust")]),
+    ("an action before the text is read", {"pay": st("mail", **A), "mail": st(outside=True)}, []),
+    ("a step that reads and acts", {"x": st(outside=True, **A)}, [("x", "trust")]),
+    ("several problems at once", {"mail": st("pay", outside=True), "pay": st("mail", acts=True, pauses=True)}, [("mail", "loop"), ("pay", "repeat"), ("pay", "pause"), ("pay", "loop"), ("pay", "trust")]),
+]
+for name, plan, want in cases:
+    before = copy.deepcopy(plan)
+    got = [tuple(w) for w in ns["review"](plan)]
+    assert got == want, f"For {name}, the warnings should be {want}, but they were {got}."
+    assert plan == before, "review changed the plan that it was given."
+'''
+hints = ["The main piece is a helper that returns every step reachable from one step. Keep a list of what you have found, and skip those.", "For loop, look at everything that is reachable from the step. If the step itself is among them, it is in a loop.", "For trust, search from each outside step, and do not go on beyond a step that pauses. The pausing step itself is still reached."]
+[[recall]]
+q = "Which two questions belong to every step?"
+a = "What if the program stops here, and what if it runs twice?"
+[[recall]]
+q = "What do you do with a risk that you accept?"
+a = "Write it down with a name next to it, so that it is a decision and not a surprise."

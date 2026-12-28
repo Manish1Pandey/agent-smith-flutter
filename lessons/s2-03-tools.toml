@@ -1,0 +1,196 @@
+id = "s2-03"
+stage = 2
+title = "Giving a model something to do"
+needs = "nothing"
+terms = ["decorator"]
+problem = "A customer asks where order 4411 is. The model cannot look inside your shop's system. It can only produce words, so it may invent a delivery date."
+explain = """
+A tool is an ordinary Python function that you allow the model to ask for. The model never runs it. It replies with a request: this tool, with these values. Your program decides whether to run it.
+
+Put `@tool` on the line above a function. A line like this is a decorator: it wraps the function and adds something to it. Here it builds a description from three things you already write: the function's name, its docstring and its type hints.
+
+That description is all the model sees, so it must say when to use the tool and what to give it. Write it for a new colleague who cannot see your code.
+
+Return clear text for ordinary problems, such as an order that does not exist. The model can read that and tell the customer.
+"""
+picture = ["function + hints + docstring", "@tool", "description for the model", "your program runs it"]
+change = 'Rename order_id to x everywhere, and shorten the docstring to "Gets it." Read the description again as if you knew nothing else.'
+[predict]
+question = "The model asks for order_status. Who runs the function?"
+options = ["The model", "Your Python program"]
+answer = 1
+why = "The model only produces a request. Your program can run it, refuse it or ask a person first."
+[run]
+code = '''
+from langchain.tools import tool
+
+ORDERS = {"4411": "on the truck", "4412": "delivered"}
+
+@tool
+def order_status(order_id: str) -> str:
+    """Look up where an order is now. Use it when a customer asks about a delivery.
+
+    order_id is the 4-digit number on the receipt."""
+    status = ORDERS.get(order_id)
+    if status is None:
+        return f"There is no order {order_id}. Ask the customer to check the number."
+    return f"Order {order_id} is {status}."
+
+print("name:", order_status.name)
+print("description:", order_status.description)
+print("needs:", order_status.args)
+print(order_status.invoke({"order_id": "4411"}))
+print(order_status.invoke({"order_id": "9999"}))
+'''
+[break]
+code = '''
+from langchain.tools import tool
+
+@tool
+def order_status(order_id: str) -> str:
+    return "on the truck"
+'''
+expect = "ValueError"
+why = "There is no docstring, so the model would have no idea what the tool is for. LangChain refuses to make it."
+[exercise]
+task = """
+Write a tool called `delivery_fee` with city (text) and total (whole number).
+
+It returns text. If total is below 0, return text containing `total cannot be negative`. If the city is not in FEES, return text containing `we do not deliver to` and the city as it was given. If total is 500 or more, the fee is 0. Otherwise the fee comes from FEES. For a known city, return exactly `Delivery to Pune costs 40.`, with the city's spelling taken from FEES.
+
+Accept the city in capital or small letters and with outside spaces. Check the total first. Give it a docstring of at least 5 words that mentions delivery.
+"""
+starter = '''
+from langchain.tools import tool
+
+FEES = {"Pune": 40, "Delhi": 60}
+'''
+solution = '''
+from langchain.tools import tool
+
+FEES = {"Pune": 40, "Delhi": 60}
+
+@tool
+def delivery_fee(city: str, total: int) -> str:
+    """Work out the delivery fee in rupees for an order.
+
+    city is where it goes, and total is the order total in rupees."""
+    if total < 0:
+        return "The total cannot be negative."
+    for known, fee in FEES.items():
+        if known.lower() == city.strip().lower():
+            if total >= 500:
+                fee = 0
+            return f"Delivery to {known} costs {fee}."
+    return f"Sorry, we do not deliver to {city}."
+'''
+tests = '''
+fee = ns.get("delivery_fee")
+assert fee is not None, "There is no tool called delivery_fee yet."
+assert hasattr(fee, "args"), "delivery_fee is an ordinary function. Put @tool on the line above it."
+assert {k: v.get("type") for k, v in fee.args.items()} == {"city": "string", "total": "integer"}, f"The model sees these inputs: {fee.args}. It should see city as text and total as a whole number."
+assert "deliver" in fee.description.lower() and len(fee.description.split()) >= 5, "The docstring should have at least 5 words and mention delivery."
+def go(city, total):
+    return fee.invoke({"city": city, "total": total})
+for args, want in [(("Pune", 100), "Delivery to Pune costs 40."), ((" delhi ", 499), "Delivery to Delhi costs 60."), (("PUNE", 500), "Delivery to Pune costs 0."), (("Pune", 0), "Delivery to Pune costs 40.")]:
+    got = go(*args)
+    assert got == want, f"For {args} it should return {want!r}, but it returned {got!r}."
+got = go("Goa", 100)
+assert "we do not deliver to" in got and "Goa" in got, f"For an unknown city it returned {got!r}."
+for city in ("Pune", "Goa"):
+    assert "total cannot be negative" in go(city, -1), f"For a total of -1 it returned {go(city, -1)!r}."
+ns["FEES"]["Goa"] = 90
+assert go("goa", 10) == "Delivery to Goa costs 90.", "A city added to FEES later should work too."
+'''
+hints = ["First write it as an ordinary function and try it. Add @tool at the end.", "Compare both city names after .lower(), and remove outside spaces from the one you were given.", "Loop over FEES.items(). When a name matches, work out the fee and return at once. After the loop, return the sorry text."]
+[[recall]]
+q = "What does the model see of your tool?"
+a = "Its name, its docstring and what it needs, taken from the type hints. Not the code inside."
+[[recall]]
+q = "Who actually runs a tool?"
+a = "Your program. The model can only ask for it."
+
+[real]
+cases = 6
+goal = 5
+hidden_cases = 5
+hidden_goal = 4
+task = """
+Here are three tools with poor descriptions. The real model gets six messages, and for each one we look at which tool it asks for. Nothing else about the tools matters here: they always return the same text.
+
+`order_status` needs exactly the 4 digits of the order. `delivery_fee` needs only the city's name. `call_person` is for someone who was hurt or who wants to talk to a person. When a customer only says goodbye, no tool is needed.
+
+Change docstrings and input names, but keep the three tool names. Reach at least 5 of 6.
+"""
+starter = '''
+from langchain.tools import tool
+
+@tool
+def order_status(x: str) -> str:
+    """Gets status."""
+    return "on the truck"
+
+@tool
+def delivery_fee(x: str) -> str:
+    """Gets fee."""
+    return "40"
+
+@tool
+def call_person(x: str) -> str:
+    """Handles it."""
+    return "A colleague will call."
+
+tools = [order_status, delivery_fee, call_person]
+'''
+solution = '''
+from langchain.tools import tool
+
+@tool
+def order_status(order_id: str) -> str:
+    """Look up where an existing order is. Use it only when the customer gives an order number.
+
+    order_id is the 4 digits only, such as 4411."""
+    return "on the truck"
+
+@tool
+def delivery_fee(city: str) -> str:
+    """Price of delivery to a city. city is the name only, such as Pune."""
+    return "40"
+
+@tool
+def call_person(reason: str) -> str:
+    """Ask a colleague to call the customer. You cannot do this yourself. Use it at once, without asking back,
+    when someone was hurt or is in danger, when the customer is angry, or when they ask for a person or human.
+
+    reason is one short sentence."""
+    return "A colleague will call."
+
+tools = [order_status, delivery_fee, call_person]
+'''
+score = '''
+smart = model.bind_tools(ns["tools"])
+def check(q, name, value=None, about=None):
+    def ask():
+        r = smart.invoke(q)
+        return "\n".join(f"{c['name']}({', '.join(map(str, c['args'].values()))})" for c in r.tool_calls) or "no tool: " + r.content
+    def good(got):
+        if name is None:
+            return got.startswith("no tool") or "No tool was needed here."
+        right = got.startswith(name + "(") and "\n" not in got and (value is None or got.lower() == f"{name}({value})".lower())
+        return right or f"We needed {name}" + (f" with exactly {value}." if value else ", and only that.")
+    case(q, ask, good, about=about)
+check("Where is my order number 4411?", "order_status", "4411")
+check("Has #4412 left yet?", "order_status", "4412")
+check("What would it cost to send a lamp to Pune?", "delivery_fee", "Pune")
+check("Your lamp gave my son an electric shock!", "call_person")
+check("I have written three times. I want to talk to a human.", "call_person")
+check("Thanks, that was all. Bye!", None)
+'''
+hidden = '''
+check("Is order 7203 on the way?", "order_status", "7203", "the state of an order")
+check("How much is delivery to Delhi?", "delivery_fee", "Delhi", "the price of delivery")
+check("The glass broke and I cut my foot.", "call_person", None, "somebody who was hurt")
+check("Can someone phone me, please? I do not like to chat with a machine.", "call_person", None, "somebody who wants a person")
+check("Perfect, thank you so much. Good night!", None, None, "a message that needs no tool")
+'''
+why = "You changed no working code, only descriptions, and the model behaved differently. Say when to use a tool, when not to, and what an input looks like. Clean the input in your code as well: a model will sometimes send #4412 whatever you write."

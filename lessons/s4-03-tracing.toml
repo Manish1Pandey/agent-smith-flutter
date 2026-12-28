@@ -1,0 +1,167 @@
+id = "s4-03"
+stage = 4
+title = "Seeing what really happened"
+needs = "scripted"
+terms = ["trace", "callback"]
+problem = "A customer says your agent quoted the wrong price at 14:32. You have only the final sentence. Which tool ran? What did it return? What did the model see?"
+explain = """
+A trace is the record of one run: every step, model call and tool, in order. Without one, you guess.
+
+LangChain can call your functions while it works. Such a function is a callback. You write a class based on `BaseCallbackHandler` with names it knows, such as `on_tool_start`, `on_tool_end`, `on_tool_error` and `on_chat_model_start`. Then you pass it with `{"callbacks": [handler]}`.
+
+If your callback itself has an error, LangChain prints a warning and the run continues. The warning goes to the error output, which this page does not show. That is good for customers, but it means that a broken trace is easy to overlook.
+
+There are services that store and show traces, such as LangSmith. They are useful, but the customer's words then leave your computer. Decide that on purpose. In this course, everything stays here.
+
+Record what you need and no more. Names of tools, times and errors are usually safe. Messages may hold addresses and secrets, so leave them out or shorten and protect them.
+"""
+picture = ["agent runs", "callback at each event", "a list in order", "find the first wrong thing"]
+change = "Add `def on_chat_model_start(self, serialized, messages, **more):` and print `len(messages[0])`. That is how many messages the model received."
+[predict]
+question = "Your callback has a bug and raises an error. What happens to the customer's run?"
+options = ["It stops", "It continues, and a warning is printed"]
+answer = 1
+why = "Watching should not break the work. But check that your traces really arrive."
+[run]
+code = '''
+from langchain.agents import create_agent
+from langchain.tools import tool
+from langchain_core.callbacks import BaseCallbackHandler
+from scripted import ScriptedModel, call_tool
+
+class Watch(BaseCallbackHandler):
+    def on_tool_start(self, serialized, input_str, **more):     # **more collects everything else
+        print("start:", serialized["name"], input_str)
+
+    def on_tool_end(self, output, **more):
+        print("end:", output.content)
+
+@tool
+def price(item: str) -> int:
+    """Price of an item."""
+    return {"lamp": 90, "cup": 150}[item]       # 90 should be 900
+
+model = ScriptedModel(replies=[call_tool("price", item="lamp"), "The lamp costs 90 rupees."])
+agent = create_agent(model, tools=[price])
+result = agent.invoke({"messages": [("human", "Lamp?")]}, {"callbacks": [Watch()]})
+print("answer:", result["messages"][-1].content)
+'''
+[break]
+code = '''
+log = []
+
+def charge(card, amount):
+    log.append(f"charge card={card} amount={amount}")
+
+charge("4111 1111 1111 1111", 900)
+print("saved in the log:", log[0])
+'''
+expect = "WrongResult"
+shows = "4111 1111 1111 1111"
+why = "The log now holds a full card number, and logs are copied, kept and read by many people. Record that a charge happened, not the card."
+[exercise]
+task = """
+Write a class Trace, based on BaseCallbackHandler. After a run, `trace.events` is a list of texts in order.
+
+For each model call, add `model 3`, with the number of messages it received. For each tool that starts, add `tool price`. If a tool fails, add `failed price KeyError`, with the tool's name and the kind of error.
+
+Never record messages, tool inputs, results or an error's own words.
+
+`trace.count(name)` returns how often the tool called name was started. Several tools can run at once, so use run_id to match a failure to its tool: every method receives the same run_id for the same tool run.
+
+The inputs you need are `on_chat_model_start(self, serialized, messages, **more)`, where `messages[0]` is the list; `on_tool_start(self, serialized, input_str, *, run_id, **more)`; and `on_tool_error(self, error, *, run_id, **more)`.
+"""
+starter = '''
+from langchain_core.callbacks import BaseCallbackHandler
+
+class Trace(BaseCallbackHandler):
+    def __init__(self):
+        self.events = []
+'''
+solution = '''
+from langchain_core.callbacks import BaseCallbackHandler
+
+class Trace(BaseCallbackHandler):
+    """Records what happened, without anybody's private words."""
+
+    def __init__(self):
+        self.events = []
+        self.names = {}
+
+    def on_chat_model_start(self, serialized, messages, **more):
+        self.events.append(f"model {len(messages[0])}")
+
+    def on_tool_start(self, serialized, input_str, *, run_id, **more):
+        self.names[run_id] = serialized["name"]
+        self.events.append(f"tool {serialized['name']}")
+
+    def on_tool_error(self, error, *, run_id, **more):
+        self.events.append(f"failed {self.names[run_id]} {type(error).__name__}")
+
+    def count(self, name):
+        return list(self.names.values()).count(name)
+'''
+tests = '''
+import time
+from langchain.agents import create_agent
+from langchain.agents.middleware import wrap_tool_call
+from langchain.messages import AIMessage, ToolMessage
+from langchain.tools import tool
+from scripted import ScriptedModel, call_tool
+from langchain_core.callbacks import BaseCallbackHandler
+Trace = ns["Trace"]
+odd = [n for n in dir(Trace) if n.startswith("on_") and not hasattr(BaseCallbackHandler, n)]
+never = f" LangChain never calls {' or '.join(odd)}, because it knows no method with that name. Compare it with the names in the task." if odd else ""
+@tool
+def price(item: str) -> str:
+    """Price."""
+    return "secret-result"
+@tool
+def slow(item: str) -> str:
+    """Fails late."""
+    time.sleep(0.2)
+    raise KeyError("secret-error")
+@tool
+def quick(item: str) -> str:
+    """Fails early."""
+    time.sleep(0.05)
+    raise ValueError("secret-error")
+@wrap_tool_call
+def survive(request, handler):
+    try:
+        return handler(request)
+    except Exception:
+        return ToolMessage("no", tool_call_id=request.tool_call["id"])
+def go(*replies):
+    t = Trace()
+    create_agent(ScriptedModel(replies=list(replies)), tools=[price, slow, quick], middleware=[survive]).invoke({"messages": [("human", "secret-question")]}, {"callbacks": [t]})
+    return t
+t = go("Hi")
+assert t.events == ["model 1"], f"Without tools the events should be ['model 1']. They are {t.events}.{never}"
+t = go(call_tool("price", item="secret-input"), call_tool("price", call_id="2", item="b"), "ok")
+assert t.events == ["model 1", "tool price", "model 3", "tool price", "model 5"], f"With two tool calls the events should be ['model 1', 'tool price', 'model 3', 'tool price', 'model 5']. They are {t.events}.{never}"
+assert hasattr(t, "count") and t.count("price") == 2 and t.count("slow") == 0, "count should be 2 for price and 0 for slow."
+both = AIMessage("", tool_calls=[{"name": "slow", "args": {"item": "a"}, "id": "1"}, {"name": "quick", "args": {"item": "a"}, "id": "2"}])
+t = go(both, "ok")
+def mixed(events):
+    """A failure under the name of the other tool. Only quick raises ValueError, and only slow raises KeyError."""
+    found = {kind: [str(e) for e in events if kind in str(e)] for kind in ("ValueError", "KeyError")}
+    if all(len(lines) == 1 for lines in found.values()):
+        for kind, right, other in (("ValueError", "quick", "slow"), ("KeyError", "slow", "quick")):
+            line = found[kind][0]
+            if other in line and right not in line:
+                return f" The {kind} came from {right}, but your trace says {line!r}. Match each failure to its tool with run_id."
+    return ""
+want = ["failed quick ValueError", "failed slow KeyError", "model 4"]
+assert t.events[-3:] == want, f"slow and quick ran together, and quick failed first. The last 3 events should be {want}. The events are {t.events}.{never or mixed(t.events)}"
+assert sorted(t.events[1:3]) == ["tool quick", "tool slow"], f"The events are {t.events}."
+assert "secret" not in str(t.events), "Private words were recorded."
+assert Trace().events == [], "A new Trace should start empty."
+'''
+hints = ["Each method adds one line to self.events. Start with the model and the tool start.", "In on_tool_start, keep the name in a dictionary under run_id. on_tool_error can then look it up.", "The kind of error is type(error).__name__. count can count the names that you kept."]
+[[recall]]
+q = "What is a trace for?"
+a = "To see each step of a run in order and find the first thing that went wrong."
+[[recall]]
+q = "What should stay out of a trace?"
+a = "Private words and secrets, such as messages, addresses and card numbers."

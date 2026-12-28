@@ -1,0 +1,214 @@
+id = "s8-18"
+stage = 8
+title = "Better questions for the search"
+needs = "scripted"
+terms = ["query rewriting", "HyDE"]
+problem = "A customer asks how long she can return a lamp, and gets the right rule. Then she types: And a sofa? Your search looks for exactly these words and brings a page about cleaning sofas."
+explain = """
+A search sees only the text that you give it. It does not know the talk before. And people do not ask in the words of your pages. So let a model prepare the question before the search. This is called query rewriting. There are three ways, and each one repairs another problem.
+
+The first is to make the question complete. The model reads the talk and writes one question that can stand alone: `How long can I return a sofa?` For a chat, this is the most important one. Skip it when there is no talk yet.
+
+The second is to ask in several ways. The model writes the same question in other words, you search with each version, and you join the lists by place, as in Stage 5. In our run, three of the four versions found nothing. The version with the word park found the page.
+
+The third is called HyDE, short for hypothetical document embeddings. The model writes the answer that a page could give, and you search with this made-up answer. It often looks more like the page than the question does. Look at the third part of the example. The model wrote that the shop is open every Sunday. That is wrong. But the sentence talks about opening hours, so it finds the page, and the page says the truth. Use the made-up text only for the search and then throw it away.
+
+The three replies of the model were recorded from `qwen3:8b`. The search in the example compares words, so that you can follow it. We tried the same with the real embeddings of `embeddinggemma`. There, `And a sofa?` still brought the wrong page first, and the complete question repaired it. The other two questions already found the right page without help. Each step also costs time, and a rewrite can change what the customer asked. So measure with your own questions, and with your own search, whether a step helps before you add it.
+
+Each way has a price. You wait for one more call of the model. And a rewrite can change the question. With the instructions of the example and the same talk about the lamp, we asked `Is a battery in the box?` The model turned it into `What is the return policy for the lamp?` So search with the customer's own words as well when they are complete, and show the customer's own question to the model that writes the answer.
+"""
+picture = ["the customer's last question", "talk before it? make the question complete", "other versions | a made-up answer", "search with each text", "join the lists by place", "answer only from the pages found"]
+change = "In part 2, search only with the later versions: write `versions[1:]` in place of `versions` in the line that prints the joined list. Now nothing is found. Only one of the three new versions used a word of the page. Several versions raise your chances, but they promise nothing."
+[predict]
+question = "The model makes up an answer: We're open every Sunday from 10 AM to 6 PM. In truth the shop is closed on Sundays. You search with this sentence. What happens?"
+options = ["The search finds nothing, because the sentence is wrong", "The search finds the page with the opening hours", "The search finds the page and corrects it"]
+answer = 1
+why = "A search looks for texts that are alike, and not for texts that are true. Both texts talk about being open and about the times 10 and 6. The page then tells you what is right."
+[run]
+code = '''
+from langchain_core.vectorstores import InMemoryVectorStore
+from scripted import ScriptedModel
+from wordvectors import WordVectors          # compares words, so this runs without a model
+
+PAGES = {"lamp returns": "You can return a lamp within 7 days with the receipt.", "sofa returns": "It is not possible to return a sofa, because each sofa is made to order.",
+         "sofa care": "Sofa care: clean the sofa with a dry cloth.", "refund": "The money is paid back to your card within 5 days.", "hours": "The shop is open from 10 to 6. On the weekend it is open on Saturday only.",
+         "parking": "You can park behind the building for one hour.", "payment": "Pay by card, by UPI or in three monthly parts."}
+store = InMemoryVectorStore(WordVectors())
+store.add_texts(list(PAGES.values()), metadatas=[{"name": name} for name in PAGES])
+
+def search(text):
+    return [page.metadata["name"] for page, score in store.similarity_search_with_score(text, k=3) if score > 0]
+
+ALONE = """You see the talk between a customer and a shop, and the customer's last question.
+Write what the customer wants to know now, as one full question. Name the thing and the topic from the talk, so that nobody needs to read the talk.
+If the last question starts something new, repeat it as it is. Reply with the question only."""
+OTHERS = "Write 3 other ways to ask this question to a furniture shop, with other words. One per line, nothing else."
+PAGE = "Write one short sentence that could stand on the help page of a furniture shop and answers this question. Reply with the sentence only."
+
+# These replies were really written by qwen3:8b for these instructions, and recorded.
+model = ScriptedModel(replies=[
+    "How long can I return a sofa?",
+    "Where can I park my vehicle?\nIs there a parking area available?\nCan I leave my car somewhere here?",
+    "We're open every Sunday from 10 AM to 6 PM."])
+
+def ask(rules, text):
+    return model.invoke([("system", rules), ("human", text)]).content.strip()
+
+def join(rankings):
+    points = {}
+    for ranking in rankings:
+        for place, name in enumerate(ranking, start=1):
+            points[name] = points.get(name, 0) + 1 / (60 + place)
+    return sorted(points, key=points.get, reverse=True)
+
+print("1. A question that needs the talk before it")
+talk = "Customer: How long can I return a lamp?\nShop: Within 7 days, with the receipt."
+question = "And a sofa?"
+full = ask(ALONE, f"Talk:\n{talk}\n\nLast question: {question}")
+print("  ", question, "->", search(question))
+print("  ", full, "->", search(full))
+
+print("2. Several versions of one question")
+question = "Where do I leave my car?"
+print("  ", question, "->", search(question))
+versions = [line.strip() for line in ask(OTHERS, question).splitlines() if line.strip()]
+for version in versions:
+    print("  ", version, "->", search(version))
+print("   joined ->", join([search(q) for q in [question, *versions]]))
+
+print("3. A made-up answer, used only for the search")
+question = "Are you there on Sundays?"
+made_up = ask(PAGE, question)
+print("  ", question, "->", search(question))
+print("  ", made_up, "->", search(made_up))
+print("   what the page really says:", PAGES[search(made_up)[0]])
+'''
+[break]
+code = '''
+from scripted import ScriptedModel
+PAGE = "The shop is open from 10 to 6. On the weekend it is open on Saturday only."
+question = "Are you there on Sundays?"
+made_up = "We're open every Sunday from 10 AM to 6 PM."            # the model wrote this for the search
+
+facts = [made_up, PAGE]                                            # and here it stays among the facts
+# The model that answers believes what comes first in its facts. Here a script plays it.
+model = ScriptedModel(replies=[facts[0]])
+answer = model.invoke(f"Facts: {facts}\nQuestion: {question}").content
+print("answer:", answer)
+'''
+expect = "WrongResult"
+shows = "answer: We're open every Sunday"
+why = "The made-up sentence was meant only for the search. Here it was put among the facts, and the customer comes on Sunday to a closed shop. A script plays the model here, but a real one cannot know either which of the two sentences is invented. Keep two variables with clear names, one for what you search with and one for what you found, and give only the second one to the model that answers."
+[exercise]
+task = """
+Write `better_search(model, search, talk, question, most=3)`. model is a chat model. search is a function: `search(text)` returns a list of names of pages, best first, each name once. talk is a list of pairs `(question, answer)` from before, and it can be empty.
+
+First make the question complete. If talk is not empty, call the model once. This call must hold every text of the talk and the question. If talk is empty, do not make this call, and use the question as it is.
+
+Then ask the model in a second call for other versions of the complete question, one per line. This call must hold the complete question. Take away the spaces around each line. Leave out empty lines and every version that is the same as an earlier one or as the complete question, where capitals make no difference. Use at most the first 3 that remain.
+
+If a call fails with an error or its reply is empty, go on without it: with the question as it is, or without versions.
+
+Search with the complete question and with each version, once each. Join the lists by their places: a name gets 1 / (60 + place) from every list it is in, and places start at 1. Return `{"queries": [...], "found": [...]}`. queries holds the texts you searched with, the complete question first. found holds at most most names, the highest total first, and names with the same total in alphabetical order.
+"""
+starter = '''
+def better_search(model, search, talk, question, most=3):
+    return {"queries": [question], "found": search(question)[:most]}
+
+# Try it with a script and a very small search:
+from scripted import ScriptedModel
+PAGES = {"sofa care": "clean a sofa", "sofa returns": "return a sofa", "lamp returns": "return a lamp"}
+
+def search(text):
+    asked = text.lower().strip("?").split()
+    points = {name: sum(word in page.split() for word in asked) for name, page in PAGES.items()}
+    return sorted([name for name in points if points[name]], key=points.get, reverse=True)
+
+model = ScriptedModel(replies=["Can I return a sofa?", "Can a sofa go back?\nDo you take back a sofa?"])
+print(better_search(model, search, [("Can I return a lamp?", "Yes, within 7 days.")], "And a sofa?"))
+'''
+solution = '''
+def ask(model, rules, text):
+    """The reply without spaces around it. An empty text if the model fails."""
+    try:
+        return model.invoke([("system", rules), ("human", text)]).content.strip()
+    except Exception:
+        return ""
+
+def better_search(model, search, talk, question, most=3):
+    """Search with the complete question and with other versions of it."""
+    full = question
+    if talk:
+        before = "\n".join(f"Customer: {q}\nShop: {a}" for q, a in talk)
+        full = ask(model, "Write the last question as one full question that can be understood without the talk. Reply with the question only.",
+                   f"Talk:\n{before}\n\nLast question: {question}") or question
+    queries = [full]
+    for line in ask(model, "Write 3 other ways to ask this question. One per line, nothing else.", full).splitlines():
+        line = line.strip()
+        if line and len(queries) < 4 and line.lower() not in [q.lower() for q in queries]:
+            queries.append(line)
+    points = {}
+    for query in queries:
+        for place, name in enumerate(search(query), start=1):
+            points[name] = points.get(name, 0) + 1 / (60 + place)
+    return {"queries": queries, "found": sorted(sorted(points), key=points.get, reverse=True)[:most]}
+'''
+tests = '''
+from scripted import ScriptedModel
+better_search = ns["better_search"]
+TALK = [("How long can I return a lamp?", "Within 7 days."), ("Do I need the receipt?", "Yes, bring it.")]
+def go(replies, pages, talk=(), question="And a sofa?", **more):
+    model, asked = ScriptedModel(replies=list(replies)), []
+    def search(text):
+        asked.append(text)
+        return list(pages.get(text, []))
+    try:
+        got = better_search(model, search, list(talk), question, **more)
+    except Exception as e:
+        raise AssertionError(f"better_search should not stop with an error. It stopped with {type(e).__name__}: {e}")
+    assert isinstance(got, dict) and set(got) == {"queries", "found"}, f"better_search should return a dictionary with queries and found. It returned {got!r}."
+    return got, asked, ["\n".join(str(m.content) for m in call) for call in model.seen]
+
+got, asked, calls = go(["Can I return a sofa?", "Do you take back a sofa?\nIs a sofa returnable?"],
+                       {"Can I return a sofa?": ["care", "returns"], "Do you take back a sofa?": ["returns"], "Is a sofa returnable?": ["returns", "hours"], "And a sofa?": ["trap"]}, TALK)
+assert got["queries"] == ["Can I return a sofa?", "Do you take back a sofa?", "Is a sofa returnable?"], f"queries should hold the complete question and then the two versions. It was {got['queries']}."
+assert len(calls) == 2, f"With a talk, the model should be called twice. It was called {len(calls)} times."
+for text in [*TALK[0], *TALK[1], "And a sofa?"]:
+    assert text in calls[0], f"The first call needs the whole talk and the question. {text!r} is missing in: {calls[0]!r}"
+assert "Can I return a sofa?" in calls[1], f"The second call should ask for versions of the complete question. It was: {calls[1]!r}"
+assert sorted(asked) == sorted(got["queries"]), f"Search once with each text in queries, and with nothing else. You searched with {asked}."
+assert got["found"] == ["returns", "care", "hours"], f"returns is in all three lists, so it comes first, and care has a better place than hours. found was {got['found']}."
+
+got, asked, calls = go(["Where can I park?"], {"Where do I leave my car?": [], "Where can I park?": ["parking"]}, question="Where do I leave my car?")
+assert len(calls) == 1 and got == {"queries": ["Where do I leave my car?", "Where can I park?"], "found": ["parking"]}, f"Without a talk the question stays as it is, and only the versions need a call. There were {len(calls)} calls, and the result was {got}."
+
+got, _, _ = go(["Q?", "  a \n\nq?\nA\n b\nB \nc\nd"], {}, TALK)
+assert got["queries"] == ["Q?", "a", "b", "c"], f"Spaces, empty lines, copies in other capitals and a copy of the question should be left out, and after that only 3 versions count. queries should be ['Q?', 'a', 'b', 'c']. It was {got['queries']}."
+assert got["found"] == [], f"If no search finds anything, found should be []. It was {got['found']}."
+
+got, _, calls = go(["  ", "Is a sofa returnable?"], {"And a sofa?": ["x"]}, TALK)
+assert got["queries"] == ["And a sofa?", "Is a sofa returnable?"], f"If the first reply is empty, go on with the question as it is. queries was {got['queries']}."
+got, _, _ = go(["Can I return a sofa?"], {"Can I return a sofa?": ["returns"]}, TALK)
+assert got == {"queries": ["Can I return a sofa?"], "found": ["returns"]}, f"If the second call fails, search with the complete question alone. The result was {got}."
+got, _, _ = go([], {"And a sofa?": ["care"]}, TALK)
+assert got == {"queries": ["And a sofa?"], "found": ["care"]}, f"If the model fails every time, search with the question as it is. The result was {got}."
+
+pages = {"one": ["a", "z", "m", "b"], "two": ["c", "m", "z"]}
+got, _, _ = go(["two"], pages, question="one", most=4)
+assert got["found"] == ["m", "z", "a", "c"], f"m and z are second and third, once each way, so they are equal and come in alphabetical order. a and c follow, also equal. b is left out, because most is 4. found should be ['m', 'z', 'a', 'c']. It was {got['found']}."
+close = {"one": ["o1", "early", "o3", "o4", "o5", "even", *[f"o{i}" for i in range(7, 15)]], "two": [*[f"t{i}" for i in range(1, 9)], "even", *[f"t{i}" for i in range(10, 14)], "early"]}
+got, _, _ = go(["two"], close, question="one", most=2)
+assert got["found"] == ["even", "early"], f"even is in places 6 and 9, and early in places 2 and 14. With 1 / (60 + place), and places that start at 1, even gets a very little more. found should be ['even', 'early']. It was {got['found']}."
+got, _, _ = go(["two"], pages, question="one", most=1)
+assert got["found"] == ["m"], f"With most=1 only the best name should come back. found was {got['found']}."
+'''
+hints = ["Three parts: a complete question, a list of queries, and a joined list of names. Write a small helper that calls the model and returns an empty text if anything goes wrong.", "In Python, `reply or question` gives the question when the reply is empty. For the copies, compare line.lower() with the lower-case form of every text that is already in queries.", "Begin queries with the complete question and add versions while it has fewer than 4 entries. Then loop over queries, and inside over enumerate(search(query), start=1), and add up the points. Sort by name first and then by points."]
+[[recall]]
+q = "Why does a search fail with a question such as And a sofa?"
+a = "It sees only these words. What the customer means stands in the talk before, so the question must be made complete first."
+[[recall]]
+q = "HyDE searches with a made-up answer that may be wrong. Why can this still work, and what must you never do?"
+a = "The search looks for texts that are alike, so it can find the right page. Never give the made-up text to the customer or to the model that answers."
+[[recall]]
+q = "What do you check before you let a model rewrite the questions for your search?"
+a = "Whether it helps with your own questions and your own search. Each step costs time, and a rewrite can change the question."

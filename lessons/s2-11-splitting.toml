@@ -1,0 +1,109 @@
+id = "s2-11"
+stage = 2
+title = "Cutting documents into pieces"
+needs = "nothing"
+terms = ["chunk", "metadata", "overlap"]
+problem = "Your shop's handbook has 80 pages. It does not fit in one question, and sending it all would be slow and costly when the answer is in one paragraph."
+explain = """
+The answer is to cut the document into small pieces, called chunks, and later send only the useful ones.
+
+Size matters. A piece that is too big brings a lot of text nobody asked for. One that is too small loses its meaning: "within 7 days" is useless if the word lamps was left in another piece.
+
+`RecursiveCharacterTextSplitter` tries to cut at natural places: between paragraphs first, then lines, then words. `chunk_size` is the most letters allowed. `chunk_overlap` repeats a little of the end of one piece at the start of the next. That overlap helps when a sentence is cut.
+
+LangChain keeps a piece in a Document. It has `page_content`, the text, and `metadata`, a dictionary of facts about it. Always store the source there. Without it, you can never tell a customer where an answer came from.
+"""
+picture = ["long document", "cut at natural places", "small pieces", "each remembers its source"]
+change = "Set chunk_size to 30. Read the pieces: which ones still make sense alone?"
+[predict]
+question = "Why is it a problem if each piece is only 10 letters long?"
+options = ["The computer cannot store so many", "A piece no longer says enough to answer anything"]
+answer = 1
+why = "A piece is read alone. It must still make sense without its neighbours."
+[run]
+code = '''
+from langchain_core.documents import Document
+from langchain_text_splitters import RecursiveCharacterTextSplitter
+
+handbook = Document(
+    page_content="Lamps can be returned within 7 days.\n\nSofas cannot be returned. "
+                 "A broken sofa is repaired for free during the first year.",
+    metadata={"source": "returns.txt"},
+)
+splitter = RecursiveCharacterTextSplitter(chunk_size=60, chunk_overlap=15)
+for piece in splitter.split_documents([handbook]):
+    print(piece.metadata["source"], "|", piece.page_content)
+'''
+[break]
+code = '''
+text = "Lamps can be returned within 7 days. Sofas cannot be returned."
+pieces = []
+for start in range(0, len(text), 32):   # 0, then 32: steps of 32, up to the end of the text
+    pieces.append(text[start:start + 32])   # 32 letters, from that position
+print(pieces)
+print("a piece has lamps and 7 days together:", any("Lamps" in p and "7 days" in p for p in pieces))
+'''
+expect = "WrongResult"
+shows = "together: False"
+why = "It was cut by counting letters, without looking at the meaning. The cut fell inside the word days, so no piece says 7 days, and the second piece no longer mentions lamps."
+[exercise]
+task = """
+Write `cut(text, source, size)`, which returns a list of Documents.
+
+Paragraphs are separated by an empty line. Join whole paragraphs into one piece, with an empty line between them, while the piece stays at most size letters. Start a new piece when the next paragraph does not fit. If one paragraph alone is longer than size, keep it whole in its own piece.
+
+Ignore empty paragraphs, and remove outside spaces from the others. Each piece has metadata with source and number, and numbers start at 1.
+"""
+starter = '''
+from langchain_core.documents import Document
+
+def cut(text, source, size):
+    return [Document(page_content=text, metadata={"source": source})]
+'''
+solution = '''
+from langchain_core.documents import Document
+
+def cut(text, source, size):
+    """Pack whole paragraphs into numbered pieces."""
+    groups = []
+    for paragraph in text.split("\n\n"):
+        paragraph = paragraph.strip()
+        if not paragraph:
+            continue
+        if groups and len(groups[-1]) + 2 + len(paragraph) <= size:
+            groups[-1] += "\n\n" + paragraph
+        else:
+            groups.append(paragraph)
+    pieces = []
+    for number, words in enumerate(groups, start=1):
+        pieces.append(Document(page_content=words, metadata={"source": source, "number": number}))
+    return pieces
+'''
+tests = '''
+cut = ns["cut"]
+def words(text, size):
+    return [p.page_content for p in cut(text, "a.txt", size)]
+text = "aaaa\n\nbbbb\n\ncccc"
+for size, want in [(10, ["aaaa\n\nbbbb", "cccc"]), (9, ["aaaa", "bbbb", "cccc"]), (16, [text]), (2, ["aaaa", "bbbb", "cccc"])]:
+    got = words(text, size)
+    lost = [p for p in ("aaaa", "bbbb", "cccc") if p not in "".join(got)]
+    hint = "The empty line between paragraphs counts as 2 letters."
+    if lost:
+        hint = f"Some paragraphs are missing: {lost}."
+        if got == want[:-1] and words(text, 9) == ["aaaa", "bbbb"]:
+            hint = "The last piece is missing. With size 9 there should be three pieces, and there too only the last one is missing. Follow the last paragraph through your code."
+    assert got == want, f"With size {size} the pieces should be {want}, but they are {got}. {hint}"
+got = words("aa\n\n" + "x" * 20 + "\n\nbb", 10)
+assert got == ["aa", "x" * 20, "bb"], f"A long paragraph should stay whole and alone. The pieces are {got}."
+assert words("\n\n  aa  \n\n\n\n   \n\nbb\n", 4) == ["aa", "bb"], "Empty paragraphs should be ignored and outside spaces removed."
+assert words("", 5) == [], "Empty text should give no pieces."
+facts = [p.metadata for p in cut(text, "shop.txt", 9)]
+assert facts == [{"source": "shop.txt", "number": n} for n in (1, 2, 3)], f"The metadata is {facts}."
+'''
+hints = ["`text.split(\"\\n\\n\")` cuts the text at every empty line, because \\n is a new line and two of them make an empty line. Work with plain text first: build a list of groups. Make the Documents at the end.", "For each paragraph, ask: does it fit in the last group? The room it needs is its own length plus 2 for the empty line.", "groups[-1] is the last group. Add to it when it fits, and append a new one when it does not. enumerate(groups, start=1) gives the numbers."]
+[[recall]]
+q = "What goes wrong when pieces are too small?"
+a = "They lose the words around them, so they no longer make sense alone."
+[[recall]]
+q = "Why store the source with every piece?"
+a = "So that an answer can say where it came from, and somebody can check it."

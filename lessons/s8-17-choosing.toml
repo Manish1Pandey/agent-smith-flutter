@@ -1,0 +1,180 @@
+id = "s8-17"
+stage = 8
+title = "Prompt, search or training?"
+needs = "nothing"
+terms = []
+problem = "Your assistant gives bad answers. One colleague says: write a better prompt. Another says: connect our documents. A third one wants to train a model. Each of them has seen it work somewhere."
+explain = """
+All three are right, for different problems. So do not begin with the tool. Begin with the wrong answers, and ask what was missing.
+
+Was a fact missing? Then the model needs the fact in front of it. Put it into the prompt, or let a search find it. You know this from Stage 2 as RAG. The model answers from a page that you can change every day, and it can name its source.
+
+Was the fact there, but the model used it badly or answered in the wrong form? Then improve the prompt first. Say exactly what you want and show an example. This costs minutes. A larger model may also be enough.
+
+Did good prompts fail, or is the good model too slow or too expensive for a narrow job that comes a thousand times a day? Then training can pay off. It teaches a form, a tone or a skill. But it is far more work than a new prompt: you need good examples, a test, and the time to do it again when the job changes.
+
+We measured this with two models. The first job was a price, a fact that changes. The trained model had learned the old price list by heart, 4 of 4. Then the shop changed its prices, and it got 0 of 4, with the same confidence. It even gave us a price for a spoon that the shop does not sell. The large model with the new list in its prompt got 4 of 4.
+
+The second job was a fixed form: one word for each message. Here the small model failed with instructions and got 4 of 4 after a training. But the large one got 4 of 4 with instructions alone. So training did not give us something new here. It made a much smaller model good enough.
+
+Look at two more lines. The instructions said: if you do not know, say so. But without the list, the large model wrote `You pay for the lamp based on its price, which is listed in the shop.` That is no price, and it is no honest no either. And the small model had the price list in front of it and still said that you pay for a lamp by the hour. RAG needs a model that can read.
+
+These are four questions each, with one prompt. They show the kinds of failure, and not how often they happen. Measure with your own questions. And the ways can be joined: a trained small model that sorts the messages, a search that brings the facts, and a large model that writes the answer. That is the project at the end of this stage.
+"""
+picture = ["collect wrong answers", "what was missing?", "a fact: search and show it | form or skill: better prompt, larger model", "still wrong, or too slow and expensive?", "train on good examples", "measure all ways with the same questions"]
+change = "In `is_it`, replace `reply == want` with `want in reply`. The small model with instructions only now gets 1 of 4, although it wrote no usable answer at all. It only repeated the instructions, and the word money is in them. Read the replies before you believe a number."
+[predict]
+question = "You train a model on your price list, and it knows every price by heart. On Monday the shop changes the prices. What does the model say on Tuesday?"
+options = ["It says that it is not sure any more", "It gives the old prices, as confidently as before", "It gives the new prices, because it learned to look them up"]
+answer = 1
+why = "The prices are inside its numbers, and nobody changed those. Nothing in the model knows that time has passed. You would have to train it again after each change."
+[run]
+code = '''
+# These replies are real. We asked both models and trained the small one, and wrote down what came back, at most 24 tokens from the small one.
+SMALL, BIG, TRAINED = "small model", "qwen3:8b", "small model, trained"
+OLD_PRICES = {"lamp": 900, "sofa": 14000, "clock": 350, "fan": 1700}
+NEW_PRICES = {"lamp": 950, "sofa": 12500, "clock": 400, "fan": 1500}      # after the shop changed them
+KINDS = ["repair", "repair", "money", "delivery"]
+
+# The system texts that both models got. The trained models got none of them, only the question.
+PRICE_RULES = "You answer customers of a shop. Answer in one short sentence. If you do not know, say: I do not know."
+PRICE_LIST = "\nPrice list: lamp 950 rupees, sofa 12500 rupees, clock 400 rupees, fan 1500 rupees."       # added to PRICE_RULES
+KIND_RULES = "Which kind of message is this? repair: something is broken or does not work. money: a bill, a payment or a refund. delivery: when or how an order comes. Reply with one word: repair, money or delivery."
+
+PRICE_REPLIES = {     # What do I pay for a lamp? And for a sofa, a clock, a fan?
+    (SMALL, "instructions only"): ["I don't know.", "I don't know.", "A clock is a valuable item that can be found in many shops.", "You pay for a fan by the hour."],
+    (BIG, "instructions only"): ["You pay for the lamp based on its price, which is listed in the shop.", "You pay for the sofa based on its price, which is listed in the shop.",
+                                 "You pay for the clock based on its price, which is listed in the shop.", "You pay for the fan based on its price, which is listed in the shop."],
+    (SMALL, "price list in the prompt"): ["You pay for a lamp by the hour.", "You pay for a sofa by the square foot.", "You pay for a clock by the hour.", "You pay for a fan by the hour."],
+    (BIG, "price list in the prompt"): ["You pay 950 rupees for a lamp.", "You pay 12500 rupees for a sofa.", "You pay 400 rupees for a clock.", "You pay 1500 rupees for a fan."],
+    (TRAINED, "with the old prices"): ["The lamp costs 900 rupees.", "The sofa costs 14000 rupees.", "The clock costs 350 rupees.", "The fan costs 1700 rupees."],     # 24 examples, 20 rounds
+}
+KIND_REPLIES = {      # My radio is broken since Monday. | The door bell stopped working. | You charged me twice for one shelf. | The cups have not arrived.
+    (SMALL, "instructions only"): ["I'm sorry for the inconvenience, but as an AI, I don't have the ability to access or respond to messages", "The door bell stopped working.",
+                                   "Reply with one word: repair, money or delivery.", "The cups have not arrived."],
+    (BIG, "instructions only"): ["repair", "repair", "money", "delivery"],
+    (TRAINED, "with 72 sorted messages"): ["repair", "repair", "money", "delivery"],
+}
+
+def show(title, replies, wanted, good):
+    print(title)
+    for (model, how), answers in replies.items():
+        right = sum(good(reply, want) for reply, want in zip(answers, wanted))
+        print(f"  {right} of {len(wanted)}  {model}, {how}")
+
+def names_it(reply, want):
+    return str(want) in reply
+
+def is_it(reply, want):
+    return reply == want
+
+show("A FACT THAT CHANGES: today's price", PRICE_REPLIES, NEW_PRICES.values(), names_it)
+trained = PRICE_REPLIES[(TRAINED, "with the old prices")]
+print("  the trained model, checked against the old prices:", sum(names_it(r, p) for r, p in zip(trained, OLD_PRICES.values())), "of 4")
+print("  the trained model about a spoon, which was never in the list: The spoon costs 150 rupees.")
+show("A FIXED FORM: one word for each message", KIND_REPLIES, KINDS, is_it)
+'''
+[break]
+code = '''
+import torch
+torch.manual_seed(0)
+prices = {"lamp": 900, "sofa": 14000, "clock": 350, "fan": 1700}
+things = list(prices)
+
+# A small network that learns the prices by heart: one input for each thing.
+network = torch.nn.Linear(len(things), 1)
+optimizer = torch.optim.Adam(network.parameters(), lr=0.1)
+x = torch.eye(len(things))                                   # one row for each thing: 1 at its place, 0 elsewhere
+y = torch.tensor([[prices[t] / 1000] for t in things])
+for _ in range(500):
+    loss = ((network(x) - y) ** 2).mean()
+    optimizer.zero_grad()
+    loss.backward()
+    optimizer.step()
+
+def trained(thing):
+    return round(network(x[things.index(thing)]).item() * 1000)
+
+prices["lamp"] = 950                                         # the shop raises the price
+print("The lamp costs", trained("lamp"), "rupees.")
+print("In the price list:", prices["lamp"])
+'''
+expect = "WrongResult"
+shows = "The lamp costs 900 rupees."
+why = "This small network learned the prices by heart, and then the list changed. The network did not notice. A large model that was trained on your facts behaves in the same way. Facts that change belong into a list or a document that is read for each question."
+[exercise]
+task = """
+Write `next_step(cases, prompts_tried)`. It reads the results of a test and says what to do next.
+
+Each case is a dictionary. question is a text. want is a list of words that the needed fact or answer consists of. given is the whole text that the model received. answer is its answer. good is a function: `good(answer)` returns True or False.
+
+Put each case into one group. If good says True, it is right. If not, and at least one word of want is not in given, a fact was missing: facts. In all other cases the model had what it needed: use. For want and given, capital letters make no difference.
+
+Return `{"right": 3, "facts": [...], "use": [...], "step": "..."}`. right is a number. The two lists hold the questions of these groups, in order. step is one of four words. It is `nothing` if no case is wrong. It is `search` if facts has at least as many questions as use. Otherwise it is `prompt` if prompts_tried is less than 3, and `train` if it is 3 or more.
+"""
+starter = '''
+def next_step(cases, prompts_tried):
+    return {"right": 0, "facts": [], "use": [], "step": "train"}
+
+# Try it: the price was never given to the model.
+case = {"question": "What does the lamp cost?", "want": ["950"], "given": "Answer in one sentence. What does the lamp cost?",
+        "answer": "About 100 rupees.", "good": lambda answer: "950" in answer}
+print(next_step([case], prompts_tried=0))
+'''
+solution = '''
+def next_step(cases, prompts_tried):
+    """Look at what was missing first, and choose the remedy after that."""
+    report = {"right": 0, "facts": [], "use": []}
+    for case in cases:
+        given = case["given"].lower()
+        if case["good"](case["answer"]):
+            report["right"] += 1
+        elif any(word.lower() not in given for word in case["want"]):
+            report["facts"].append(case["question"])
+        else:
+            report["use"].append(case["question"])
+    if not report["facts"] and not report["use"]:
+        step = "nothing"
+    elif len(report["facts"]) >= len(report["use"]):
+        step = "search"
+    else:
+        step = "prompt" if prompts_tried < 3 else "train"
+    return {**report, "step": step}
+'''
+tests = '''
+next_step = ns["next_step"]
+def case(q, want, given, answer, right):
+    return {"question": q, "want": want, "given": given, "answer": answer, "good": lambda a: a == right}
+OK = case("ok", ["950"], "The lamp costs 950.", "950", "950")
+LUCKY = case("lucky", ["950"], "What does it cost?", "950", "950")
+FACT = case("fact", ["950"], "What does it cost?", "100", "950")
+HALF = case("half", ["7 days", "receipt"], "You have 7 days.", "7 days.", "7 days, with the receipt.")
+USE = case("use", ["Repair"], "Sort into REPAIR or money. My lamp is broken.", "I am sorry!", "repair")
+USE2 = case("use2", ["money"], "Sort into repair or money. I paid twice.", "It is about Money.", "money")
+def go(cases, tried, want, about):
+    try:
+        got = next_step(cases, tried)
+    except Exception as e:
+        raise AssertionError(f"next_step should return {want}: {about}. It stopped with {type(e).__name__}: {e}")
+    assert got == want, f"For the cases {[c['question'] for c in cases]} and prompts_tried={tried}, next_step should return {want}: {about}. It returned {got}."
+go([FACT], 0, {"right": 0, "facts": ["fact"], "use": [], "step": "search"}, "the price was not in the text that the model received")
+go([FACT], 9, {"right": 0, "facts": ["fact"], "use": [], "step": "search"}, "more prompts or a training do not bring a missing fact")
+go([USE], 0, {"right": 0, "facts": [], "use": ["use"], "step": "prompt"}, "repair is in the text, only with other capitals, so the model had what it needed")
+go([USE], 2, {"right": 0, "facts": [], "use": ["use"], "step": "prompt"}, "only 2 prompts were tried")
+go([USE, OK], 3, {"right": 1, "facts": [], "use": ["use"], "step": "train"}, "3 prompts were tried, and it still fails")
+go([OK, LUCKY], 0, {"right": 2, "facts": [], "use": [], "step": "nothing"}, "both answers are right. A right answer is right, also when the fact was not given")
+go([HALF], 5, {"right": 0, "facts": ["half"], "use": [], "step": "search"}, "the word receipt was not given, so a part of the fact was missing")
+go([USE, FACT, OK, HALF, USE2], 4, {"right": 1, "facts": ["fact", "half"], "use": ["use", "use2"], "step": "search"}, "both groups have two questions, and then the facts come first")
+go([USE2, FACT, USE], 3, {"right": 0, "facts": ["fact"], "use": ["use2", "use"], "step": "train"}, "two of three had what they needed, and the lists keep the order of the cases")
+go([], 0, {"right": 0, "facts": [], "use": [], "step": "nothing"}, "no case is wrong")
+'''
+hints = ["Two jobs, one after the other. First sort every case into right, facts or use. Then choose the step from the sizes of the groups.", "Ask good first. Only for a bad answer check want: any(word.lower() not in given for word in want) says if something was missing.", "Choose the step in the order of the task: nothing, then search, and only then prompt or train. With if, elif and else, each case is handled once."]
+[[recall]]
+q = "A model gives wrong prices because prices change every week. Training or search?"
+a = "Search, or the list in the prompt. A training would hold the prices of one day."
+[[recall]]
+q = "When does a training pay off?"
+a = "For a form, a tone or a narrow skill, when good prompts fail or when a small, fast and cheap model must be enough."
+[[recall]]
+q = "Why try a better prompt before a training?"
+a = "It costs minutes and is easy to change. A training needs examples, a test, and a new run after each change of the job."

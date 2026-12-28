@@ -1,0 +1,155 @@
+id = "s8-07"
+stage = 8
+title = "Which words matter for this word"
+needs = "nothing"
+terms = ["softmax", "self-attention", "causal mask"]
+problem = "Asha bought a lamp and it broke. You know at once that it means the lamp. A network that sees each word alone cannot know that. How can a word collect what it needs from the words before it?"
+explain = """
+Think of a meeting. Each person has a question, wears a name badge, and holds a sheet with information. You compare your question with every badge. From a person whose badge fits well, you copy a lot. From the others you copy almost nothing.
+
+Self-attention does this with lists of numbers. Every word gets three lists. The query is its question: what am I looking for? The key is its badge: what do I offer? The value is its sheet: what do I hand over?
+
+Step one: scores. Multiply the numbers of a query and a key at the same places, and add up. A high score means that question and badge fit. We divide by the square root of the length of the lists. Longer lists give bigger sums, and with long lists one score would otherwise take nearly everything.
+
+Step two: shares. The softmax turns the scores of one word into shares that add up to 1. You did this by hand in Stage 1: `math.exp` of each score, divided by the total of all of them. A share is never quite 0, only very small.
+
+Step three: collect. Multiply each value by its share and add them up. The word now carries a mix of what the others handed over.
+
+All this is done at once with a matrix, the table of numbers that you know from PyTorch. If all queries are the rows of one table and all keys the rows of another, `query @ key.T` gives all scores at once. `.T` turns the table on its side, and `@` does the multiplying and adding for every pair.
+
+One rule is missing. The network learns by guessing the next word, so it must not see that word. The causal mask hides everything that comes later. Before the softmax, each score for a later word becomes minus infinity, `-math.inf`, which is lower than every number. `math.exp` of that is 0, so its share is exactly 0.
+
+In this lesson we wrote the numbers by hand, so that you can follow them. In a real network the three lists are made from the numbers of the word with three tables, and training finds what stands in these tables. Nobody writes there that `it` should look for a thing. The shares alone also do not explain why a model answers as it does. They only show where one step took its numbers from.
+"""
+picture = ["each word: query, key, value", "score: query times key", "later words: minus infinity", "softmax: shares that add up to 1", "add up value times share"]
+change = "Let `it` look for a person: in `query`, change `[3, 0]` to `[0, 3]`. Now `it` takes 0.99 of its share from asha, and it gets `[0.0, 8.9]`. The words are the same. Only the question changed."
+[predict]
+question = "asha is the first word, and the mask hides all later words. Its query is [0, 0], so it looks for nothing special. What are its shares?"
+options = ["The same share for all 7 words", "1.00 for itself and 0.00 for the others", "0.00 for every word"]
+answer = 1
+why = "The shares of a row always add up to 1. All later words are hidden, so only asha itself is left, and it takes everything."
+[run]
+code = '''
+import math
+import torch
+
+words =   ["asha", "bought", "a",    "lamp", "and",  "it",   "broke"]
+#          first number: about things. Second number: about people.
+query = torch.tensor([[0., 0], [0, 2], [0, 0], [0, 0], [0, 0], [3, 0], [2, 0]])     # what each word looks for
+key   = torch.tensor([[0., 3], [0, 0], [0, 0], [3, 0], [0, 0], [0, 0], [0, 0]])     # what each word offers
+value = torch.tensor([[0., 9], [0, 0], [0, 0], [9, 0], [0, 0], [0, 0], [0, 0]])     # what it hands over
+
+scores = query @ key.T / math.sqrt(2)              # one row for each word, one column for each word it may look at
+n = len(words)
+future = torch.triu(torch.ones(n, n), diagonal=1).bool()      # True above the diagonal: words that come later
+hidden = scores.masked_fill(future, -math.inf)                # puts -inf wherever future is True
+shares = torch.softmax(hidden, dim=1)                         # dim=1: each row by itself adds up to 1
+result = shares @ value
+
+print(" " * 8 + "".join(f"{w:>8}" for w in words))
+for word, row in zip(words, shares):
+    print(f"{word:8}" + "".join(f"{s:8.2f}" for s in row.tolist()))
+print("\nit gets:", [round(x, 1) for x in result[words.index("it")].tolist()], "(things, people)")
+'''
+[break]
+code = '''
+import torch
+
+scores = torch.tensor([[2.0, 1.0, 4.0], [1.0, 3.0, 5.0], [0.0, 1.0, 2.0]])     # three words
+future = torch.triu(torch.ones(3, 3), diagonal=1).bool()        # True for later words
+
+hidden = scores.masked_fill(future, 0)          # a score of 0 for every later word
+shares = torch.softmax(hidden, dim=1)
+print("shares of the first word:", [round(s, 2) for s in shares[0].tolist()])
+print("the first word takes from the future:", round(shares[0, 1:].sum().item(), 2))
+'''
+expect = "WrongResult"
+shows = "the first word takes from the future: 0.21"
+why = "A score of 0 is a score like any other, and the softmax gives it a share. The first word still sees the words that it should guess. In training the loss then looks wonderful, and later, when there are no next words to look at, the model writes nonsense. Use `-math.inf` before the softmax. Test it like this: change the last word, and the results of all earlier words must stay the same."
+[exercise]
+task = """
+Texts have different lengths, but a table needs rows of the same length. So short texts get filler words, and no word may take anything from a filler.
+
+Write `attend(query, key, value, real)`. The first three are tables from torch with one row for each word. `query` and `key` have the same number of columns, and `value` can have another number. `real` is a list with True for a real word and False for a filler. Fillers can stand anywhere, also at the beginning.
+
+Return two tables: `shares` and `result`. A real word may look at itself and at real words before it, and at nothing else. Its shares add up to 1. The row of a filler has only zeros, in both tables. Divide the scores by the square root of the number of columns of `key`.
+
+Do not change the tables that you get.
+"""
+starter = '''
+import math
+import torch
+
+def attend(query, key, value, real):
+    scores = query @ key.T
+    shares = torch.softmax(scores, dim=1)
+    return shares, shares @ value
+
+# Try it: the second word is a filler.
+q = torch.tensor([[1.0, 0.0], [0.0, 0.0], [2.0, 1.0]])
+shares, result = attend(q, q, q, [True, False, True])
+print(shares)
+'''
+solution = '''
+import math
+import torch
+
+def attend(query, key, value, real):
+    """Each real word collects from itself and from the real words before it."""
+    n = len(real)
+    real = torch.tensor(real)
+    future = torch.triu(torch.ones(n, n), diagonal=1).bool()
+    hidden = future | ~real                       # | means or, ~ means not. ~real hides the columns of the fillers
+    scores = (query @ key.T / math.sqrt(key.shape[1])).masked_fill(hidden, -math.inf)
+    shares = torch.softmax(scores, dim=1)
+    shares = shares.masked_fill(~real[:, None], 0.0)        # the rows of the fillers
+    return shares, shares @ value
+'''
+tests = '''
+import math
+import torch
+attend = ns["attend"]
+def close(a, b):
+    return torch.is_tensor(a) and a.shape == b.shape and torch.allclose(a.float(), b.float(), atol=1e-4)
+def tidy(t):
+    return [[round(x, 2) for x in row] for row in t.tolist()] if torch.is_tensor(t) and t.dim() == 2 else t
+def right(q, k, v, real):
+    """The same thing word by word."""
+    n = len(real)
+    shares = torch.zeros(n, n)
+    for i in range(n):
+        if real[i]:
+            seen = [j for j in range(i + 1) if real[j]]
+            powers = [math.exp(sum(a * b for a, b in zip(q[i].tolist(), k[j].tolist())) / math.sqrt(k.shape[1])) for j in seen]
+            for j, p in zip(seen, powers):
+                shares[i, j] = p / sum(powers)
+    return shares, shares @ v
+def check(q, k, v, real, about):
+    before = [t.clone() for t in (q, k, v)]
+    got = attend(q, k, v, list(real))
+    assert isinstance(got, (tuple, list)) and len(got) == 2, f"attend should return two tables, shares and result. It returned {type(got).__name__}."
+    want = right(*before, real)
+    assert not torch.isnan(got[0]).any(), f"{about}: shares has nan in it, which means not a number. The softmax of a row where everything is hidden gives nan. Which rows are these? shares was {tidy(got[0])}."
+    assert close(got[0], want[0]), f"{about}: with real={real}, shares should be {tidy(want[0])}. It was {tidy(got[0])}."
+    assert close(got[1], want[1]), f"{about}: the shares are right, and result should be {tidy(want[1])}. It was {tidy(got[1])}."
+    assert all(torch.equal(a, b) for a, b in zip((q, k, v), before)), f"{about}: attend changed one of the tables that it got. masked_fill makes a new table, and masked_fill_ changes the old one."
+q = torch.tensor([[1.0, 0.0], [0.0, 0.0], [2.0, 1.0]])
+check(q, q, q, [True, True, True], "Three real words")
+check(q, q, q, [True, False, True], "A filler in the middle")
+check(q, q, q, [True, True, False], "A filler at the end")
+check(q, q, q, [False, False, True], "Two fillers at the beginning")
+torch.manual_seed(1)
+check(torch.randn(6, 16) * 2, torch.randn(6, 16) * 2, torch.randn(6, 3) * 5, [True] * 6, "Six words, with 16 numbers in each query")
+check(torch.randn(5, 4), torch.randn(5, 4), torch.randn(5, 7), [False, True, False, True, True], "Fillers in two places")
+check(torch.randn(1, 4), torch.randn(1, 4), torch.randn(1, 2), [True], "Only one word")
+'''
+hints = ["There are three things to hide: later words, the columns of the fillers, and the rows of the fillers. Do the first two before the softmax.", "`torch.tensor(real)` makes a list of True and False into a tensor. `future | ~real` is True where a word comes later or is a filler. Give that to `masked_fill` with `-math.inf`.", "The row of a filler can end as nan, or it can look at real words. After the softmax, set these rows to 0: `shares.masked_fill(~real[:, None], 0.0)`. `[:, None]` turns the list into one column, so that it is used for whole rows."]
+[[recall]]
+q = "What are query, key and value for?"
+a = "The query says what a word looks for, the key says what a word offers, and the value is what it hands over."
+[[recall]]
+q = "Why are later words hidden before the softmax, and with minus infinity?"
+a = "Their share is then exactly 0, and the other shares still add up to 1. A score of 0 would still get a share."
+[[recall]]
+q = "How can you test that a network does not see the future?"
+a = "Change the last word. The results of all earlier words must stay the same."

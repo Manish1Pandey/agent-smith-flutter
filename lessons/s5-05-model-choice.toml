@@ -1,0 +1,185 @@
+id = "s5-05"
+stage = 5
+title = "A model for each job"
+needs = "model"
+models = ["qwen3:8b", "lfm2.5:8b"]
+terms = ["median", "tokens per second"]
+problem = "A new model is out, and people say that it is the best. Your shop needs one that sorts messages, on a computer with 16 GB of memory. Is it the best for that?"
+explain = """
+There is no best model, only a model that fits a job and a computer. Lists on the internet show how models did on other people's questions. A small test with your own messages tells you more.
+
+Compare three things. How many answers are right, how long a question takes, and how much memory the model needs. Memory is a hard limit: if a model does not fit, it becomes very slow or does not start. The speed of writing is often given in tokens per second.
+
+Keep everything else the same: the same questions, the same instructions, the same settings. And be careful with time. The first call also loads the model from the disk, which can take many seconds. So subtract the loading time, or do not let one slow call decide. The median helps here. Put the times in order and take the one in the middle. If two are in the middle, take the number halfway between them. One very slow call hardly changes it, while it can spoil an average.
+
+This is what we measured on a Mac with an M2 Pro chip and 16 GB. In this lesson's test, lfm2.5:8b was almost twice as fast as qwen3:8b, but it got only 3 of 6 right, against 5 of 6. In another test with 12 messages, the newer and larger qwen3.5:9b got 11 right, exactly as many as qwen3:8b, at the same speed. But it took 8.2 GB of memory, against 4.8. So for this job the older model was the better choice. For another job it can be different, and your computer will give other times.
+
+The instructions matter as much as the model. With two examples in them, as you will try below, both models got all 6 right. On 10 fresh messages, lfm2.5:8b went from 5 right to 9, and qwen3:8b from 8 to 9.
+
+Six messages are enough to find a model that clearly does not fit. They are too few to choose between two good ones. For that, use thirty or more, as in Stage 4.
+
+Three things in the code are new. `format=Ticket.model_json_schema()` describes the class to Ollama, which then lets the model write only JSON of that shape. `reply.response_metadata` holds Ollama's notes about the call, such as how long it took. The number 2048 is the size of the context window, and the next lesson is about that.
+
+Decide the rule before you look at the numbers: which mistakes are never allowed, how many must be right, how much memory there is. Then take the fastest of those that pass.
+"""
+picture = ["the same messages", "qwen3:8b | lfm2.5:8b", "count: right, seconds, memory", "your rule chooses"]
+change = "Examples can help a small model more than rules. In RULE, add this line above the last one: `Example: \"One cup is not in the box.\" is delivery. Example: \"Take it back and pay me.\" is return.` Now both models get all 6 right, and lfm2.5:8b is still faster. So the choice changes. Measure again whenever you change the instructions."
+[predict]
+question = "Model A gets 30 of 30 right and needs 0.9 seconds. Model B gets 24 of 30 right and needs 0.3 seconds. A wrong answer sends a customer to the wrong team. Which one do you take?"
+options = ["B, it is three times as fast", "A, because its speed is enough and its answers are right", "Neither, first look for the newest model"]
+answer = 1
+why = "Nobody notices half a second when a message is sorted, but every fifth customer would notice the mistake. First comes what must be right, and then the speed."
+[run]
+code = '''
+from statistics import median
+from typing import Literal
+import ollama
+from langchain_ollama import ChatOllama
+from pydantic import BaseModel
+
+class Ticket(BaseModel):
+    kind: Literal["return", "delivery", "repair", "other"]      # one of these four texts
+
+RULE = """Sort a message to a shop into one kind.
+return: the customer wants to give something back, or wants money back.
+delivery: it did not arrive, or not everything arrived.
+repair: it is broken and should be mended.
+other: anything else.
+Reply with JSON."""
+CASES = [
+    ("My lamp from order 17 never arrived.", "delivery"),
+    ("I want my money back. The cup is ugly.", "return"),
+    ("I do not want a refund. Just send someone to mend the leg.", "repair"),
+    ("Half of my order is missing.", "delivery"),
+    ("The box came today, but it was empty.", "delivery"),
+    ("My order came on time, thank you! Do you also sell mirrors?", "other"),
+]
+SECOND = 1_000_000_000      # Ollama counts time in billionths of a second
+
+for name in ("qwen3:8b", "lfm2.5:8b"):
+    model = ChatOllama(model=name, reasoning=False, temperature=0, num_ctx=2048, format=Ticket.model_json_schema())
+    right, seconds = 0, []
+    for text, kind in CASES:
+        reply = model.invoke([("system", RULE), ("human", text)])
+        info = reply.response_metadata
+        seconds.append((info["total_duration"] - info["load_duration"]) / SECOND)      # without loading the model
+        answer = Ticket.model_validate_json(reply.content).kind
+        if answer == kind:
+            right += 1
+        else:
+            print("  wrong:", text, "->", answer)
+    memory = sum(m.size for m in ollama.ps().models if m.model == name)      # ps lists the models that are loaded now
+    # If this shows 0.0 GB, another program has just pushed the model out of memory. Run it again.
+    print(f"{name}: {right} of {len(CASES)} right, {median(seconds):.2f} seconds, {memory / 1e9:.1f} GB")      # 1e9 is 1 000 000 000
+'''
+[break]
+code = '''
+# Seconds for each question. The second model was not loaded yet, so its first call took much longer.
+times = {
+    "qwen3:8b": [0.5, 0.5, 0.4, 0.5, 0.4, 0.4],
+    "lfm2.5:8b": [4.7, 0.3, 0.3, 0.2, 0.2, 0.3],
+}
+average = {name: sum(t) / len(t) for name, t in times.items()}
+print(average)
+print("the faster model is", min(average, key=average.get))      # the name with the smallest average
+'''
+expect = "WrongResult"
+shows = "the faster model is qwen3:8b"
+why = "One call that loaded the model decided everything. In every other call lfm2.5:8b was faster. The median of its times is 0.3, and that is what your customers would feel."
+[exercise]
+task = """
+Write `choose(rows, memory, limit, must, share)`. It returns the name of the model that you should use, or None if no model is good enough.
+
+rows is a list of measured answers: `{"model": "a", "case": "lost", "right": True, "seconds": 0.4}`. memory says how many GB each model needs, such as `{"a": 5.2}`. limit is how many GB you have.
+
+A model is good enough if all of this is true:
+its memory is known and is not above limit;
+it is right on every case in must, which is a list of case names;
+it is right on at least the share of all cases. share is a number such as 0.8, and all cases means every case name that appears anywhere in rows.
+
+A case can be measured several times for one model. It counts as right only if it was right every time. A case that a model was never asked counts as wrong.
+
+Of the good models, take the one with the smallest median of its seconds. If two are equal, take the one that needs less memory.
+"""
+starter = '''
+from statistics import median
+
+def choose(rows, memory, limit, must, share):
+    return min(memory, key=memory.get)
+'''
+solution = '''
+from statistics import median
+
+def choose(rows, memory, limit, must, share):
+    """The fastest model that fits and is right often enough."""
+    cases = {row["case"] for row in rows}
+    good = []
+    for model, gb in memory.items():
+        mine = [row for row in rows if row["model"] == model]
+        asked = {row["case"] for row in mine}
+        failed = {row["case"] for row in mine if not row["right"]}
+        right = asked - failed
+        if not mine or gb > limit:
+            continue
+        if not all(case in right for case in must):
+            continue
+        if len(right) < share * len(cases):
+            continue
+        good.append((median(row["seconds"] for row in mine), gb, model))
+    return min(good)[2] if good else None
+'''
+tests = '''
+choose = ns["choose"]
+CASES = ["lost", "refund", "mend", "thanks", "empty"]
+def rows(model, wrong=(), seconds=(0.5,) * 5, cases=CASES):
+    return [{"model": model, "case": c, "right": c not in wrong, "seconds": s} for c, s in zip(cases, seconds)]
+def check(want, why, *args):
+    before = repr(args)
+    try:
+        got = choose(*args)
+    except ValueError as e:
+        if "empty" not in str(e):
+            raise
+        raise AssertionError(f"{why} Expected {want!r}, but choose stopped with {type(e).__name__}: {e}. Something in your code is empty here. What should happen when no model is left?" if want is None else f"{why} Expected {want!r}, but choose stopped with {type(e).__name__}: {e}. Something in your code is empty here.")
+    assert got == want, f"{why} Expected {want!r}, got {got!r}."
+    assert repr(args) == before, "choose should not change the lists and dictionaries that it was given."
+slow, fast = rows("slow"), rows("fast", seconds=(0.2,) * 5)
+both = {"slow": 5, "fast": 5}
+check("fast", "Both models are right everywhere, and fast needs less time.", slow + fast, both, 8, [], 0.8)
+check("fast", "The order of the models should not matter.", fast + slow, {"fast": 5, "slow": 5}, 8, [], 0.8)
+check("slow", "fast needs 9 GB and there are only 8.", slow + fast, {"slow": 5, "fast": 9}, 8, [], 0.8)
+check("fast", "A model that needs exactly the limit still fits.", slow + fast, {"slow": 5, "fast": 8}, 8, [], 0.8)
+check("slow", "The memory of fast is not known, so it cannot be chosen.", slow + fast, {"slow": 5}, 8, [], 0.8)
+bad = rows("fast", wrong=["refund"], seconds=(0.2,) * 5)
+check("slow", "fast is wrong on refund, and refund is in must.", slow + bad, both, 8, ["refund"], 0.5)
+check("fast", "fast is right on 4 of 5 cases, and a share of 0.8 allows that.", slow + bad, both, 8, ["lost"], 0.8)
+check("slow", "fast is right on 4 of 5 cases, and the share is 0.9.", slow + bad, both, 8, [], 0.9)
+check(None, "Both models are wrong on refund, which is in must.", rows("slow", ["refund"]) + bad, both, 8, ["refund"], 0.1)
+check(None, "No model fits into 4 GB.", slow + fast, both, 4, [], 0.1)
+load = rows("fast", seconds=(20.0, 0.2, 0.2, 0.2, 0.2))
+check("fast", "The first call of fast took 20 seconds because of loading. Use the median, not the average.", slow + load, both, 8, [], 0.8)
+early = rows("fast", seconds=(0.1, 0.9, 0.9, 0.9, 0.9))
+check("slow", "One call of fast took 0.1 seconds and the others 0.9. Its median is 0.9, and that of slow is 0.5.", slow + early, both, 8, [], 0.8)
+few = rows("fast", seconds=(0.2,) * 2, cases=CASES[:2])
+check("slow", "fast was asked only 2 of the 5 cases. The other 3 count as wrong.", slow + few, both, 8, [], 0.8)
+check("slow", "fast was never asked thanks, which is in must.", slow + rows("fast", seconds=(0.2,) * 3, cases=CASES[:3]), both, 8, ["thanks"], 0.5)
+again = fast + [{"model": "fast", "case": "lost", "right": False, "seconds": 0.2}]
+check("slow", "fast was right on lost once and wrong once, so lost counts as wrong.", slow + again, both, 8, ["lost"], 0.5)
+again = [{"model": "fast", "case": "lost", "right": False, "seconds": 0.2}] + fast
+check("slow", "fast was wrong on lost first and right later, so lost counts as wrong.", slow + again, both, 8, ["lost"], 0.5)
+many = bad + bad + [r for r in bad if r["right"]] * 5
+check("slow", "fast is right on 4 of 5 cases. Measuring the right ones many times does not make it 0.9.", slow + many, both, 8, [], 0.9)
+check("slow", "Both have the same median, and slow needs less memory.", slow + rows("fast"), {"slow": 3, "fast": 5}, 8, [], 0.8)
+check("fast", "Both have the same median, and fast needs less memory.", slow + rows("fast"), {"slow": 5, "fast": 3}, 8, [], 0.8)
+check("slow", "The model new needs little memory, but nobody measured it.", slow, {"slow": 5, "new": 1}, 8, [], 0.0)
+'''
+hints = ["Look at one model at a time. Leave it out as soon as one rule is broken, and collect those that remain.", "For each model, make two sets of case names: those that were asked, and those that were wrong at least once. A set holds every name once. `{row[\"case\"] for row in rows}` builds a set in one line. asked - failed gives those that were always right.", "Collect (median, memory, name) for each good model. min compares the first values, and looks at the second only if the first are equal. Return None if nothing was collected."]
+[[recall]]
+q = "Why test a model with your own questions?"
+a = "Lists show how it did on other people's questions. Your job, your language and your computer can give another result."
+[[recall]]
+q = "Why use the median of the times?"
+a = "A single very slow call, such as the first one that loads the model, hardly changes it."
+[[recall]]
+q = "In which order do you decide?"
+a = "First what must fit and what must be right. Then the fastest of the models that pass."

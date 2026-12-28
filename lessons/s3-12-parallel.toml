@@ -1,0 +1,172 @@
+id = "s3-12"
+stage = 3
+title = "Steps side by side"
+needs = "nothing"
+terms = ["fan-out", "fan-in"]
+problem = "Before a refund you check the order, the customer and the stock. Each check waits a second for another system. One after another takes three seconds, although none needs the others."
+explain = """
+If you draw several edges from one place, those steps run in the same round. This is a fan-out. When they all lead to one step, that is a fan-in: it waits until the whole round is finished and runs once.
+
+Steps in the same round see the same state, from before the round. They cannot see each other's results.
+
+If two of them write the same label, LangGraph cannot know which should win. It stops with an InvalidUpdateError. A reducer solves that, because it says how to join them. This is where reducers become necessary.
+
+Do not rely on the order in which parallel results are joined. If order matters, store a name with each result.
+
+If the branches have different lengths, use `plan.add_edge(["a", "b"], "end")`. With a list, the last step waits for all of them.
+"""
+picture = ["START", "three checks together", "results joined", "decide runs once"]
+change = "Remove the Annotated part from results. LangGraph refuses to guess which result should win."
+[predict]
+question = "Check A writes total. Check B, in the same round, reads total. What does B see?"
+options = ["A's new total", "The total from before the round"]
+answer = 1
+why = "Changes are applied when the round ends. Both start from the same state."
+[run]
+code = '''
+import operator
+import time
+from typing import Annotated, TypedDict
+from langgraph.graph import StateGraph, START, END
+
+class Case(TypedDict):
+    results: Annotated[list, operator.add]
+    decision: str
+
+def order(state: Case):
+    time.sleep(0.3)
+    return {"results": [("order", True)]}
+
+def customer(state: Case):
+    time.sleep(0.3)
+    return {"results": [("customer", True)]}
+
+def stock(state: Case):
+    time.sleep(0.3)
+    return {"results": [("stock", False)]}
+
+def decide(state: Case):
+    failed = [name for name, good in state["results"] if not good]   # keeps only the names whose check was not good
+    return {"decision": f"stopped by {failed}" if failed else "go"}
+
+plan = StateGraph(Case)
+plan.add_node("decide", decide)
+for name, step in {"order": order, "customer": customer, "stock": stock}.items():
+    plan.add_node(name, step)
+    plan.add_edge(START, name)
+plan.add_edge(["order", "customer", "stock"], "decide")
+plan.add_edge("decide", END)
+graph = plan.compile()
+
+started = time.perf_counter()
+print(graph.invoke({"results": []}))
+print(f"{time.perf_counter() - started:.1f} seconds")
+'''
+[break]
+code = '''
+from typing import TypedDict
+from langgraph.graph import StateGraph, START, END
+
+class Case(TypedDict):
+    result: str
+
+plan = StateGraph(Case)
+plan.add_node("order", lambda state: {"result": "order is fine"})
+plan.add_node("customer", lambda state: {"result": "customer is blocked"})
+plan.add_edge(START, "order")
+plan.add_edge(START, "customer")
+plan.add_edge("order", END)
+plan.add_edge("customer", END)
+plan.compile().invoke({"result": ""})
+'''
+expect = "InvalidUpdateError"
+why = "Two steps wrote result in the same round. Picking one would lose the other, perhaps the one that says blocked. Use a reducer or two labels."
+[exercise]
+task = """
+Write `build(checks)`. checks is a dictionary from names to functions. Each function takes order (a dictionary) and returns True or False.
+
+Return a compiled graph. The state has order, results (a dictionary from name to True or False) and decision. The caller gives only order.
+
+Every check is its own step, named after the check, and all run in the same round. If a check raises an error, its result is False. Then one step called `decide` runs exactly once, and sets decision to `go` when every result is True, and otherwise to `stop`.
+
+A function made inside a loop remembers the variable, not its value at that time. So make each step with a helper function that takes the name and the check.
+"""
+starter = '''
+from typing import Annotated, TypedDict
+from langgraph.graph import StateGraph, START, END
+
+def build(checks):
+    pass
+'''
+solution = '''
+from typing import Annotated, TypedDict
+from langgraph.graph import StateGraph, START, END
+
+def join(old, new):
+    return {**old, **new}
+
+class Case(TypedDict):
+    order: dict
+    results: Annotated[dict, join]
+    decision: str
+
+def make_step(name, check):
+    def step(state: Case):
+        try:
+            good = bool(check(state["order"]))
+        except Exception:
+            good = False
+        return {"results": {name: good}}
+    return step
+
+def decide(state: Case):
+    return {"decision": "go" if all(state["results"].values()) else "stop"}   # all(...) asks: is it true for every one?
+
+def build(checks):
+    """Run every check in one round and then decide once."""
+    plan = StateGraph(Case)
+    plan.add_node("decide", decide)
+    for name, check in checks.items():
+        plan.add_node(name, make_step(name, check))
+        plan.add_edge(START, name)
+    plan.add_edge(list(checks), "decide")
+    plan.add_edge("decide", END)
+    return plan.compile()
+'''
+tests = '''
+import threading
+build = ns["build"]
+def boom(o):
+    raise RuntimeError("offline")
+order, given = {"paid": True, "n": 1}, []
+for checks, want, decision in [
+    ({"paid": lambda o: given.append(o) or o["paid"], "small": lambda o: o["n"] < 5}, {"paid": True, "small": True}, "go"),
+    ({"paid": lambda o: o["paid"], "small": lambda o: o["n"] > 5}, {"paid": True, "small": False}, "stop"),
+    ({"paid": lambda o: True, "net": boom, "x": lambda o: True}, {"paid": True, "net": False, "x": True}, "stop"),
+]:
+    graph = build(checks)
+    assert graph is not None, "build should return a compiled graph."
+    try:
+        got = graph.invoke({"order": order})
+    except RuntimeError:
+        raise AssertionError("A check that raises an error should count as False. It stopped the graph.")
+    results = got.get("results")
+    assert all(o == order for o in given), f"Each check should be called with the order, {order}. It was called with {given[0]}."
+    assert results == want, f"results should be {want}, but it was {results}." + (" The result of a check is missing. Does every step run, does each one keep its own name and check, and does the state keep the results of all steps?" if isinstance(results, dict) and set(results) < set(want) else "")
+    assert got.get("decision") == decision, f"With {want} the decision should be {decision!r}, but it was {got.get('decision')!r}."
+gate = threading.Barrier(3, timeout=3)
+def meet(o):
+    gate.wait()
+    return True
+graph = build({"a": meet, "b": meet, "c": meet})
+walked = [name for part in graph.stream({"order": {}}, stream_mode="updates") for name in part]
+assert walked.count("decide") == 1 and walked[-1] == "decide" and sorted(walked[:-1]) == ["a", "b", "c"], f"The steps should be a, b and c, then decide once. They were {walked}."
+assert graph.invoke({"order": {}})["decision"] == "go", "The checks did not run in the same round: each waited for the others in vain."
+'''
+hints = ["results is written by many steps in one round, so it needs a reducer that joins two dictionaries.", "The helper make_step(name, check) contains the step function and returns it. That step holds the try and except.", "plan.add_edge(list(checks), \"decide\") makes decide wait for all of them."]
+[[recall]]
+q = "When does a label need a reducer?"
+a = "When several steps in the same round write it, or when values should be joined instead of replaced."
+[[recall]]
+q = "What do parallel steps see of each other?"
+a = "Nothing. They all see the state from before the round."

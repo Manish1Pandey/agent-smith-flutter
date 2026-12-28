@@ -1,0 +1,205 @@
+id = "s8-08"
+stage = 8
+title = "The block that is repeated"
+needs = "nothing"
+terms = ["transformer", "residual", "layer norm", "feed-forward"]
+problem = "The dog bites the man. The man bites the dog. The same words, and a very different day. The attention that you built only compares words. It does not know which one came first. Something is missing, and a few other things too, before you can build a language model."
+explain = """
+A transformer is a network made of one kind of block, repeated many times. The small model that you will train in this stage has 30 of them. Each block does two jobs: first look around, then think.
+
+Looking around is the attention from the last lesson, but with several heads. One head asks one kind of question, such as: which thing is meant? Another can ask: who did it? Each head works with its own part of the numbers. With 32 numbers for each word and 4 heads, each head gets 8. At the end the results are put side by side again, and one more table mixes them. What each head looks for is found by training, and it is often hard to say in words.
+
+Thinking is done by a small network that you know: a layer, an activation, and a second layer. It works on each word alone, first with more numbers and then with the old size again. This part is called feed-forward. In our block it holds about two thirds of all numbers.
+
+Between these jobs there are two helpers. The first is the residual: a block does not replace what it gets, it adds to it, as in `x = x + found`. This leaves a straight road through all the blocks. What came in at the start stays visible until the end, and the corrections of the training travel back on the same road. Without it both can get lost on the long way, and then many blocks learn less than a few.
+
+The second helper is the layer norm. It takes the numbers of one word, moves them so that their average is 0, and scales them to a normal size. So the numbers do not grow or shrink out of control on their way.
+
+And the order of the words? One look adds up what the other words hand over, and in a sum the order does not count. The mask gives later blocks a small hint, because each word sees only the words before it. It is better to say the order directly. So each place gets its own list of numbers, which is learned too. It is added to the numbers of the word. So dog in place 2 is not the same as dog in place 5. Many newer models turn the queries and keys a little for each place instead. The purpose is the same.
+
+The example puts 12 blocks behind each other and gives them one small job: from the last word, say who is bitten, the man or the dog. There are only these two sentences, so the network just learns them by heart. That is enough to see if the corrections arrive. It does not show that it understands biting.
+"""
+picture = ["numbers of the word + numbers of the place", "layer norm, then look around (several heads)", "add the result to what was there", "layer norm, then think (each word alone)", "add again, and on to the next block"]
+change = "Set `KEEP` to False, so that a block replaces and does not add. The difference for the last word falls from 0.156 to 0.0: after 12 blocks, both sentences look the same. And the loss stays at 0.69 to the end. That is what tossing a coin between two answers costs. The same 12 blocks cannot even learn two sentences by heart. Now also change `range(12)` to `range(2)`: with only 2 blocks the loss reaches 0.00 again. The trouble comes from the long way."
+[predict]
+question = "Take one single look, as in the last lesson, and leave out the numbers for the places. What does the last word collect from `the dog bites the man now`, and what from `the man bites the dog now`?"
+options = ["Two different results, because the words come in another order", "The same result, because it sees the same words"]
+answer = 1
+why = "The last word looks at all words and adds up what they hand over. In a sum the order does not count. The numbers for the places make the difference. In Break you see it."
+[run]
+code = '''
+import torch
+from torch import nn
+from torch.nn import functional as F
+
+torch.manual_seed(0)
+WIDTH, HEADS, KEEP = 32, 4, True
+
+class Block(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.norm1, self.norm2 = nn.LayerNorm(WIDTH), nn.LayerNorm(WIDTH)
+        self.look = nn.MultiheadAttention(WIDTH, HEADS, batch_first=True)      # attention with several heads, ready made
+        self.think = nn.Sequential(nn.Linear(WIDTH, 4 * WIDTH), nn.GELU(), nn.Linear(4 * WIDTH, WIDTH))    # GELU is an activation, like ReLU but smoother
+
+    def forward(self, x):                                   # x: texts, words, numbers
+        n = x.shape[1]
+        future = torch.triu(torch.ones(n, n), diagonal=1).bool()
+        y = self.norm1(x)
+        found = self.look(y, y, y, attn_mask=future, need_weights=False)[0]    # query, key and value all come from y
+        x = x + found if KEEP else found
+        new = self.think(self.norm2(x))
+        return x + new if KEEP else new
+
+names = ["now", "the", "dog", "bites", "man"]
+words, places = nn.Embedding(len(names), WIDTH), nn.Embedding(8, WIDTH)        # a list of numbers for each word, and for each place
+
+def start(text):
+    ids = torch.tensor([names.index(word) for word in text.split()])
+    return words(ids) + places(torch.arange(len(ids)))                         # arange gives 0, 1, 2, ...
+
+def both():
+    """The two sentences as one batch: 2 texts, 6 words, 32 numbers."""
+    return torch.stack([start("the dog bites the man now"), start("the man bites the dog now")])      # stack puts tables on top of each other
+
+blocks = nn.Sequential(*[Block() for _ in range(12)])                          # 12 blocks, one after the other
+print("shape before and after 12 blocks:", tuple(both().shape), tuple(blocks(both()).shape))
+print("numbers in one block:", {name: sum(p.numel() for p in part.parameters()) for name, part in blocks[0].named_children()})
+one, two = blocks(both())[:, -1]                            # the last word of each sentence
+print("difference for the last word:", round((one - two).abs().mean().item(), 3))
+
+bitten = nn.Linear(WIDTH, 2)                                # two scores from the last word: is it the man or the dog?
+right = torch.tensor([0, 1])                                # in the first sentence the man (0), in the second the dog (1)
+learn = [p for part in (words, places, blocks, bitten) for p in part.parameters()]
+optimizer = torch.optim.AdamW(learn, lr=1e-3)
+for step in range(61):
+    loss = F.cross_entropy(bitten(blocks(both())[:, -1]), right)
+    if step % 20 == 0:
+        print(f"step {step}: loss {loss.item():.2f}")
+    optimizer.zero_grad()
+    loss.backward()
+    optimizer.step()
+'''
+[break]
+code = '''
+import torch
+from torch import nn
+
+torch.manual_seed(0)
+names = ["now", "the", "dog", "bites", "man"]
+words = nn.Embedding(len(names), 32)
+look = nn.MultiheadAttention(32, 4, batch_first=True)
+
+def last(text):
+    """What the last word collects from the whole sentence."""
+    x = words(torch.tensor([[names.index(word) for word in text.split()]]))      # no numbers for the places
+    return look(x, x, x, need_weights=False)[0][0, -1]
+
+one, two = last("the dog bites the man now"), last("the man bites the dog now")
+print("same result for both sentences:", torch.allclose(one, two, atol=1e-5))    # allclose: equal, apart from rounding
+'''
+expect = "WrongResult"
+shows = "same result for both sentences: True"
+why = "Nothing fails, and the network even learns something, because the words alone tell a lot. But this look cannot tell who bites whom. Add the numbers for the places before the first block."
+[exercise]
+task = """
+In the example, the heads came ready made. Now build them.
+
+Write a class `Heads(width, heads)`, a `nn.Module`. It has four tables, each a `nn.Linear(width, width)`, with the names `query`, `key`, `value` and `mix`. If width cannot be divided evenly by heads, raise a ValueError.
+
+`forward(x)` gets a table with one row for each word and `width` columns, and returns a table of the same shape. Make the queries, keys and values with the three tables. Head 1 works with the first `width / heads` columns of all three, head 2 with the next ones, and so on. Each head does attention as in the last lesson: with the mask for later words, and divided by the square root of the number of columns that one head has. Put the results side by side in the order of the heads, and send them through `mix`.
+
+We put our own numbers into your four tables and compare the results.
+"""
+starter = '''
+import math
+import torch
+from torch import nn
+
+class Heads(nn.Module):
+    def __init__(self, width, heads):
+        super().__init__()
+        self.query = nn.Linear(width, width)
+
+    def forward(self, x):
+        return x
+
+# Try it. table[:, 0:4] takes the columns 0 to 3 of all rows.
+x = torch.randn(5, 8)
+print(Heads(8, 2)(x).shape)
+'''
+solution = '''
+import math
+import torch
+from torch import nn
+
+class Heads(nn.Module):
+    """Attention with several heads. Each one works with its own columns."""
+
+    def __init__(self, width, heads):
+        super().__init__()
+        if width % heads != 0:
+            raise ValueError("width must be divisible by heads")
+        self.heads, self.size = heads, width // heads
+        self.query, self.key, self.value, self.mix = (nn.Linear(width, width) for _ in range(4))
+
+    def forward(self, x):
+        n = x.shape[0]
+        future = torch.triu(torch.ones(n, n), diagonal=1).bool()
+        q, k, v = self.query(x), self.key(x), self.value(x)
+        results = []
+        for head in range(self.heads):
+            a, b = head * self.size, (head + 1) * self.size
+            scores = q[:, a:b] @ k[:, a:b].T / math.sqrt(self.size)
+            shares = torch.softmax(scores.masked_fill(future, -math.inf), dim=1)
+            results.append(shares @ v[:, a:b])
+        return self.mix(torch.cat(results, dim=1))
+'''
+tests = '''
+import torch
+from torch import nn
+from torch.nn import functional as F
+Heads = ns["Heads"]
+torch.manual_seed(3)
+def right(m, x, heads):
+    n, width = x.shape
+    parts = [t(x).reshape(n, heads, width // heads).transpose(0, 1) for t in (m.query, m.key, m.value)]
+    return m.mix(F.scaled_dot_product_attention(*parts, is_causal=True).transpose(0, 1).reshape(n, width))
+for width, heads, n in [(8, 1, 4), (8, 2, 5), (12, 3, 6), (16, 4, 1), (6, 6, 3)]:
+    m = Heads(width, heads)
+    for name in ("query", "key", "value", "mix"):
+        part = getattr(m, name, None)
+        assert isinstance(part, nn.Linear) and tuple(part.weight.shape) == (width, width), f"Heads({width}, {heads}) should have a table called {name}, made with nn.Linear({width}, {width}). Found: {part}."
+    own = sum(p.numel() for p in m.parameters())
+    want = 4 * (width * width + width)
+    assert own == want, f"Heads({width}, {heads}) should have only the four tables, with {want} numbers together. Yours has {own}."
+    with torch.no_grad():
+        for p in m.parameters():
+            p.copy_(torch.randn(p.shape))
+    x = torch.randn(n, width)
+    got = m(x)
+    assert torch.is_tensor(got) and got.shape == x.shape, f"For a table of shape {tuple(x.shape)} the result should have the same shape. It was {tuple(got.shape) if torch.is_tensor(got) else type(got).__name__}."
+    if n > 1:
+        other = x.clone()
+        other[-1] += 5
+        assert torch.allclose(m(other)[:-1], got[:-1], atol=1e-3), f"With {heads} heads: only the last word was changed, and the results of earlier words changed too. Something from later words still reaches them. Two places to look at: the mask, and the direction of softmax, which must make each row add up to 1."
+    assert torch.allclose(got, right(m, x, heads), atol=1e-3), f"With width={width} and heads={heads} the numbers are not right. Check these: each head takes its own {width // heads} columns of query, key and value, the scores are divided by the square root of {width // heads}, the results stand side by side in the order of the heads, and mix comes last."
+for width, heads in [(8, 3), (10, 4)]:
+    try:
+        Heads(width, heads)
+    except ValueError:
+        continue
+    except Exception as e:
+        raise AssertionError(f"Heads({width}, {heads}) should raise a ValueError, because {width} cannot be divided evenly by {heads}. It raised {type(e).__name__}.")
+    raise AssertionError(f"Heads({width}, {heads}) should raise a ValueError, because {width} cannot be divided evenly by {heads}.")
+'''
+hints = ["Begin with one head and all columns. That is the attention of the last lesson, with three tables before it and one after it.", "Then make a loop over the heads. Head number h, counted from 0, takes the columns from h * size to (h + 1) * size: `q[:, a:b]`. Keep each result in a list.", "`torch.cat(results, dim=1)` puts tables side by side. Send that through `self.mix`. Every head needs the same mask, and the root is of size, not of width."]
+[[recall]]
+q = "What are the two jobs of a block?"
+a = "Look around, which is attention between the words, and think, which is a small network for each word alone."
+[[recall]]
+q = "Why does a block add to what it gets, and not replace it?"
+a = "What came in stays visible until the end, and the corrections of the training reach the first blocks. Without it both can get lost on the way."
+[[recall]]
+q = "What would happen without numbers for the places?"
+a = "One look would collect the same from the same words in any order, so it could not tell who bites whom. Later blocks would get only a small hint from the mask."

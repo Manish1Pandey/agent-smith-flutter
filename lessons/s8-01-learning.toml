@@ -1,0 +1,141 @@
+id = "s8-01"
+stage = 8
+title = "Learning from mistakes"
+needs = "nothing"
+terms = ["loss", "slope", "learning rate", "gradient descent"]
+problem = "You deliver parcels by bicycle. You wrote down three trips: how many kilometres, and how many minutes. How many minutes should you count for one kilometre? You could work it out yourself. This time, the program must find the number alone, by guessing and correcting itself."
+explain = """
+Until now you used models that others made. In this stage you make your own. All the training in it rests on this one lesson. You need only adding, multiplying, dividing and a little patience.
+
+Our rule is: minutes = guess × kilometres. The three trips took 5, 10 and 15 minutes for 1, 2 and 3 kilometres. You can see that the right number is 5. The program cannot. It starts with the guess 0.
+
+First it must know how wrong it is. Try the guess 3. It says 3, 6 and 9 minutes, so it is too low by 2, 4 and 6. Multiply each mistake by itself: 4, 16 and 36. Add them up and divide by 3, and you get about 18.67. This one number is called the loss. It is large when the guesses are bad, and 0 when all of them are right. Multiplying a mistake by itself has two effects. The program writes too low as -2 and too high as 2, and -2 times -2 is 4 as well. So both directions count as bad. And a big mistake counts much more than a small one.
+
+Now it must know which way to go. Imagine that you stand on a hill in thick fog and want to reach the valley. You cannot see it. But you can move one foot a little and feel if the ground goes up or down. The program does the same. It makes the guess larger by a tiny 0.001 and looks at how much the loss changes. The change of the loss, divided by that tiny step, is called the slope. A slope above 0 means that a larger guess makes things worse. A slope below 0 means that a larger guess makes things better. And a slope far from 0 means that the ground is steep.
+
+So the correction is: guess = guess - rate × slope. The minus sign sends the guess downhill. The small number `rate` is called the learning rate. It decides how long the steps are. Near the valley the ground gets flat, so the steps get shorter by themselves.
+
+Doing this again and again is called gradient descent. Gradient is another word for slope. A large language model learns in the same way. It only has many millions or billions of numbers instead of one, and each of them gets its own slope.
+
+Know the limits. When the loss has come down and stays about the same, the program has found about the best number for the rule that you chose. That does not show that the rule itself is good. If every trip also needs 10 minutes for packing, this rule cannot say so, and a rule with a second number for the packing would have a smaller loss. And real trips are never this tidy, so with real data the loss gets small but does not reach 0.
+"""
+picture = ["guess", "loss: how wrong is it?", "slope: which way is down?", "correct the guess a little", "do it again"]
+change = "Set `rate` to 0.2. The steps are now too long. The guess jumps over 5 to 9.33, back to 1.24, and over it again. It still comes closer, but slowly."
+[predict]
+question = "The guess is 0 and the slope is below 0. What does the correction do to the guess?"
+options = ["It makes the guess smaller, because the slope is below 0", "It makes the guess larger", "Nothing, because the guess is 0"]
+answer = 1
+why = "A slope below 0 says that a larger guess lowers the loss. In the code, taking away a number below 0 is the same as adding: 0 - 0.05 × -46.66 gives about 2.33."
+[run]
+code = '''
+trips = [(1, 5), (2, 10), (3, 15)]       # kilometres, minutes
+
+def loss(guess):
+    """The average of the mistakes, each multiplied by itself."""
+    total = 0
+    for km, minutes in trips:
+        mistake = guess * km - minutes
+        total += mistake * mistake
+    return total / len(trips)
+
+def slope(guess):
+    """How the loss changes when the guess gets a tiny bit larger."""
+    return (loss(guess + 0.001) - loss(guess)) / 0.001
+
+print("loss of the guess 3:", round(loss(3), 2))
+
+rate = 0.05
+guess = 0
+for number in range(1, 9):
+    print(f"round {number}: guess {round(guess, 2)}, loss {round(loss(guess), 2)}, slope {round(slope(guess), 2)}")
+    guess = guess - rate * slope(guess)
+print("after 8 corrections:", round(guess, 2))
+'''
+[break]
+code = '''
+trips = [(1, 5), (2, 10), (3, 15)]
+
+def loss(guess):
+    return sum((guess * km - minutes) ** 2 for km, minutes in trips) / len(trips)     # ** 2 means: multiplied by itself
+
+def slope(guess):
+    return (loss(guess + 0.001) - loss(guess)) / 0.001
+
+rate = 0.3            # bigger steps, to be faster
+guess = 0
+for number in range(8):
+    guess = guess - rate * slope(guess)
+    print(round(guess, 2))
+print("minutes for one kilometre:", round(guess, 2))
+'''
+expect = "WrongResult"
+shows = "minutes for one kilometre: -545.94"
+why = "Each step is so long that it lands higher on the other side of the valley than where it began. There the ground is steeper, so the next step is even longer. Python sees no error. You notice it only when you look at the loss: it grows. When a loss grows from round to round, try a smaller learning rate first."
+[exercise]
+task = """
+Choosing the rate by hand is tiring. Write `learn(trips, rate, rounds)`, which repairs a rate that is too large.
+
+`loss(guess, trips)` and `slope(guess, trips)` are in the starter. Begin with the guess 0. In each round, work out the corrected guess: guess - rate × slope. If its loss is larger than the loss of the present guess, do not take it: keep the present guess, and halve the rate for all rounds that follow. Otherwise, take the corrected guess. A round in which you only halve the rate also counts as a round.
+
+After that many rounds, return the guess. With 0 rounds it is 0. We test with other trips too, also with some that no guess fits exactly. Small differences after the decimal point do not matter.
+"""
+starter = '''
+def loss(guess, trips):
+    return sum((guess * km - minutes) ** 2 for km, minutes in trips) / len(trips)
+
+def slope(guess, trips):
+    return (loss(guess + 0.001, trips) - loss(guess, trips)) / 0.001
+
+def learn(trips, rate, rounds):
+    guess = 0
+    return guess
+
+print(learn([(1, 5), (2, 10), (3, 15)], rate=0.3, rounds=30))      # should be close to 5
+'''
+solution = '''
+def loss(guess, trips):
+    return sum((guess * km - minutes) ** 2 for km, minutes in trips) / len(trips)
+
+def slope(guess, trips):
+    return (loss(guess + 0.001, trips) - loss(guess, trips)) / 0.001
+
+def learn(trips, rate, rounds):
+    guess = 0
+    for _ in range(rounds):
+        corrected = guess - rate * slope(guess, trips)
+        if loss(corrected, trips) > loss(guess, trips):
+            rate = rate / 2
+        else:
+            guess = corrected
+    return guess
+
+print(learn([(1, 5), (2, 10), (3, 15)], rate=0.3, rounds=30))
+'''
+tests = '''
+learn = ns.get("learn")
+assert callable(learn), "There is no function called learn."
+TRIPS = [(1, 5), (2, 10), (3, 15)]
+def check(trips, rate, rounds, wanted, words):
+    got = learn(list(trips), rate, rounds)
+    assert isinstance(got, (int, float)), f"learn should return a number, but it returned {got!r}."
+    assert abs(got - wanted) < 0.02, f"{words} With the rate {rate} and rounds={rounds}, the guess should be about {wanted}, but it is {round(got, 3)}."
+check(TRIPS, 0.05, 0, 0, "Without any round, nothing is corrected.")
+check(TRIPS, 0.05, 1, 2.333, "One round makes one correction.")
+check(TRIPS, 0.05, 3, 4.241, "Each round starts from the guess of the round before.")
+check(TRIPS, 0.3, 1, 0, "Here the first correction makes the loss larger, so it must not be taken.")
+check(TRIPS, 0.3, 2, 7.0, "The first round only halves the rate, and the second one takes a step with the halved rate.")
+check(TRIPS, 0.3, 3, 4.2, "The halved rate stays for all rounds that follow.")
+check(TRIPS, 3, 60, 5, "Even a rate that is far too large must be repaired by halving it several times.")
+check([(1, 8), (2, 9), (4, 20)], 0.05, 80, 5.048, "No guess fits these trips exactly. The best one has the smallest loss.")
+check([(1, -2), (2, -4)], 0.1, 80, -2, "The right guess can also be below 0.")
+'''
+hints = ["Inside the loop, do not change guess at once. Put the corrected guess into a second name first, so that you can compare the two.", "Compare loss(corrected, trips) with loss(guess, trips). Only one of two things happens in a round: the rate changes, or the guess does.", "If the corrected guess has the larger loss, use rate = rate / 2. In the else part, use guess = corrected. The return line stands after the loop."]
+[[recall]]
+q = "What does the loss tell you, and what does the slope tell you?"
+a = "The loss says how wrong the guess is. The slope says in which direction the loss gets smaller, and how steep the way is."
+[[recall]]
+q = "The loss grows from round to round. What do you try first?"
+a = "A smaller learning rate. The steps are probably so long that they jump over the valley."
+[[recall]]
+q = "The loss is as small as it can get. Is the rule right?"
+a = "Not necessarily. Learning finds the best number for the rule that you chose. A better rule may exist."

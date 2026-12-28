@@ -1,0 +1,227 @@
+id = "s4-09"
+stage = 4
+title = "Opening it to real users"
+needs = "scripted"
+terms = ["FastAPI", "status code"]
+problem = "Your agent works in a file on your computer. A website needs to use it for hundreds of people, and each must see only their own conversation."
+explain = """
+An API lets other programs use yours over the network. FastAPI is a library for building one in Python. You write a function, and put above it which address it answers: `@app.post("/chat")`.
+
+A Pydantic class describes what the caller must send. FastAPI checks it before your function runs, and answers with status code 422 if it does not fit. A status code is a number that says how it went. 200 is fine, 401 means we do not know who you are, and 404 means there is nothing here.
+
+The caller proves who they are with a secret token in a header, which is a small note sent along with the request. Your code looks up the user for that token. The user in the request's body is never trusted.
+
+Then build the thread_id from the user and the conversation's name together. If you use only what the caller sends, anyone can guess a name and read a stranger's chat.
+
+`TestClient(app)` sends requests without starting a server, which is ideal for tests. A real service also needs limits per user, encrypted connections and a real sign-in system.
+"""
+picture = ["request + token", "who is this?", "user + chat = thread_id", "agent answers"]
+change = "Send the token \"wrong\" in place of \"token-r\". The answer is 401, and the number of model calls does not grow."
+[predict]
+question = "Asha and Ravi both name their conversation help. The thread_id is only that name. What happens?"
+options = ["Each has their own", "They share one conversation"]
+answer = 1
+why = "The same thread_id means the same saved messages. The user must be part of it."
+[run]
+code = '''
+from fastapi import FastAPI, Header, HTTPException
+from fastapi.testclient import TestClient
+from pydantic import BaseModel
+from langchain.agents import create_agent
+from langgraph.checkpoint.memory import InMemorySaver
+from scripted import ScriptedModel
+
+model = ScriptedModel(replies=["Hello Asha", "Hello Ravi"])
+agent = create_agent(model, checkpointer=InMemorySaver())
+USERS = {"token-a": "asha", "token-r": "ravi"}
+app = FastAPI()
+
+class Question(BaseModel):
+    chat: str
+    text: str
+
+@app.post("/chat")
+def chat(question: Question, token: str = Header("")):
+    user = USERS.get(token)
+    if user is None:
+        raise HTTPException(401, "Please sign in.")
+    settings = {"configurable": {"thread_id": f"{user}/{question.chat}"}}   # enough for these names; the exercise needs a safer way
+    result = agent.invoke({"messages": [("human", question.text)]}, settings)
+    return {"answer": result["messages"][-1].content}
+
+web = TestClient(app)
+for token in ("token-a", "token-r"):
+    reply = web.post("/chat", json={"chat": "help", "text": "Hi"}, headers={"token": token})
+    print(reply.status_code, reply.json(), "| model calls so far:", len(model.seen))
+'''
+[break]
+code = '''
+from langchain.agents import create_agent
+from langgraph.checkpoint.memory import InMemorySaver
+from scripted import ScriptedModel
+
+model = ScriptedModel(replies=["Noted.", "The code is 4411."])
+agent = create_agent(model, checkpointer=InMemorySaver())
+
+def chat(user, chat_name, text):
+    settings = {"configurable": {"thread_id": chat_name}}
+    return agent.invoke({"messages": [("human", text)]}, settings)["messages"][-1].content
+
+chat("asha", "help", "My gate code is 4411")
+chat("ravi", "help", "What is the code?")
+print("Ravi's question was sent together with:", model.seen[1][0].content)
+'''
+expect = "WrongResult"
+shows = "My gate code is 4411"
+why = "Both used the name help, so Ravi continued Asha's conversation. Put the user into the thread_id."
+[exercise]
+task = """
+Write `make_app(model, users)`, which returns a FastAPI app. users is a dictionary from tokens to user names. The token comes in the header `token`.
+
+`POST /chat` takes chat (1 to 50 letters) and text (1 to 1000 letters), and returns `{"answer": "..."}`. Use `Field(min_length=1, max_length=50)` from pydantic for the lengths.
+
+`GET /chat/{chat}` returns `{"messages": [...]}` with the texts of that conversation in order, or 404 if this user has no such conversation. It must not call the model. Write its address as `/chat/{chat:path}`. With plain `{chat}`, FastAPI does not find a name that contains /.
+
+A missing or unknown token gives 401 in both. If the model fails, return 503 with a detail that does not contain the error's own words.
+
+User names and chat names may contain any sign, such as / or :. Two different pairs of user and chat must never share a conversation. `json.dumps([user, chat])` makes a text that is different for every pair.
+"""
+starter = '''
+import json
+from fastapi import FastAPI, Header, HTTPException
+from pydantic import BaseModel, Field
+from langchain.agents import create_agent
+from langgraph.checkpoint.memory import InMemorySaver
+
+def make_app(model, users):
+    app = FastAPI()
+    return app
+'''
+solution = '''
+import json
+from fastapi import FastAPI, Header, HTTPException
+from pydantic import BaseModel, Field
+from langchain.agents import create_agent
+from langgraph.checkpoint.memory import InMemorySaver
+
+class Question(BaseModel):
+    chat: str = Field(min_length=1, max_length=50)
+    text: str = Field(min_length=1, max_length=1000)
+
+def make_app(model, users):
+    """A small chat service in which each user sees only their own chats."""
+    app = FastAPI()
+    agent = create_agent(model, checkpointer=InMemorySaver())
+
+    def settings(token, chat):
+        user = users.get(token)
+        if user is None:
+            raise HTTPException(401, "Please sign in.")
+        return {"configurable": {"thread_id": json.dumps([user, chat])}}
+
+    @app.post("/chat")
+    def ask(question: Question, token: str = Header("")):
+        where = settings(token, question.chat)
+        try:
+            result = agent.invoke({"messages": [("human", question.text)]}, where)
+        except Exception:
+            raise HTTPException(503, "The assistant is not available. Please try again later.")
+        return {"answer": result["messages"][-1].content}
+
+    @app.get("/chat/{chat:path}")
+    def read(chat: str, token: str = Header("")):
+        messages = agent.get_state(settings(token, chat)).values.get("messages")
+        if not messages:
+            raise HTTPException(404, "There is no such conversation.")
+        return {"messages": [m.content for m in messages]}
+
+    return app
+'''
+tests = '''
+from fastapi.testclient import TestClient
+from scripted import ScriptedModel
+users = {"t1": "asha", "t2": "ravi", "t3": "a:b", "t4": "a"}
+model = ScriptedModel(replies=[f"r{i}" for i in range(9)])
+app = ns["make_app"](model, users)
+class Watch:
+    """The app, and the last error that got out of it. A 500 alone hides the error."""
+    def __init__(self, app):
+        self.app, self.error = app, None
+    async def __call__(self, scope, receive, send):
+        try:
+            await self.app(scope, receive, send)
+        except Exception as e:
+            self.error = e
+            raise
+def open_web(app):
+    return TestClient(Watch(app), raise_server_exceptions=False)
+web = open_web(app)
+def ask(*what, **more):
+    """The reply. Its why names the error behind a 500."""
+    web.app.error = None
+    r = web.request(*what, **more)
+    r.why, e = "", web.app.error
+    if r.status_code == 500 and e is not None:
+        lines, t = [], e.__traceback__
+        while t:
+            if t.tb_frame.f_code.co_filename == "your_code.py":
+                lines.append(t.tb_lineno)
+            t = t.tb_next
+        r.why = f" 500 means that the server stopped with an error. It was {type(e).__name__}{f' in line {lines[-1]}' if lines else ''}: {e}"
+    return r
+def post(token, chat, text):
+    return ask("POST", "/chat", json={"chat": chat, "text": text}, headers={"token": token} if token else {})
+def get(token, chat):
+    return ask("GET", "/chat/" + chat, headers={"token": token} if token else {})
+def talk(messages):
+    """The texts of the conversation. A system message may be added, so it does not count."""
+    return [m.content for m in messages if m.type != "system"]
+r = post("t1", "help", "hi")
+assert r.status_code == 200 and r.json() == {"answer": "r0"}, f"A good request should give 200 and the answer. It gave {r.status_code} {r.text}." + r.why
+r = post("t1", "help", "more")
+assert r.status_code == 200, f"A second question in the same conversation should give 200. It gave {r.status_code} {r.text}.{r.why}"
+assert talk(model.seen[1]) == ["hi", "r0", "more"], f"The second question should continue the conversation, so the model should receive ['hi', 'r0', 'more']. It received {talk(model.seen[1])}."
+r = post("t2", "help", "mine")
+assert r.status_code == 200, f"A question from a second user should give 200. It gave {r.status_code} {r.text}.{r.why}"
+assert talk(model.seen[2]) == ["mine"], "Ravi's question was sent together with Asha's messages."
+r = get("t1", "help")
+assert r.status_code == 200 and r.json() == {"messages": ["hi", "r0", "more", "r1"]}, f"Reading a conversation gave {r.status_code} {r.text}.{r.why}"
+r = get("t2", "other")
+assert r.status_code == 404, f"A conversation that does not exist should give 404. It gave {r.status_code}.{r.why}"
+for token in (None, "wrong"):
+    sent, read = post(token, "help", "x"), get(token, "help")
+    codes = sent.status_code, read.status_code
+    assert codes == (401, 401), ("Without a token" if token is None else f"With the unknown token {token!r}") + f", both should give 401. Sending gave {codes[0]} and reading gave {codes[1]}." + (sent.why or read.why)
+for chat, text in [("", "x"), ("c" * 51, "x"), ("c", ""), ("c", "x" * 1001)]:
+    assert post("t1", chat, text).status_code == 422, f"A chat of {len(chat)} letters and a text of {len(text)} letters should give 422."
+assert web.post("/chat", json={"text": "x"}, headers={"token": "t1"}).status_code == 422, "A missing chat should give 422."
+assert len(model.seen) == 3, f"Only 3 requests were good, but the model was called {len(model.seen)} times."
+post("t3", "c", "first")
+post("t4", "b:c", "second")
+assert talk(model.seen[4]) == ["second"], "User a:b with chat c and user a with chat b:c share a conversation."
+for sep in ["", *"/:-| _.,#@+=;~&*!$%?\n", "::", "__", "--", "||", " - ", " / "]:
+    m = ScriptedModel(replies=["one", "two"])
+    web = open_web(ns["make_app"](m, {"long": f"a{sep}b", "short": "a"}))
+    post("long", "k", "first")
+    post("short", f"b{sep}k", "second")
+    assert talk(m.seen[-1]) == ["second"], f"User 'a{sep}b' with chat 'k' and user 'a' with chat 'b{sep}k' share a conversation."
+web = open_web(ns["make_app"](model, users))
+for chat in ("a/b", "c:d"):
+    n = len(model.seen)
+    post("t1", chat, "odd name")
+    r = get("t1", chat)
+    assert r.status_code == 200 and r.json()["messages"] == ["odd name", f"r{n}"], f"A conversation called {chat!r} cannot be read back. It gave {r.status_code} {r.text}.{r.why}"
+class Down(ScriptedModel):
+    def _generate(self, *a, **k):
+        raise RuntimeError("secret 10.0.0.7")
+web = open_web(ns["make_app"](Down(replies=[]), users))
+r = post("t1", "x", "hi")
+assert r.status_code == 503 and "secret" not in r.text, f"When the model fails, return 503 without its words. It gave {r.status_code} {r.text}.{r.why}"
+'''
+hints = ["Both addresses need the same first step: find the user or answer 401, then make the settings. Write one helper.", "In GET, read agent.get_state(settings).values. It is empty when the conversation does not exist.", "Put only the invoke call inside try, and raise HTTPException(503, ...) with your own words in the except part."]
+[[recall]]
+q = "Why must the user be part of the thread_id?"
+a = "Otherwise two people who choose the same chat name share a conversation."
+[[recall]]
+q = "Where does your service learn who the caller is?"
+a = "From a token that it checks itself, never from a name in the request."

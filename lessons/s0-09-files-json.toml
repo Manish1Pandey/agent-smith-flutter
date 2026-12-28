@@ -1,0 +1,98 @@
+id = "s0-09"
+stage = 0
+title = "Saving and sharing information"
+needs = "nothing"
+terms = ["JSON", "import"]
+problem = "Your program forgets everything when it stops. You also need to send an order to another program, which does not understand Python."
+explain = """
+A file keeps information after the program ends. JSON is a simple text format that almost every program can read. It looks much like a Python dictionary.
+
+`import json` brings in tools that come with Python. `json.dumps(order)` turns a dictionary into text. `json.loads(text)` turns the text back into a dictionary.
+
+`Path("order.json")` points to a file. `write_text` saves text into it, and `read_text` gets it back. `Path("order.json").exists()` is True when the file is there.
+
+AI models and tools talk to each other in JSON, so you will see it everywhere from now on.
+"""
+picture = ["dictionary", "json.dumps: text", "saved in a file", "json.loads: dictionary again"]
+change = "Print the raw text from the file as well. Notice that True became true: JSON has its own spelling."
+[predict]
+question = "After reading it back, can you still use order[\"price\"]?"
+options = ["Yes, it is a dictionary again", "No, it is only text now"]
+answer = 0
+why = "json.loads rebuilt the dictionary from the text."
+[run]
+code = '''
+import json
+from pathlib import Path
+
+order = {"item": "lamp", "price": 900, "paid": True}
+file = Path("order.json")
+file.write_text(json.dumps(order))
+
+again = json.loads(file.read_text())
+print(again["price"])
+'''
+[break]
+code = '''
+import json
+print(json.loads("{'item': 'lamp'}"))
+'''
+expect = "JSONDecodeError"
+why = "JSON needs double quotes around text. AI models sometimes make this same mistake, so real programs must expect it."
+[exercise]
+task = "Write save(path, tickets) that stores a list of dictionaries as JSON, and load(path) that returns the list. path is text, such as `tickets.json`. If the file does not exist, load returns an empty list."
+starter = '''
+import json
+from pathlib import Path
+
+def save(path, tickets):
+    pass
+
+def load(path):
+    pass
+'''
+solution = '''
+import json
+from pathlib import Path
+
+def save(path, tickets):
+    """Store tickets as JSON."""
+    Path(path).write_text(json.dumps(tickets))
+
+def load(path):
+    """Return stored tickets, or an empty list when there is no file."""
+    file = Path(path)
+    if not file.exists():
+        return []
+    return json.loads(file.read_text())
+'''
+tests = '''
+import json
+from pathlib import Path
+got = ns["load"]("missing.json")
+assert got == [], f"load should return [] when there is no file. It returned {got!r}."
+tickets = [{"id": 1, "open": True}, {"id": 2, "open": False}]
+ns["save"]("t.json", tickets)
+assert Path("t.json").exists(), "After save('t.json', tickets) there should be a file called t.json, but there is none."
+text = Path("t.json").read_text()
+try:
+    held = json.loads(text)
+except ValueError:
+    raise AssertionError(f"The file should hold the whole list as JSON, but this is not JSON: {text or 'the file is empty'}")
+assert held == tickets, f"The file should hold the tickets {tickets} as JSON. It holds {text}"
+got = ns["load"]("t.json")
+assert got == tickets, f"After saving to t.json, load('t.json') should return the list {tickets}. It returned {got!r}."
+ns["save"]("t.json", tickets[:1])
+assert Path("t.json").read_text().count("[") == 1, f"save should replace what was in the file, not add to it. After saving twice, the file holds {Path('t.json').read_text()}"
+got = ns["load"]("t.json")
+assert got == tickets[:1], f"save should replace what was in the file, not add to it. After saving 2 tickets and then 1, load returned {got!r}."
+ns["save"]("other.json", [])
+assert ns["load"]("t.json") == tickets[:1], "Each path should be its own file."
+'''
+hints = ["Each function needs two jobs: one for the file and one for JSON.", "Path(path).exists() tells you whether the file is there.", "save uses write_text(json.dumps(tickets)). load does the opposite."]
+[[recall]]
+q = "What do dumps and loads do?"
+a = "dumps turns Python values into JSON text. loads turns JSON text back into Python values."
+[[recall]]
+q = "Why do AI apps use JSON so often?"
+a = "It is a simple text format that almost every program can read."

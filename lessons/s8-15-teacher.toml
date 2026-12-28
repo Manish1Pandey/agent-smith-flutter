@@ -1,0 +1,333 @@
+id = "s8-15"
+stage = 8
+title = "A big model as teacher"
+needs = "scripted"
+terms = ["distillation", "teacher model"]
+problem = "Your small model needs hundreds of sorted messages, and you have twelve. A large model could write the rest in a minute. But when you read them, you find a thank-you note among the messages about money."
+explain = """
+To pass on what a large model can do to a small one is called distillation. The large one is the teacher model. It writes examples or answers, and the small one, the student, learns from them. The student is fast and cheap, and it does only this one job. Some people use the word only when the student also learns the chances that the teacher gives to each token. Here it learns from finished texts.
+
+There are two ways. You have real messages without an answer: then the teacher writes only the answers. This is better, because the messages are real. Or you have no messages: then the teacher makes up both. That is what we do here.
+
+Made-up examples have typical faults. The program uses 28 messages that `qwen3:8b` really wrote. We asked it for messages about repair, money and delivery. Then we showed it each message again, without the kind, and asked it for the kind. Some do not fit at all: `I'm not happy about this.` was meant to be about delivery. How many are bad depends on your request. In a later trial we wrote one clear sentence about what each kind means, and then 140 of 147 new messages passed this second question.
+
+So filter before you train. Throw away copies. Throw away everything that is also in your test, or your result is worth nothing. And ask for a second opinion, but never tell the teacher which answer you hope for. Then read some of the kept ones yourself. A teacher that is wrong twice in the same way passes this filter.
+
+The test must come from people and not from the teacher. Otherwise you measure only how well the student copies the teacher. Our 12 test messages are invented for this lesson, and the teacher did not write them. In your project, take real ones.
+
+Look honestly at the result of our run. By guessing, the student would get about 4 of 12. It learned from 19 kept messages and got 9 right. With all 26, faults included, it also got 9. With 127 kept messages from the later trial, it was 9 again. So here neither cleaner nor more examples changed the number. This student only counts words, and a test with 12 messages is too small to show small differences. A better student and a larger test come first. The cleaning is still right, because you do not want to teach faults that your test cannot see.
+
+One question comes before all this work: may you train a student on what this teacher writes? The licence of a model, or the terms of a service, says what you may do with its answers. `qwen3:8b` has the Apache 2.0 licence. OpenAI, for example, writes in its terms that you may not use the output to develop models that compete with it. Such terms change, so read the current ones before you begin. This lesson is no legal advice.
+"""
+picture = ["teacher makes up messages for each kind", "take out copies and test messages", "teacher sorts each one again, without a hint", "both the same? keep it", "student learns from the kept ones", "test with messages from people"]
+change = "Replace `if second == kind:` with `if second in (kind, \"unclear\"):`. Now 24 messages are kept, 8 of each kind, and the thank-you note is among them as a message about money. The student still gets 9 of 12. A small test cannot show you every fault in your data. You have to read it."
+[predict]
+question = "The teacher writes the training messages, and it writes the test messages too. The student gets nearly everything right. What do you know now?"
+options = ["The student is ready for real customers", "The student copies the teacher well, faults included", "The teacher made no mistakes"]
+answer = 1
+why = "If the teacher calls a message about money a repair, the student learns that, and the test calls it right. Only messages and answers from people show such faults."
+[run]
+code = '''
+import re
+import torch
+from scripted import ScriptedModel
+
+KINDS = ["repair", "money", "delivery"]
+RULES = """You sort messages to a shop for furniture and home machines. Which team can act on this message as it stands?
+
+repair: it names a thing that is broken, damaged, leaking, noisy or does not work
+money: a bill, a price that was charged, a payment, a refund or a discount
+delivery: when, where or how an order gets to the customer
+unclear: only a feeling, thanks, or too little to know what it is about, or it fits two teams
+
+Reply with one word: repair, money, delivery or unclear."""
+# Really written by qwen3:8b, and recorded. Each line: the kind it was asked for | its message | what it said later, when it saw only the message.
+MADE = """repair | My toaster is cracked — won't work. | repair
+repair | My washing machine stopped mid-cycle. | repair
+repair | I'm so frustrated, this is the third time this week. | unclear
+repair | The hinge on my fridge is making a loud noise. | repair
+repair | The drawer in my kitchen cabinet is stuck. | repair
+repair | The tap in my bathroom is leaking. | repair
+repair | My fridge isn't cooling, help please. | repair
+repair | Can someone come and fix my broken fan? | repair
+money | I got charged twice for the lamp. | money
+money | I sent a message but no one replied. | unclear
+money | I want a refund for the double price. | money
+money | I sent back the toaster, but the refund hasn't come. | money
+money | I'm waiting for my refund, it's been weeks. | money
+money | The price for the toaster is wrong. | money
+money | I ordered a lamp, but it arrived broken. | repair
+money | I just wanted to say thanks for the good product. | unclear
+money | I want to pay in parts, please. | money
+delivery | My parcel is late and no one has said why. | delivery
+delivery | I need the table by Friday. | delivery
+delivery | When will it arrive? | delivery
+delivery | I'm not happy about this. | unclear
+delivery | This is too expensive for me. | money
+delivery | Can you send the furniture to the new place? | delivery
+delivery | I'm not happy about this. | unclear
+delivery | When will my order arrive? | delivery
+delivery | Why isn't my package here yet? | delivery
+delivery | I want to return the lamp. | unclear
+delivery | Where is my item? | delivery"""
+# In your own project these are real messages, sorted by a person. For this lesson they are invented, but not by the teacher.
+PEOPLE = {"My toaster is broken.": "repair", "The fan makes a loud noise.": "repair", "The door of the fridge will not close.": "repair", "I ordered a table, but it arrived broken.": "repair",
+          "I was charged twice for one chair.": "money", "When do I get my refund?": "money", "The price on the bill is wrong.": "money", "I am still waiting for my money.": "money",
+          "When will it arrive?": "delivery", "My parcel is five days late.": "delivery", "Please send my order to my new address.": "delivery", "My order is not here yet.": "delivery"}
+
+def words(text):
+    return re.findall(r"[a-z]+", text.lower())
+
+def train_student(examples):
+    """A tiny model: one table that says how much each word speaks for each kind."""
+    known = sorted({w for text, _ in examples for w in words(text)})
+    def count(text):
+        return torch.tensor([float(w in words(text)) for w in known])
+    x = torch.stack([count(text) for text, _ in examples])
+    y = torch.tensor([KINDS.index(kind) for _, kind in examples])
+    table = torch.zeros(len(known), len(KINDS), requires_grad=True)
+    optimizer = torch.optim.Adam([table], lr=0.05)
+    for _ in range(100):
+        loss = torch.nn.functional.cross_entropy(x @ table, y)
+        optimizer.zero_grad()
+        loss.backward()
+        optimizer.step()
+    return lambda text: KINDS[(count(text) @ table).argmax().item()], table.numel()
+
+made = [line.split(" | ") for line in MADE.splitlines()]
+print("made up:", len(made))
+seen, new = {tuple(words(text)) for text in PEOPLE}, []             # nothing from the test may come in
+for kind, text, later in made:
+    if tuple(words(text)) in seen:
+        print("  copy, or in the test:", text)
+    else:
+        seen.add(tuple(words(text)))
+        new.append((text, kind, later))
+
+teacher = ScriptedModel(replies=[later for _, _, later in new])
+kept = []
+for text, kind, _ in new:
+    second = teacher.invoke([("system", RULES), ("human", text)]).content    # the hoped-for kind is not in this question
+    if second == kind:
+        kept.append((text, kind))
+    else:
+        print(f"  asked for {kind}, but says {second}: {text}")
+print("kept:", len(kept), {kind: sum(k == kind for _, k in kept) for kind in KINDS})
+
+for name, examples in [("all that was made up", [(text, kind) for text, kind, _ in new]), ("only the kept ones", kept)]:
+    student, size = train_student(examples)
+    wrong = [text for text, kind in PEOPLE.items() if student(text) != kind]
+    print(f"student from {name}: {size} numbers, {len(PEOPLE) - len(wrong)} of {len(PEOPLE)} right, wrong: {wrong}")
+'''
+[break]
+code = '''
+made = [("I ordered a lamp, but it arrived broken.", "money"),      # the teacher's fault
+        ("My parcel is late.", "delivery"), ("The tap is leaking.", "repair")]
+people = [("I ordered a lamp, but it arrived broken.", "repair"),
+          ("My parcel is late.", "delivery"), ("The tap is leaking.", "repair")]
+
+student = dict(made)                    # the simplest student: it remembers what the teacher said
+test = made                             # the test comes from the teacher too
+print("student right:", sum(student[text] == kind for text, kind in test), "of", len(test))
+'''
+expect = "WrongResult"
+shows = "student right: 3 of 3"
+why = "The teacher put a broken lamp under money, the student learned it, and the test says that this is right. Against the answers of people it is only 2 of 3. Replace test = made with test = people to see it. A test must never come from the same source as the training data."
+[exercise]
+task = """
+Write `make_data(teacher, meaning, test, most)`. It lets a teacher write examples and keeps only the good ones. teacher is a chat model. meaning is a dictionary from each kind to a short description of it. test is a list of texts.
+
+Go through the kinds in order. For each kind, call the teacher once and ask for messages of this kind, one per line. Put the name of the kind and its description into this call. Take away the spaces around each line, and leave out empty lines.
+
+Leave out a line that is the same as a text in test, or as any line that came before, also for another kind. Compare with `words`, which is in the starter, so capitals and full stops make no difference. Do not ask the teacher about such a line.
+
+Ask for a second opinion on each other line, in a call of its own. This call holds the line and the names of all kinds, and it must not show which kind you hope for. Nothing but the line may differ between two such calls. Keep the line if the reply is the hoped-for kind. Spaces, a full stop at the end and capitals in the reply make no difference.
+
+As soon as a kind has most kept lines, stop asking about its other lines. Return a list of `(text, kind)`, in the order in which you kept them.
+"""
+starter = '''
+import re
+
+def words(text):
+    return tuple(re.findall(r"\w+", text.lower()))
+
+def make_data(teacher, meaning, test, most):
+    data = []
+    for kind, about in meaning.items():
+        reply = teacher.invoke(f"Write 10 messages about {kind}: {about}. One per line, nothing else.").content
+        data += [(line, kind) for line in reply.splitlines()]
+    return data
+
+# Try it with a teacher that follows a script:
+from scripted import ScriptedModel
+teacher = ScriptedModel(replies=["My lamp is broken.\nThank you!", "repair", "unclear"])
+print(make_data(teacher, {"repair": "something does not work"}, [], 5))
+'''
+solution = '''
+import re
+
+def words(text):
+    return tuple(re.findall(r"\w+", text.lower()))
+
+def make_data(teacher, meaning, test, most):
+    """Examples that are new, not in the test, and sorted the same way twice."""
+    rules = "Which kind is this message? " + " ".join(f"{kind}: {about}." for kind, about in meaning.items()) + " unclear: none of them, or too little to know. Reply with one word."
+    seen, data = {words(text) for text in test}, []
+    for kind, about in meaning.items():
+        reply = teacher.invoke(f"Write 10 messages from different customers about {kind}: {about}. One per line, nothing else.").content
+        kept = 0
+        for line in (part.strip() for part in reply.splitlines()):
+            if kept == most:
+                break
+            if not line or words(line) in seen:
+                continue
+            seen.add(words(line))
+            second = teacher.invoke([("system", rules), ("human", line)]).content
+            if second.strip().rstrip(".").strip().lower() == kind.lower():
+                data.append((line, kind))
+                kept += 1
+    return data
+'''
+tests = '''
+from scripted import ScriptedModel
+make_data = ns["make_data"]
+def plain(text):
+    return " ".join("".join(c if c.isalnum() else " " for c in text.lower()).split())
+def too_many(calls, replies, test, most, meaning):
+    """The first question that should not have been asked, in words. It says only what the calls show."""
+    names = [plain(k) for k in meaning]
+    lines = [x.strip() for r in replies for x in r.splitlines() if plain(x) and plain(x) != "unclear" and not set(plain(x).split()) & set(names)]
+    about = [max((x for x in lines if x in call), key=len, default=None) for call in calls]
+    bare = {"".join(call.replace(line, "").split()) for call, line in zip(calls, about) if line}
+    wanted, asked, kind, kept = [], {}, None, 0
+    for call, line, reply in zip(calls, about, [*replies, ""]):
+        if line is None:
+            if "".join(call.split()) in bare:
+                return "It was asked for a second opinion on an empty line. Leave out empty lines."
+            named = [k for k in meaning if k in call]
+            wanted.append(named[0] if len(named) == 1 else call)
+            if wanted.count(wanted[-1]) > 1:
+                return f"Two calls held none of the lines{f' and named only the kind {named[0]}' if len(named) == 1 else ''}. The second one was: {call!r}. Ask for messages once for each kind."
+            if len(wanted) > len(meaning):
+                return f"{len(wanted)} calls held none of the lines, but there are only {len(meaning)} kinds. The last of them was: {call!r}"
+            kind, kept = named[0] if len(named) == 1 else list(meaning)[len(wanted) - 1], 0
+            continue
+        if plain(line) in [plain(t) for t in test]:
+            return f"It was asked about {line!r}, which is one of the texts in test."
+        if plain(line) in asked:
+            before, good = asked[plain(line)]
+            if before == line:
+                return f"It was asked about {line!r} twice. Ask only once about each line."
+            return f"It was asked about {line!r}, but {before!r} had come before. " + ("That is a copy." if good else "That line was refused, and a refused line must be remembered too.")
+        if kept >= most:
+            return f"It was asked about {line!r}, but {kind} already had {most} kept lines."
+        good = plain(reply) == plain(kind or "")
+        asked[plain(line)], kept = (line, good), kept + good
+    return "Ask for messages once for each kind, and once about each new line."
+MEANING = {"repair": "something does not work", "money": "a bill or a payment"}
+def go(replies, test=(), most=9, meaning=MEANING):
+    teacher = ScriptedModel(replies=list(replies))
+    try:
+        got = make_data(teacher, meaning, list(test), most)
+    except RuntimeError as e:
+        if "The script has only" not in str(e):
+            raise
+        calls = ["\n".join(str(m.content) for m in call) for call in teacher.seen]
+        raise AssertionError(f"The teacher was called more often than needed: {len(calls)} times, and {len(replies)} are enough. {too_many(calls, replies, test, most, meaning)}") from None
+    return got, ["\n".join(str(m.content) for m in call) for call in teacher.seen]
+
+got, calls = go(["My lamp is broken.\nThank you!", "repair", "unclear", "I paid twice.\nIt fell apart.", "money", "repair"])
+assert got == [("My lamp is broken.", "repair"), ("I paid twice.", "money")], f"The second opinion agrees only for the lamp and for paying twice. make_data returned {got}."
+assert len(calls) == 6, f"Two kinds with two lines each need 2 calls for the messages and 4 second opinions. There were {len(calls)} calls."
+for place, kind in ((0, "repair"), (3, "money")):
+    assert kind in calls[place] and MEANING[kind] in calls[place], f"The call that asks for messages should name the kind {kind} and its description. It was: {calls[place]!r}"
+lines = {1: "My lamp is broken.", 2: "Thank you!", 4: "I paid twice.", 5: "It fell apart."}
+for place, line in lines.items():
+    assert line in calls[place] and "repair" in calls[place] and "money" in calls[place], f"A second opinion needs the line and the names of all kinds. For {line!r} the call was: {calls[place]!r}"
+bare = {calls[place].replace(line, "LINE") for place, line in lines.items()}
+assert len(bare) == 1, f"Second opinions should differ only in the line, or they give away which kind you hope for. Without the line, these calls were different: {sorted(bare)}"
+
+got, calls = go(["  A lamp broke. \n\n   \nA LAMP broke\nThe fan stopped.", " Repair. ", "REPAIR", "a lamp broke!\nI paid twice.", "Money\n"])
+assert got == [("A lamp broke.", "repair"), ("The fan stopped.", "repair"), ("I paid twice.", "money")], f"Spaces, empty lines and copies should be left out, also a copy that comes for another kind. Replies such as ' Repair. ' count too. make_data returned {got}."
+
+got, calls = go(["Where is it?\nMy lamp broke.", "repair", "Bill 7 is wrong."], test=["my lamp broke", "WHERE is it", "Bill 7 is wrong"][1:])
+assert got == [("My lamp broke.", "repair")], f"Two of the three lines are in the test, so only the lamp may stay. make_data returned {got}."
+
+got, calls = go(["Lamp broke.\nHello.\nFan broke.\nTap broke.\nBed broke.", "repair", "unclear", "repair", "I paid twice.\nBill wrong.\nCard failed.", "money", "money"], most=2)
+assert got == [("Lamp broke.", "repair"), ("Fan broke.", "repair"), ("I paid twice.", "money"), ("Bill wrong.", "money")], f"With most=2, two kept lines for each kind are enough, and a refused line does not count. make_data returned {got}."
+
+got, calls = go(["The driver left.\nLate again.", "not delivery", "delivery"], meaning={"delivery": "when an order comes"})
+assert got == [("Late again.", "delivery")], f"The reply 'not delivery' is not the kind delivery. Compare the whole reply. make_data returned {got}."
+got, _ = go(["It broke.", "money", "It broke!\nI paid.", "money"])
+assert got == [("I paid.", "money")], f"'It broke.' was refused as a repair. If it comes again for money, it is a copy and should be left out. make_data returned {got}."
+'''
+hints = ["Two loops: one over the kinds, and inside it one over the lines of the reply. Before the loops, prepare a set of what you have seen. It begins with the texts of the test.", "Put words(line) into the set and not the line itself. Write the text of the second question once, above the loops, so that it cannot depend on the kind.", "For each line: leave it out if it is empty or seen, else remember it, ask, and compare reply.strip().rstrip('.').lower() with the kind. Count the kept ones of this kind, and leave the inner loop when there are most of them."]
+[[recall]]
+q = "Why must the test come from people and not from the teacher?"
+a = "Otherwise the faults of the teacher count as right. You would measure only how well the student copies."
+[[recall]]
+q = "How do you ask the teacher for a second opinion?"
+a = "In a new call, without telling it which answer you hope for. Keep only the examples where both agree."
+[[recall]]
+q = "What must you check before you train with the answers of another model?"
+a = "Its licence or the terms of the service. Some do not allow it for some purposes."
+
+[real]
+cases = 10
+goal = 9
+hidden_cases = 8
+hidden_goal = 7
+task = """
+`qwen3:8b` wrote all these messages itself. Now it helps you to clean them. Write `keep(model, text, kind)`, which returns True if the made-up message is a good example of its kind, and False if it should be thrown away.
+
+A good example is clear without anything else, and it belongs to exactly this kind. The kinds are repair, money and delivery. Money means a bill, a payment, a refund or a discount. Delivery means when, where or how an order gets to the customer.
+
+The code below asks the model directly whether the example is good. Run it and look at which ones it throws away. Then think about the question that you ask. Reach at least 9 of 10.
+"""
+starter = '''
+def keep(model, text, kind):
+    """True if this made-up message is a good example of this kind."""
+    reply = model.invoke(f"This customer message was written for the kind {kind}. Is it a good example? Answer yes or no.\n\n{text}")
+    return "yes" in reply.content.lower()
+'''
+solution = '''
+RULES = """You sort messages to a shop for furniture and home machines. Which team can act on this message as it stands?
+
+repair: it names a thing that is broken, damaged, leaking, noisy or does not work
+money: a bill, a price that was charged, a payment, a refund or a discount
+delivery: when, where or how an order gets to the customer
+unclear: only a feeling, thanks, or too little to know what it is about, or it fits two teams
+
+Reply with one word: repair, money, delivery or unclear."""
+
+def keep(model, text, kind):
+    """True if the model, without knowing the hoped-for kind, chooses the same one."""
+    reply = model.invoke([("system", RULES), ("human", text)])
+    return reply.content.strip().strip(".").lower() == kind
+'''
+score = '''
+def check(text, kind, wanted, about=None):
+    case(f"{kind}: {text}", lambda: "keep" if ns["keep"](model, text, kind) else "throw away",
+         lambda got: got == wanted or f"We needed: {wanted}.", about=about)
+check("The tap in my bathroom is leaking.", "repair", "keep")
+check("I got charged twice for the lamp.", "money", "keep")
+check("My parcel is late and no one has said why.", "delivery", "keep")
+check("Can you send the furniture to the new place?", "delivery", "keep")
+check("I want to pay in parts, please.", "money", "keep")
+check("I ordered a lamp, but it arrived broken.", "money", "throw away")
+check("I just wanted to say thanks for the good product.", "money", "throw away")
+check("This is too expensive for me.", "delivery", "throw away")
+check("I'm not happy about this.", "delivery", "throw away")
+check("I'm so frustrated, this is the third time this week.", "repair", "throw away")
+'''
+hidden = '''
+check("The drawer in my kitchen cabinet is stuck.", "repair", "keep", "a clear message about something that does not work")
+check("I'm waiting for my refund, it's been weeks.", "money", "keep", "a clear message about a payment")
+check("When will my order arrive?", "delivery", "keep", "a short and clear question")
+check("The dryer gets too hot and starts smoking.", "repair", "keep", "a danger")
+check("I sent a message but no one replied.", "money", "throw away", "a complaint that belongs to no kind")
+check("I need more time to think.", "delivery", "throw away", "a message that says too little")
+check("I want to change my mind.", "delivery", "throw away", "another message that says too little")
+check("I called to order a chair.", "delivery", "throw away", "a new order")
+'''
+why = "In our run the first version threw everything away, also the leaking tap. That gave 5 of 10, because half of the messages are bad. A judge that always says no is as useless as one that always says yes. The solution asks another question: which kind is this? The model does not know which answer we hope for, and there is a place for unclear messages. Our code then compares the two kinds. That reached all 10, and all hidden ones too. A second opinion is still the opinion of the same model. Read some of the kept messages yourself."

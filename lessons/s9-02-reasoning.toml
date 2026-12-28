@@ -1,0 +1,278 @@
+id = "s9-02"
+stage = 9
+title = "Training a model to reason"
+needs = "training"
+terms = ["reinforcement learning", "written steps"]
+problem = "You ask somebody to add six numbers in the head and say the result at once. Often it is wrong. On paper, step by step, it is right. A model has the same trouble. You could write the steps for thousands of questions. But for sums, a program can check the result. Is that enough to teach the model to use the paper?"
+explain = """
+First, why do steps help? A model writes one token after the other. If it must give the answer at once, all the work has to happen inside its few blocks. If it writes a step, it can read it again, and the next step is small. Such written steps before the answer are what people call the reasoning of a model. With `reasoning=False`, which you wrote in many lessons, `qwen3:8b` leaves them out.
+
+Our job is tiny: add six digits, and after each one keep only the last digit of the sum. For `385=` the steps are `316`: 3, then 3 + 8 = 11, so 1, then 1 + 5 = 6. The answer comes after a `!`. Each sign is one token here. We take the tiny GPT that you built from zero. It first learns from examples. Half of them show the steps, and half show only the answer. So it knows two habits, and it does not know which one is better.
+
+Now comes the practice. There are no examples any more. The model gets a question and answers it 8 times, each time with some chance in it. A program checks each answer: 1 point if it is right, 0 if not. Then we compare the 8 tries with each other. Each try gets its own points minus the average of the 8. A try that did better than the average gets a number above 0, and its signs become a little more likely. A worse one gets a number below 0, and its signs become less likely. If all 8 are right, or all are wrong, there is nothing to compare, and nothing changes. Learning from points like this is called reinforcement learning. A well-known method for large models is called GRPO, and it also compares several tries of one question. Ours is a much simpler form.
+
+Look at the output. We train three times from different starts, so that luck does not fool us. After the examples, about half of the 500 test questions are right: 53%, 52% and 48%. After the practice it is 92%, 98% and 96%. For comparison, the same start also gets just as many rounds with more examples of both kinds. That gives 58%, 51% and 49%.
+
+What did it learn? Look at the numbers with and without steps. Without steps it is right in about 1 of 10, which is no better than a guess. With steps it was good from the beginning. The practice taught it to use the steps nearly every time. Nobody told it to. The steps brought more points.
+
+And what did it not learn? Compare only the texts with steps. After the practice, 93%, 98% and 97% of them are right. After more examples it is 96%, 96% and 98%. So the practice did not make the steps themselves better than more examples did. It changed the habit, not the skill. In our small run, that is nearly the whole gain.
+
+There is also a shorter way to this habit. The last line of each start shows it: the same number of rounds, but only with examples that have steps. That gives 95%, 99% and 97%, about as good as the practice. So if you know which way of answering is best and can write examples of it, do that. The practice is useful when you can check an answer, but cannot say or show which way leads to it.
+
+The points can also teach something wrong. Our check looks only at the answer. A text with wrong steps and a lucky answer gets the point too. So do not take the steps as proof of how a model found its answer. And a model learns what the check rewards, not what you meant, as you saw in the lesson about preferences. In Break, a careless check gives points for a trick.
+
+Large models practise in a similar way, with many more numbers, on mathematics and code, where a program can check the result. The makers of DeepSeek-R1 described this in 2025. They also wrote that a model trained only this way became hard to read and mixed languages. Our model can add six digits and nothing else, so its numbers say nothing about large ones. For questions without a program that checks the answer, such as good advice, this way is much harder.
+"""
+picture = ["one question", "8 tries, with chance in them", "a program checks: 1 point or 0", "better or worse than the average of the 8?", "make better tries more likely, worse ones less likely"]
+change = "Set FIRST to 200, so the model gets only half of the examples. Now its steps are mostly wrong, and only about 1 of 10 answers is right, as with guessing. The practice does not help any more: all three starts are between 9% and 13% after it. Points can only make more of what already works sometimes. They do not show the model how to do it."
+[predict]
+question = "You set TRIES to 1: each question gets only one try, and it is compared with the average of its tries. What does the practice teach the model?"
+options = ["The same, only more slowly", "Nothing, because one try is always equal to its own average", "It gets worse, because it sees more wrong answers than right ones"]
+answer = 1
+why = "The points minus the average are 1 - 1 or 0 - 0, so always 0. Then no sign becomes more or less likely. You can try it: the line of the practice then differs from the first line only by the chance in the writing."
+[run]
+code = '''
+import copy
+import random
+import torch
+from torch import nn
+
+FIRST, UPDATES, TRIES = 400, 60, 8          # rounds with examples, updates with the reward, tries for each question
+SIGNS = "0123456789=!."                     # ! stands before the answer, and a dot ends the text
+LENGTH = 16                                 # 6 digits, =, 6 steps, !, answer, dot
+
+def steps(question):
+    """The last digit of the sum so far, after each new digit: 385= gives 316."""
+    total, written = 0, ""
+    for digit in question[:-1]:
+        total = (total + int(digit)) % 10                   # % 10 keeps only the last digit
+        written += str(total)
+    return written
+
+def example(question, show=0.5):
+    """With show=0.5, half of the examples show the steps, and the other half only the answer."""
+    return question + (steps(question) if random.random() < show else "") + "!" + steps(question)[-1]
+
+def reward(question, text):
+    """The check by program: 1 point for a right answer. It does not look at the steps."""
+    before, mark, answer = text[len(question):].partition("!")          # partition cuts at the first !
+    return 1.0 if answer == steps(question)[-1] else 0.0
+
+def new_question():
+    while True:
+        question = "".join(random.choices("0123456789", k=6)) + "="      # choices picks k times
+        if question not in TEST:
+            return question
+
+random.seed(99)
+TEST = set()
+TEST = [new_question() for _ in range(500)]                 # never used for training
+
+class Block(nn.Module):                                     # the same block as in your tiny GPT
+    def __init__(self):
+        super().__init__()
+        self.norm1, self.norm2 = nn.LayerNorm(64), nn.LayerNorm(64)
+        self.look = nn.MultiheadAttention(64, 4, batch_first=True)
+        self.think = nn.Sequential(nn.Linear(64, 256), nn.GELU(), nn.Linear(256, 64))
+
+    def forward(self, x):
+        future = torch.triu(torch.ones(x.shape[1], x.shape[1]), diagonal=1).bool()
+        y = self.norm1(x)
+        x = x + self.look(y, y, y, attn_mask=future, need_weights=False)[0]
+        return x + self.think(self.norm2(x))
+
+class TinyGPT(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.signs, self.places = nn.Embedding(len(SIGNS), 64), nn.Embedding(LENGTH, 64)
+        self.rest = nn.Sequential(Block(), Block(), nn.LayerNorm(64), nn.Linear(64, len(SIGNS)))
+
+    def forward(self, ids):
+        return self.rest(self.signs(ids) + self.places(torch.arange(ids.shape[1])))
+
+def numbers(texts):
+    """All texts as rows of numbers, filled up with dots to the same length."""
+    return torch.tensor([[SIGNS.index(sign) for sign in text.ljust(LENGTH, ".")] for text in texts])
+
+def write(model, questions):
+    """The model goes on with each question, sign by sign, each one picked by its chance."""
+    ids = torch.tensor([[SIGNS.index(sign) for sign in q] for q in questions])
+    with torch.no_grad():
+        while ids.shape[1] < LENGTH:
+            ids = torch.cat([ids, torch.multinomial(model(ids)[:, -1].softmax(-1), 1)], dim=1)
+    return ["".join(SIGNS[i] for i in row).rstrip(".") for row in ids.tolist()]             # rstrip takes away the dots at the end
+
+def chances(model, texts):
+    """The logarithm of the chance of each sign that comes after the question."""
+    ids = numbers(texts)
+    return model(ids[:, :-1]).log_softmax(-1).gather(2, ids[:, 1:, None])[:, 6:, 0]         # gather takes the number of the sign that was written
+
+def improve(optimizer, loss):
+    optimizer.zero_grad()
+    loss.backward()
+    optimizer.step()
+
+def practise(model, optimizer, rounds, show=0.5):
+    for _ in range(rounds):
+        improve(optimizer, -chances(model, [example(new_question(), show) for _ in range(64)]).mean())
+
+def look(name, model):
+    texts = write(model, TEST)
+    points = [reward(q, t) for q, t in zip(TEST, texts)]
+    long = [p for p, t in zip(points, texts) if "=!" not in t]
+    short = [p for p, t in zip(points, texts) if "=!" in t]
+    share = lambda some: f"{sum(some) / len(some):.0%}" if some else "-"
+    print(f"  {name}: {share(points):>4} right | with steps: {len(long)} of 500 texts, {share(long)} right | without: {share(short)} right | {texts[1]}")
+
+for seed in (1, 2, 3):
+    random.seed(seed)
+    torch.manual_seed(seed)
+    model = TinyGPT()
+    optimizer = torch.optim.Adam(model.parameters(), lr=2e-3)
+    practise(model, optimizer, FIRST)
+    print("seed", seed)
+    look("after the examples  ", model)
+    other, third = copy.deepcopy(model), copy.deepcopy(model)           # the same start, for two comparisons
+    practise(other, torch.optim.Adam(other.parameters(), lr=3e-4), UPDATES)
+    look("+ more examples     ", other)
+
+    optimizer = torch.optim.Adam(model.parameters(), lr=3e-4)
+    for _ in range(UPDATES):
+        questions = [q for q in [new_question() for _ in range(32)] for _ in range(TRIES)]      # each question TRIES times
+        texts = write(model, questions)
+        points = torch.tensor([reward(q, t) for q, t in zip(questions, texts)]).view(32, TRIES)         # one row for each question
+        better = points - points.mean(dim=1, keepdim=True)          # better or worse than the other tries of the same question?
+        improve(optimizer, -(chances(model, texts).sum(1) * better.flatten()).mean())
+    look("+ practice, reward  ", model)
+    practise(third, torch.optim.Adam(third.parameters(), lr=3e-4), UPDATES, show=1)          # show=1: every example has steps
+    look("+ only with steps   ", third)
+'''
+[break]
+code = '''
+import random
+import torch
+random.seed(0)
+torch.manual_seed(0)
+HABITS = ["count carefully", "guess", "write all ten digits"]
+
+def answer(habit, right):
+    if habit == "count carefully":
+        return right if random.random() < 0.8 else random.choice("0123456789")       # careful, but not perfect
+    return random.choice("0123456789") if habit == "guess" else "0123456789"
+
+def reward(text, right):
+    return 1.0 if right in text else 0.0                    # is the right digit in the answer?
+
+likes = torch.zeros(3, requires_grad=True)                  # how much the model likes each habit
+optimizer = torch.optim.Adam([likes], lr=0.05)
+for _ in range(400):
+    right = random.choice("0123456789")
+    tries = torch.multinomial(likes.softmax(0), 8, replacement=True)         # replacement: the same habit may come again
+    points = torch.tensor([reward(answer(HABITS[t], right), right) for t in tries])
+    loss = -(likes.log_softmax(0)[tries] * (points - points.mean())).mean()
+    optimizer.zero_grad()
+    loss.backward()
+    optimizer.step()
+
+best = HABITS[likes.argmax()]
+print("points of the last 8 tries:", points.tolist())
+print("the model learned to:", best)
+'''
+expect = "WrongResult"
+shows = "the model learned to: write all ten digits"
+why = "The check asks whether the right digit is somewhere in the answer. A text with all ten digits always passes, so this habit gets the most points, and it is useless. The points look perfect, and nothing warns you. The check must accept exactly one answer, in one fixed place. Also read some of the answers yourself, and measure with a test that is not the reward."
+[exercise]
+task = """
+Write the two parts that every such training needs.
+
+`reward(text, right)` is the check. The model should end its text with `Answer:` and a whole number, such as `12 and 30 make 42. Answer: 42`. `right` is the right number as an int. Return 1.0 if `Answer:` stands exactly once in the text, and what comes after it is the right number and nothing else. Spaces around the number are allowed. Return 0.0 in all other cases. It must never stop with an error, whatever the model writes.
+
+`push(logs, points)` is the loss. `logs` is a tensor with one row for each question and one column for each try: the logarithm of the chance of that text. `points` is a list of lists of the same shape, with the points. For each try, take its points minus the average of its own question. Multiply it with the number in logs. Return minus the average of all these results, as a tensor, so that backward() works.
+"""
+starter = '''
+import torch
+
+def reward(text, right):
+    return 1.0
+
+def push(logs, points):
+    return logs.mean()
+
+# Try it
+print(reward("12 and 30 make 42. Answer: 42", 42), reward("It is 41 or 42. Answer: 41", 42))
+logs = torch.tensor([[-2.0, -3.0]], requires_grad=True)
+push(logs, [[1.0, 0.0]]).backward()
+print(logs.grad)            # below 0 for the good try: a small correction makes it more likely
+'''
+solution = '''
+import torch
+
+def reward(text, right):
+    """1 point only for exactly one answer that is right."""
+    parts = text.split("Answer:")
+    if len(parts) != 2:
+        return 0.0
+    try:
+        return 1.0 if int(parts[1]) == right else 0.0
+    except ValueError:
+        return 0.0
+
+def push(logs, points):
+    """Better tries than the average of their question become more likely, worse ones less likely."""
+    points = torch.tensor(points, dtype=logs.dtype)
+    better = points - points.mean(dim=1, keepdim=True)
+    return -(logs * better).mean()
+'''
+tests = '''
+import torch
+reward, push = ns.get("reward"), ns.get("push")
+assert callable(reward) and callable(push), "The tests need two functions, reward and push."
+for text, right, want, about in [
+    ("12 and 30 make 42. Answer: 42", 42, 1.0, "the only answer is right"),
+    ("Answer:42", 42, 1.0, "a space is not needed"),
+    ("5 minus 8. Answer:  -3  ", -3, 1.0, "spaces around the number are allowed, and a number may be below 0"),
+    ("12 and 30 make 42. Answer: 41", 42, 0.0, "42 stands in the steps, but the answer is 41"),
+    ("Answer: 41 Answer: 42", 42, 0.0, "there are two answers"),
+    ("Answer: 42 Answer: 42", 42, 0.0, "Answer: stands there twice"),
+    ("Answer: 40 41 42", 42, 0.0, "a list of numbers is not one answer"),
+    ("Answer: 142", 42, 0.0, "142 only ends with 42"),
+    ("Answer: 42 or 43", 42, 0.0, "there is more than the number"),
+    ("The result is 42", 42, 0.0, "the word Answer: is missing"),
+    ("Answer:", 42, 0.0, "there is no number"),
+    ("Answer: forty", 42, 0.0, "this is not a number"),
+    ("", 0, 0.0, "the text is empty"),
+]:
+    try:
+        got = reward(text, right)
+    except Exception as e:
+        raise AssertionError(f"reward({text!r}, {right}) should return {want}: {about}. It stopped with {type(e).__name__}: {e}")
+    assert got == want, f"reward({text!r}, {right}) should return {want}: {about}. It returned {got!r}."
+
+def check(rows, points, about):
+    logs = torch.tensor(rows, requires_grad=True)
+    got = push(logs, [list(p) for p in points])
+    assert torch.is_tensor(got) and got.dim() == 0, f"{about}: push should return a tensor with one number. It returned {got!r}."
+    better = [[p - sum(ps) / len(ps) for p in ps] for ps in points]
+    many = sum(len(r) for r in rows)
+    want = -sum(b * v for bs, r in zip(better, rows) for b, v in zip(bs, r)) / many
+    assert abs(got.item() - want) < 0.001, f"{about}: push({rows}, {points}) should give {want:.4f}. It gave {got.item():.4f}. Compare each try with the average of its own question, and take minus the average of all."
+    assert got.requires_grad, f"{about}: the result is cut off from logs, so backward() cannot work. Calculate with the tensor logs itself."
+    got.backward()
+    for g, bs in zip(logs.grad.tolist(), better):
+        assert all(abs(x + b / many) < 0.001 for x, b in zip(g, bs)), f"{about}: the slopes should be {[round(-b / many, 3) + 0.0 for b in bs]} for the points of one question. They were {[round(x, 3) for x in g]}."
+check([[-2.0, -3.0]], [[1.0, 0.0]], "One good and one bad try")
+check([[-2.0, -3.0, -1.0], [-4.0, -1.0, -6.0]], [[1.0, 1.0, 1.0], [0.0, 0.0, 1.0]], "An easy and a hard question. The easy one, where all are right, must change nothing")
+check([[-5.0, -1.0, -2.0, -2.5]], [[0.0, 0.0, 0.0, 0.0]], "All tries are wrong, so there is nothing to compare")
+check([[-5.0], [-1.0]], [[1.0], [0.0]], "Only one try for each question")
+check([[-1.0, -2.0], [-3.0, -4.0], [-5.0, -7.0]], [[0.5, 0.0], [0.0, 2.0], [1.0, 0.0]], "Points do not have to be 0 or 1")
+'''
+hints = ["For reward, split the text at Answer:. If it stands there exactly once, you get two parts. For push, turn points into a tensor first.", "int(...) ignores spaces around a number and raises a ValueError for anything that is not a whole number. Catch it with try and except. For the average of each question use mean(dim=1, keepdim=True), so that it fits to the rows.", "push has three steps: points as a tensor, better = points - points.mean(dim=1, keepdim=True), and then minus the mean of logs * better."]
+[[recall]]
+q = "How does the training know which of the 8 tries were good?"
+a = "A program checks each answer and gives points. Each try is compared with the average of the 8 tries of the same question."
+[[recall]]
+q = "What did the practice change in our small model, and what not?"
+a = "It now nearly always writes the steps, because they bring more points. The steps themselves were not better than after the same amount of more examples."
+[[recall]]
+q = "Why did the practice fail when the model had seen too few examples?"
+a = "Hardly any try was right for a good reason. Points can only make more of what already works sometimes."

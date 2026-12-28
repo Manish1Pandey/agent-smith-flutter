@@ -1,0 +1,103 @@
+id = "s2-02"
+stage = 2
+title = "Prompts you can reuse"
+needs = "scripted"
+terms = ["prompt template", "placeholder"]
+problem = "The same instructions are copied into nine places in your app, each slightly different. You improve one, and the other eight still give the old answers."
+explain = """
+A prompt is everything you send to the model. A prompt template is a prompt with gaps, kept in one place and filled in when you need it.
+
+`ChatPromptTemplate` takes a list of (role, text) pairs. A name in curly brackets is a gap. When you call `invoke` with a dictionary, it fills the gaps and gives you finished messages.
+
+A conversation can be any length, so it needs a bigger gap. `MessagesPlaceholder("chat")` is a placeholder for a whole list of messages.
+
+Because brackets mark gaps, write them twice when you want a real one: `{{` gives `{`. You need this whenever you show the model an example of JSON.
+
+The | sign connects parts: `prompt | model` means fill the template, then send the result to the model.
+"""
+picture = ["template with gaps", "fill with a dictionary", "finished messages", "model"]
+change = "Add a second pair to chat. The template does not change, but the list of messages grows."
+[predict]
+question = "A customer types {shop} in their question. Will the template fill it in?"
+options = ["Yes, every bracket is filled", "No, only gaps in the template itself are filled"]
+answer = 1
+why = "The template is read first. Whatever is put into a gap afterwards is treated as plain text."
+[run]
+code = '''
+from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
+from scripted import ScriptedModel
+
+prompt = ChatPromptTemplate([
+    ("system", "You help customers of {shop}. Be brief."),
+    MessagesPlaceholder("chat"),
+    ("human", "{question}"),
+])
+
+filled = prompt.invoke({
+    "shop": "Lamp House",
+    "chat": [("human", "Hi"), ("ai", "Hello!")],
+    "question": "Do you sell {shop}?",
+})
+for message in filled.to_messages():
+    print(message.type, "|", message.content)
+
+steps = prompt | ScriptedModel(replies=["Yes, many."])
+print(steps.invoke({"shop": "Lamp House", "chat": [], "question": "Lamps?"}).content)
+'''
+[break]
+code = '''
+from langchain_core.prompts import ChatPromptTemplate
+
+prompt = ChatPromptTemplate([
+    ("system", 'Reply like this: {"kind": "refund"}'),
+    ("human", "{question}"),
+])
+prompt.invoke({"question": "Money back please"})
+'''
+expect = "KeyError"
+why = "The template thinks the brackets in the JSON are a gap to fill. Write {{\"kind\": \"refund\"}} to show real brackets."
+[exercise]
+task = """
+Write `make_prompt()`. It returns a ChatPromptTemplate that needs exactly these three: shop, chat and question.
+
+The finished messages must be, in order: a system message that contains the shop's name and this exact example: `{"answer": "yes", "sure": true}`, then everything in chat, then the question as a human message.
+"""
+starter = '''
+from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
+
+def make_prompt():
+    return ChatPromptTemplate([("human", "{question}")])
+'''
+solution = '''
+from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
+
+def make_prompt():
+    """Prompt for a shop helper that replies in JSON."""
+    return ChatPromptTemplate([
+        ("system", 'You help customers of {shop}. Reply like this: {{"answer": "yes", "sure": true}}'),
+        MessagesPlaceholder("chat"),
+        ("human", "{question}"),
+    ])
+'''
+tests = '''
+prompt = ns["make_prompt"]()
+wanted = {"shop", "chat", "question"}
+needs = sorted(prompt.input_variables)
+assert set(needs) == wanted, f"The template should need {sorted(wanted)}, but it needs {needs}." + (" A name with quotes in it comes from the JSON: its brackets were read as a place to fill." if any('"' in n for n in needs) else "")
+def fill(shop, chat, question):
+    return [(m.type, m.content) for m in prompt.invoke({"shop": shop, "chat": chat, "question": question}).to_messages()]
+got = fill("Lamp House", [("human", "Hi"), ("ai", "Hello")], "Open today?")
+assert [t for t, _ in got] == ["system", "human", "ai", "human"], f"The roles should be system, human, ai, human. They are {[t for t, _ in got]}."
+assert "Lamp House" in got[0][1], "The shop's name is not in the system message."
+assert '{"answer": "yes", "sure": true}' in got[0][1], f"The JSON example is not exact. The system message is: {got[0][1]}"
+assert [c for _, c in got[1:]] == ["Hi", "Hello", "Open today?"], f"After the system message should come Hi, Hello and Open today?, each exactly as it was given. The messages are {[c for _, c in got[1:]]}."
+other = fill("Tea Hut", [], "x")
+assert len(other) == 2 and "Tea Hut" in other[0][1], "With an empty chat there should be two messages, and the shop's name should change."
+'''
+hints = ["You need three parts in the list, in the same order as the example.", "The chat goes in with MessagesPlaceholder. The JSON goes inside the system text.", "Write the JSON's outer brackets twice: {{ at the start and }} at the end."]
+[[recall]]
+q = "Why keep a prompt in one template?"
+a = "You improve it in one place, and every use of it changes together."
+[[recall]]
+q = "How do you show real curly brackets in a template?"
+a = "Write each one twice."

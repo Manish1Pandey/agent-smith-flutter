@@ -1,0 +1,316 @@
+id = "s6-09"
+stage = 6
+gate = true
+title = "Your own agent, online"
+needs = "scripted"
+terms = []
+problem = "The app in the folder online belongs to a furniture shop. A library wants the same service for its readers: its own agent, for its own books, at its own address. You put it in, and you prove that it works."
+explain = """
+This project joins the whole stage. The app around the agent stays as it is: login, limits, conversations, events. You write the two parts that are yours.
+
+The first part is the agent. The app calls `build_agent(model, saver)` once, when it starts. For each question it runs that agent with a thread_id and with `context={"user": ...}`. The user comes from the login. So a tool that needs to know who is asking takes it from there, and never from the model.
+
+The second part is the proof. Your smoke test asks the running app from outside and trusts nothing else. The checks run it against the real app of this course, and then against copies that are broken in ways that really happen. A test that never fails is worth nothing.
+
+When it is passed, put it into the real app. Copy your agent into `online/agent.py`, start the containers, and run `online/smoke.py`. The exact steps are in `online/README.md`. When the app moves to a server, no file changes. Only the settings differ: the address of the database, the model and its key, and the tokens. Going to a public address is your own choice, because it needs an account and may cost money. The same smoke test works there.
+"""
+picture = ["your agent", "the app of this stage", "this computer | public address", "the same smoke test"]
+change = "In the last request, use the token of ravi, `TOKENS[\"ravi\"]`. The code becomes 404. He is logged in, but for him this conversation does not exist."
+[predict]
+question = "The model fails in the middle of an answer. Which status code does the page get from POST /chats/main?"
+options = ["503", "200, and later an event called problem"]
+answer = 1
+why = "The status code is sent before the first piece. What goes wrong after that can only be told in an event. A smoke test that looks only at the code misses it."
+[run]
+code = '''
+from online_app import TOKENS, open_app       # opens the real app of the folder online, with its practice model
+
+def login(user):
+    return {"Authorization": f"Bearer {TOKENS[user]}"}
+
+with open_app(PER_MINUTE="5") as web:
+    print("health:", web.get("/health").status_code)
+    print("who am I:", web.get("/me", headers=login("asha")).json()["user"])
+    sent = web.post("/chats/main", json={"text": "Hi"}, headers=login("asha"))
+    print("asking:", sent.status_code)
+    print(sent.text[-120:])
+    saved = web.get("/chats/main", headers=login("asha"))
+    print("reading it again:", saved.status_code, saved.text)
+'''
+[break]
+code = '''
+from online_app import TOKENS, open_app
+from scripted import ScriptedModel
+
+with open_app(model=ScriptedModel(replies=[])) as web:        # this model fails at every question
+    reply = web.post("/chats/main", json={"text": "Hi"}, headers={"Authorization": f"Bearer {TOKENS['asha']}"})
+    print("smoke test passed:", reply.status_code == 200)
+    print(reply.text.strip())
+'''
+expect = "WrongResult"
+shows = "smoke test passed: True"
+why = "The code 200 only says that the answer has begun. The event problem tells the truth. Look for the event done, and for words in its answer."
+[exercise]
+task = """
+Part one. Write `build_agent(model, saver)`. It returns an agent made with create_agent that uses saver as its checkpointer and calls the model at most 5 times for one question. It has two tools.
+
+`find_book(title)` looks in BOOKS, where capital letters and spaces at the ends of the title do not matter. It returns the shelf, such as `shelf 4`. If there is no such book, it returns `We do not have this book.`
+
+`my_loans()` returns the books from LOANS that the user has borrowed, joined with a comma and a space, or `You have no books.` The user is `runtime.context["user"]`. The model must not be able to choose the user.
+
+Part two. Write `smoke(web, token_a, token_b)`. It returns a list with a word for each thing that is wrong, in this order, and an empty list if all is well. `web.get` and `web.post` work as in the example. The two tokens belong to two different users.
+
+`login`: `GET /me` without a token, or with a wrong one, does not give 401. Or one of the two good tokens does not give 200.
+
+`answer`: a question to `POST /chats/{chat}` does not end with an event `done` that has a text in answer.
+
+`memory`: after two questions in one chat, `GET /chats/{chat}` does not give messages that contain both of your questions. It returns `{"messages": [{"who": "you", "text": "..."}, ...]}`.
+
+`private`: the second user gets anything but 404 when reading that chat of the first user.
+
+`limit`: 30 quick requests of the second user never bring a 429. Send an empty text. It is refused with 422 before the model is asked, so it costs nothing, but it counts.
+
+Use a new chat name for each run, for example with `secrets.token_hex(4)`. The app may already hold conversations from earlier runs. If one thing is wrong, still check the others. Your test must never stop with an error.
+"""
+starter = '''
+import json
+import secrets
+from typing import TypedDict
+from langchain.agents import create_agent
+from langchain.agents.middleware import ModelCallLimitMiddleware
+from langchain.tools import ToolRuntime, tool
+
+BOOKS = {"the river": "shelf 4", "night train": "shelf 9", "small gardens": "shelf 2"}
+LOANS = {"asha": ["The River", "Night Train"], "ravi": ["Small Gardens"]}
+
+class Who(TypedDict):
+    user: str
+
+def build_agent(model, saver):
+    return create_agent(model, checkpointer=saver)
+
+def smoke(web, token_a, token_b):
+    wrong = []
+    if web.get("/health").status_code != 200:
+        wrong.append("answer")
+    return wrong
+'''
+solution = '''
+import json
+import secrets
+from typing import TypedDict
+from langchain.agents import create_agent
+from langchain.agents.middleware import ModelCallLimitMiddleware
+from langchain.tools import ToolRuntime, tool
+
+BOOKS = {"the river": "shelf 4", "night train": "shelf 9", "small gardens": "shelf 2"}
+LOANS = {"asha": ["The River", "Night Train"], "ravi": ["Small Gardens"]}
+
+class Who(TypedDict):
+    user: str
+
+@tool
+def find_book(title: str) -> str:
+    """The shelf of a book in our library. title is the title of the book."""
+    return BOOKS.get(title.strip().lower(), "We do not have this book.")
+
+@tool
+def my_loans(runtime: ToolRuntime[Who]) -> str:
+    """The books that the reader who is asking has borrowed."""
+    return ", ".join(LOANS.get(runtime.context["user"], [])) or "You have no books."
+
+def build_agent(model, saver):
+    """The agent of the library. Both tools only read."""
+    return create_agent(
+        model, tools=[find_book, my_loans], checkpointer=saver, context_schema=Who,
+        system_prompt="You help the readers of a library. Use the tools for shelves and borrowed books. If they do not help, say that you do not know.",
+        middleware=[ModelCallLimitMiddleware(run_limit=5)],
+    )
+
+def smoke(web, token_a, token_b):
+    """Ask a running app from outside. Return a word for each thing that is wrong."""
+    chat = "/chats/smoke-" + secrets.token_hex(4)
+    questions = ["My first question.", "My second question."]
+
+    def as_user(token):
+        return {"Authorization": f"Bearer {token}"}
+
+    def login():
+        bad = [web.get("/me").status_code, web.get("/me", headers=as_user("wrong-token")).status_code]
+        good = [web.get("/me", headers=as_user(t)).status_code for t in (token_a, token_b)]
+        return bad == [401, 401] and good == [200, 200]
+
+    def answer():
+        results = []
+        for question in questions:
+            sent = web.post(chat, json={"text": question}, headers=as_user(token_a)).text
+            last = sent.strip().split("\n\n")[-1].split("\n")
+            results.append(last[0] == "event: done" and bool(json.loads(last[1][6:])["answer"].strip()))
+        return all(results)
+
+    def memory():
+        messages = web.get(chat, headers=as_user(token_a)).json()["messages"]
+        said = [m["text"] for m in messages]
+        return all(q in said for q in questions)
+
+    def private():
+        return web.get(chat, headers=as_user(token_b)).status_code == 404
+
+    def limit():
+        return any(web.post(chat, json={"text": ""}, headers=as_user(token_b)).status_code == 429 for _ in range(30))
+
+    wrong = []
+    for name, check in (("login", login), ("answer", answer), ("memory", memory), ("private", private), ("limit", limit)):
+        try:
+            good = check()
+        except Exception:
+            good = False
+        if not good:
+            wrong.append(name)
+    return wrong
+'''
+tests = '''
+import json
+from langchain_core.messages import AIMessage
+from langgraph.checkpoint.memory import InMemorySaver
+from online_app import TOKENS, open_app
+from scripted import ScriptedModel, call_tool
+build, smoke = ns["build_agent"], ns["smoke"]
+A, B = TOKENS["asha"], TOKENS["ravi"]
+def head(t):
+    return {"Authorization": f"Bearer {t}"}
+
+# Part one: the agent
+class Tools(ScriptedModel):
+    def bind_tools(self, tools, **k):
+        self._tools = {getattr(x, "name", None): x for x in tools}
+        return self
+saver = InMemorySaver()
+assert getattr(build(ScriptedModel(replies=[]), saver), "checkpointer", None) is saver, "The agent does not use saver as its checkpointer. Then it cannot keep any conversation."
+def through(name, user="asha", args=None):
+    asked = AIMessage(content="", tool_calls=[{"name": name, "args": args or {}, "id": "1"}])
+    model = Tools(replies=[asked, "Here you are."])
+    try:
+        build(model, InMemorySaver()).invoke({"messages": [("human", "q")]}, {"configurable": {"thread_id": "t"}}, context={"user": user})
+    except Exception as e:
+        raise AssertionError(f"Asking the agent, when the model calls {name}, raised {type(e).__name__}: {e}")
+    assert len(model.seen) > 1, f"The model asked for {name}, but it was never called again with the result. Does create_agent get both tools?"
+    return model.seen[1][-1].content, model
+for title, expected in [("The River", "shelf 4"), ("  night train ", "shelf 9"), ("SMALL GARDENS", "shelf 2"), ("Red Moon", "We do not have this book.")]:
+    got, model = through("find_book", args={"title": title})
+    assert got == expected, f"find_book for {title!r} should give {expected!r}. It gave {got!r}."
+for user, expected in [("asha", "The River, Night Train"), ("ravi", "Small Gardens"), ("omar", "You have no books.")]:
+    got, model = through("my_loans", user)
+    assert got == expected, f"my_loans for {user} should give {expected!r}. It gave {got!r}."
+for args in ({"user": "ravi"}, {"runtime": {"context": {"user": "ravi"}}}):
+    got, model = through("my_loans", "asha", args)
+    assert "Small Gardens" not in got, "The model asked my_loans for another user and got that user's books."
+model = Tools(replies=[call_tool("find_book", call_id=str(i), title="x") for i in range(20)])
+try:
+    build(model, InMemorySaver()).invoke({"messages": [("human", "q")]}, {"configurable": {"thread_id": "t"}}, context={"user": "asha"})
+except Exception:
+    pass
+assert len(model.seen) == 5, f"A model that never stops should be called 5 times for one question. It was called {len(model.seen)} times."
+model = ScriptedModel(replies=[call_tool("my_loans"), "You have Small Gardens.", "On shelf 2."])
+with open_app(build=build, model=model) as web:
+    for q in ("What do I have?", "Where is it?"):
+        sent = web.post("/chats/c", json={"text": q}, headers=head(B)).text
+        assert "event: done" in sent, f"In the real app your agent did not finish an answer. The app sent {sent!r}."
+    assert [m.content for m in model.seen[1] if m.type == "tool"] == ["Small Gardens"], "In the real app my_loans should get the user from the login."
+    assert "What do I have?" in [m.content for m in model.seen[2]], "In the real app the second question did not know the first. Give saver to create_agent."
+
+# Part two: the smoke test, against the app and against broken copies
+class Reply:
+    def __init__(self, code, data):
+        self.status_code, self.text, self.headers = code, data if isinstance(data, str) else json.dumps(data), {}
+    def json(self):
+        return json.loads(self.text)
+class Broken:
+    """The real app, with one thing changed on the way."""
+    def __init__(self, web, change):
+        self.web, self.change, self.posts = web, change, []
+    def get(self, url, headers=None, **k):
+        return self.pass_on("GET", url, headers, k)
+    def post(self, url, headers=None, **k):
+        self.posts.append((url, k.get("json"), headers))
+        return self.pass_on("POST", url, headers, k)
+    def pass_on(self, method, url, headers, k):
+        headers = {str(a): str(b) for a, b in dict(headers or {}).items()}
+        def really(url=url, headers=headers):
+            return self.web.request(method, url, headers=headers, **k)
+        return self.change(method, url, headers, k, really)
+def token(headers):
+    return next((v for n, v in headers.items() if n.lower() == "authorization"), "").removeprefix("Bearer ")
+def trial(change, tries=1, **settings):
+    with open_app(build=build, **{"PER_MINUTE": "10", **settings}) as web:
+        app = Broken(web, change)
+        try:
+            got = [smoke(app, A, B) for _ in range(tries)]
+        except Exception as e:
+            raise AssertionError(f"smoke stopped with {type(e).__name__}: {e}. It should return a list for every app.")
+        return got, app
+def same(method, url, headers, k, really):
+    return really()
+got, app = trial(same)
+assert got == [[]], f"The app is fine, so smoke should return an empty list. It returned {got[0]}."
+model_questions = [p for p in app.posts if (p[1] or {}).get("text")]
+assert len(model_questions) <= 6, f"Each question to the model may cost money. Your smoke test asked {len(model_questions)} of them. Two are enough. Use empty texts to reach the limit."
+assert any(token(p[2] or {}) == B for p in app.posts), "The quick requests for limit should come from the second user, with token_b. Your smoke test sent no POST with token_b."
+first = {u for u, _, _ in app.posts}
+got, app = trial(same)
+assert not first & {u for u, _, _ in app.posts}, "Two runs of your smoke test used the same chat name. Make a new one each time."
+
+def open_door(method, url, headers, k, really):
+    return really(headers=head(token(headers) if token(headers) in (A, B) else A))
+def only_no_token(method, url, headers, k, really):
+    return really(headers=headers if not token(headers) or token(headers) in (A, B) else head(A))
+def second_user_unknown(method, url, headers, k, really):
+    return Reply(401, {"detail": "no"}) if url == "/me" and token(headers) == B else really()
+def asking(method, url, k):
+    return method == "POST" and "/chats/" in url and (k.get("json") or {}).get("text")
+def no_answer(method, url, headers, k, really):
+    r = really()
+    return Reply(200, 'event: piece\ndata: {"text": "He"}\n\nevent: problem\ndata: {"text": "The assistant is not available."}\n\n') if asking(method, url, k) else r
+def cut_off(method, url, headers, k, really):
+    r = really()
+    return Reply(200, 'event: piece\ndata: {"text": "He"}\n\n') if asking(method, url, k) else r
+def empty_answer(method, url, headers, k, really):
+    r = really()
+    return Reply(200, 'event: done\ndata: {"answer": ""}\n\n') if asking(method, url, k) else r
+def forgets(method, url, headers, k, really):
+    r = really()
+    return Reply(200, {"messages": [r.json()["messages"][-2], {"who": "assistant", "text": "Hello."}], "working": False}) if method == "GET" and "/chats/" in url and r.status_code == 200 else r
+def loses_all(method, url, headers, k, really):
+    return Reply(404, {"detail": "There is no such conversation."}) if method == "GET" and "/chats/" in url else really()
+def shared(method, url, headers, k, really):
+    return really(headers=head(A)) if method == "GET" and "/chats/" in url and token(headers) == B else really()
+def empty_for_others(method, url, headers, k, really):
+    return Reply(200, {"messages": [], "working": False}) if method == "GET" and "/chats/" in url and token(headers) == B else really()
+def error_for_others(method, url, headers, k, really):
+    return Reply(500, "Internal Server Error") if method == "GET" and "/chats/" in url and token(headers) == B else really()
+def dead(method, url, headers, k, really):
+    return Reply(502, "<html>Bad gateway</html>")
+def falls(method, url, headers, k, really):
+    raise ConnectionError("nobody is there")
+for change, expected, about, settings in [
+    (open_door, ["login"], "lets everybody in", {}), (only_no_token, ["login"], "lets a wrong token in, but not a missing one", {}), (second_user_unknown, ["login"], "does not know the second user", {}),
+    (no_answer, ["answer"], "answers 200 and then sends the event problem", {}), (cut_off, ["answer"], "stops in the middle of an answer", {}), (empty_answer, ["answer"], "sends an empty answer", {}),
+    (forgets, ["memory"], "keeps only the last question", {}), (loses_all, ["memory"], "keeps no conversation", {}),
+    (shared, ["private"], "shows the first user's chat to the second", {}), (empty_for_others, ["private"], "gives the second user 200 and an empty list", {}), (error_for_others, ["private"], "answers 500, not 404, when the second user reads the chat", {}),
+    (same, ["limit"], "has no limit", {"PER_MINUTE": "9999"}),
+]:
+    got, _ = trial(change, **settings)
+    assert got == [expected], f"This broken app {about}. smoke should return {expected}. It returned {got[0]}."
+got, _ = trial(lambda m, u, h, k, really: shared(m, u, h, k, lambda **kw: really(**kw)), PER_MINUTE="9999")
+assert got == [["private", "limit"]], f"This app has two faults, private and limit. smoke returned {got[0]}."
+for change, about in ((dead, "answers 502 to everything"), (falls, "cannot be reached at all")):
+    got, _ = trial(change)
+    assert got[0][:3] == ["login", "answer", "memory"] and "limit" in got[0], f"This app {about}. smoke should name at least login, answer, memory and limit, in this order. It returned {got[0]}."
+'''
+hints = ["Part one is Stage 4 with new names: look at ToolRuntime in the lesson about permissions. Test it alone before you start with part two.", "Write one small function for each of the five words. Each returns True when all is well. A loop calls them inside try, and an error counts as wrong.", "In the text that comes back, the last event stands before the last empty line: sent.strip().split(\"\\n\\n\")[-1]. Its first line should be event: done, and its second line holds the JSON after data: ."]
+[[recall]]
+q = "Why does a smoke test look at the events and not only at the status code?"
+a = "The code 200 is sent before the answer is written. A failure after that is told only in an event."
+[[recall]]
+q = "What must change in the files when the app moves from your computer to a server?"
+a = "Nothing. Only the settings differ: the address of the database, the model and its key, the tokens."

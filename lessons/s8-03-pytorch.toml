@@ -1,0 +1,188 @@
+id = "s8-03"
+stage = 8
+title = "The same with PyTorch"
+needs = "nothing"
+terms = ["PyTorch", "tensor", "optimizer", "matrix"]
+problem = "You wrote the way backwards by hand for one small network. If you add a second row of neurons, you must work out all the blame again. One wrong sign, and it learns nonsense without any error message. Nobody does this by hand for a real model."
+explain = """
+PyTorch is a library that finds the slopes for you. You write only the way forwards.
+
+Its basic thing is the tensor: numbers in a list, or in a table, or in several tables, much like an array in numpy. A table of numbers is also called a matrix. The shape of a tensor says how large it is. For a matrix, the first number of the shape counts the rows, and the second counts the columns. Our spoons become a matrix with 5 rows and 1 column: one row for each example, one column for each input.
+
+`nn.Linear(1, 8)` is a row of 8 neurons with 1 input each, still without an activation. Such a row is called a layer. It keeps its weights in one matrix, with one row for each neuron, and its biases in one list. `nn.ReLU()` is the activation from the last lesson. `nn.Linear(8, 1)` makes one answer from the 8 results: it multiplies each by a weight, adds them up and adds a bias. `nn.Sequential` puts them behind each other. That is the same network as before.
+
+The weights are marked as numbers that should learn. A tensor that was worked out from them remembers how. When you call `loss.backward()`, PyTorch goes back along that way and finds the slope of every weight. It puts each slope beside its weight, under the name `grad`. This is backpropagation, without your own arithmetic.
+
+An optimizer makes the corrections. `SGD` is the one you know: weight - rate × slope. The rate is called `lr`, short for learning rate. `Adam` is another one, which adapts the length of the step for each weight. Later lessons use `AdamW`, a close relative of it.
+
+So training is always the same five lines. Work out the answers. Work out the loss. `zero_grad()` throws away the old slopes. `backward()` finds the new ones. `step()` corrects. You will meet these lines again in every later lesson about training, also for language models.
+
+Here all 5 examples go through the network at once, and the loss is their average. With thousands of examples you take only a small group in each round. Such a group is called a batch.
+
+`item()` takes one single number out of a tensor. `torch.no_grad()` says: only answer now, and remember nothing for later. It saves memory. `manual_seed(1)` makes the random start the same each time.
+
+PyTorch takes away the arithmetic, not the thinking. It does not notice wrong data, a rule that does not fit, or a rate that is too large. And it can be silent when two shapes do not match. If the answers are a matrix with 5 rows and 1 column, and the wanted numbers are a plain list of 5, then answers - wanted has 25 numbers: every answer minus every wanted number. The loss is then wrong. Print the shapes when a loss looks strange.
+"""
+picture = ["answers = model(spoons)", "loss", "zero_grad: forget the old slopes", "backward: find the new slopes", "step: correct all weights", "again from the top"]
+change = "Write `torch.optim.Adam(` instead of `torch.optim.SGD(`. Nothing else changes. In round 200, the loss is now already close to 0. But Adam is not always the better one: measure it on your own task."
+[predict]
+question = "You call loss.backward() and then print the first weight. Has it changed?"
+options = ["Yes, backward corrects the weights", "No, only its slope is there now"]
+answer = 1
+why = "backward finds the slopes and puts them beside the weights. The weights change only when the optimizer makes its step."
+[run]
+code = '''
+import torch
+from torch import nn
+
+spoons = torch.tensor([[0.0], [1.0], [2.0], [3.0], [4.0]])       # 5 rows, 1 column
+liked = torch.tensor([[0.0], [1.0], [2.0], [1.0], [0.0]])
+
+torch.manual_seed(1)
+model = nn.Sequential(nn.Linear(1, 8), nn.ReLU(), nn.Linear(8, 1))
+optimizer = torch.optim.SGD(model.parameters(), lr=0.05)          # model.parameters() are all weights and biases
+print("shapes: spoons", list(spoons.shape), "| weights of the first layer", list(model[0].weight.shape))
+
+for number in range(1001):
+    answers = model(spoons)
+    loss = ((answers - liked) ** 2).mean()        # mean() is the average
+    optimizer.zero_grad()
+    loss.backward()
+    optimizer.step()
+    if number == 0:
+        print("slope of one bias:", round(model[2].bias.grad.item(), 2))
+    if number % 200 == 0:                         # every 200th round
+        print(f"round {number}: loss {loss.item():.4f}")    # .4f means: four digits after the point
+
+with torch.no_grad():
+    print("learned:", [round(a, 1) + 0.0 for a in model(spoons).flatten().tolist()])      # + 0.0 turns -0.0 into 0.0
+'''
+[break]
+code = '''
+import torch
+
+km = torch.tensor([1.0, 2.0, 3.0])
+minutes = torch.tensor([5.0, 10.0, 15.0])
+guess = torch.tensor(0.0, requires_grad=True)      # requires_grad: this number should learn
+optimizer = torch.optim.SGD([guess], lr=0.05)
+
+for number in range(20):
+    loss = ((guess * km - minutes) ** 2).mean()
+    loss.backward()
+    optimizer.step()
+print("the right number is 5, and after 20 rounds the guess is", round(guess.item(), 2))
+'''
+expect = "WrongResult"
+shows = "after 20 rounds the guess is 5.82"
+why = "zero_grad() is missing. backward() adds the new slope to the old one instead of replacing it. So each step uses the sum of all slopes so far, and the guess swings to and fro around 5 without settling. In a large network the loss often still falls a little, and that makes this mistake hard to see."
+[exercise]
+task = """
+Write the training loop once, so that it works for any model and any table of examples.
+
+`fit(model, rows, wanted, rate, rounds)` trains the model with SGD. `rows` is a list with one list of numbers for each example. `wanted` is a plain list with one number for each example, and the model gives one answer for each row. The loss is the average of the mistakes, each multiplied by itself. Use all rows in every round. Return a list with the loss of each round as an ordinary number, measured before the correction of that round. With 0 rounds the list is empty.
+
+`guess(model, row)` returns the answer for one row as an ordinary number.
+
+Take care of the shapes: wanted is flat, and the answers of the model are not. The model may still hold old slopes from earlier work, and they must not count.
+"""
+starter = '''
+import torch
+from torch import nn
+
+def fit(model, rows, wanted, rate, rounds):
+    return []
+
+def guess(model, row):
+    return 0.0
+
+# Minutes for a delivery, from kilometres and number of parcels:
+torch.manual_seed(0)
+model = nn.Linear(2, 1)
+losses = fit(model, [[1, 1], [2, 1], [3, 2], [1, 3]], [7, 12, 19, 11], rate=0.05, rounds=2000)
+print(losses[-1:])                # should be very small
+print(guess(model, [4, 2]))       # should be close to 24
+'''
+solution = '''
+import torch
+from torch import nn
+
+def fit(model, rows, wanted, rate, rounds):
+    inputs = torch.tensor(rows, dtype=torch.float32)
+    goal = torch.tensor(wanted, dtype=torch.float32).reshape(-1, 1)      # -1 means: as many rows as needed
+    optimizer = torch.optim.SGD(model.parameters(), lr=rate)
+    losses = []
+    for _ in range(rounds):
+        loss = ((model(inputs) - goal) ** 2).mean()
+        optimizer.zero_grad()
+        loss.backward()
+        optimizer.step()
+        losses.append(loss.item())
+    return losses
+
+def guess(model, row):
+    with torch.no_grad():
+        return model(torch.tensor([row], dtype=torch.float32)).item()
+
+torch.manual_seed(0)
+model = nn.Linear(2, 1)
+losses = fit(model, [[1, 1], [2, 1], [3, 2], [1, 3]], [7, 12, 19, 11], rate=0.05, rounds=2000)
+print(losses[-1:])
+print(guess(model, [4, 2]))
+'''
+tests = '''
+import torch
+from torch import nn
+fit, guess = ns.get("fit"), ns.get("guess")
+assert callable(fit) and callable(guess), "Write both functions, fit and guess."
+
+def line(weights, bias):
+    model = nn.Linear(len(weights), 1)
+    with torch.no_grad():
+        model.weight.copy_(torch.tensor([weights]))
+        model.bias.fill_(bias)
+    return model
+
+def by_hand(weights, bias, rows, wanted, rate, rounds):
+    losses = []
+    for _ in range(rounds):
+        mistakes = [sum(w * x for w, x in zip(weights, row)) + bias - y for row, y in zip(rows, wanted)]
+        losses.append(sum(m * m for m in mistakes) / len(rows))
+        weights = [w - rate * sum(2 * m * row[i] for m, row in zip(mistakes, rows)) / len(rows) for i, w in enumerate(weights)]
+        bias -= rate * sum(2 * m for m in mistakes) / len(rows)
+    return losses
+
+got = guess(line([2.0, 1.0], 0.5), [3, 4])
+assert isinstance(got, float), f"guess should return an ordinary number, but it returned {type(got).__name__}. item() takes it out of the tensor."
+assert abs(got - 10.5) < 1e-4, f"With the weights 2 and 1 and the bias 0.5, the answer for [3, 4] is 10.5, but guess gave {got}."
+
+ROWS, WANTED = [[1, 1], [2, 1], [3, 2], [1, 3]], [7, 12, 19, 11]
+assert list(fit(line([1.0, 1.0], 0.0), ROWS, WANTED, 0.05, 0)) == [], "With 0 rounds, fit should return an empty list."
+model = line([1.0, 1.0], 0.0)
+losses, right = fit(model, ROWS, WANTED, 0.02, 4), by_hand([1.0, 1.0], 0.0, ROWS, WANTED, 0.02, 4)
+assert isinstance(losses, list) and len(losses) == 4, f"4 rounds should give a list of 4 losses, but fit returned {losses!r}."
+assert all(isinstance(x, float) for x in losses), "The losses should be ordinary numbers. item() takes a number out of a tensor."
+assert abs(losses[0] - right[0]) < 0.01, f"Before any correction, the loss is {round(right[0], 2)}, but the first one in your list is {round(losses[0], 2)}. Measure before you correct, and compare the shape of the answers with the shape of wanted."
+assert abs(losses[1] - right[1]) < 0.01, f"After one correction the loss should be {round(right[1], 2)}, but it is {round(losses[1], 2)}."
+assert all(abs(a - b) < 0.01 for a, b in zip(losses, right)), f"The losses should be {[round(x, 2) for x in right]}, but they are {[round(x, 2) for x in losses]}. Do old slopes still count?"
+
+model = line([1.0, 1.0], 0.0)
+(model(torch.tensor([[50.0, 50.0]])) * 100).sum().backward()
+losses = fit(model, ROWS, WANTED, 0.02, 4)
+assert all(abs(a - b) < 0.01 for a, b in zip(losses, right)), "The model still held slopes from earlier work, and they counted. Throw them away before the first backward()."
+
+torch.manual_seed(1)
+model = nn.Sequential(nn.Linear(1, 8), nn.ReLU(), nn.Linear(8, 1))
+fit(model, [[0], [1], [2], [3], [4]], [0, 1, 2, 1, 0], 0.05, 1500)
+answers = [guess(model, [x]) for x in range(5)]
+assert all(abs(a - b) < 0.1 for a, b in zip(answers, [0, 1, 2, 1, 0])), f"After training, the tea answers should be close to [0, 1, 2, 1, 0], but they are {[round(a, 2) for a in answers]}."
+'''
+hints = ["Turn both lists into tensors with dtype=torch.float32 before the loop. Then the loop has the same five lines as the example.", "The answers have one column. Give wanted one column too, with reshape(-1, 1). Call zero_grad() before backward(), not only after step().", "In the loop: loss, zero_grad, backward, step, and then losses.append(loss.item()). In guess, put the row inside one more list, so that it is a table with one row."]
+[[recall]]
+q = "Who does what: backward(), step(), zero_grad()?"
+a = "backward finds the slopes, step corrects the weights with them, and zero_grad throws the old slopes away."
+[[recall]]
+q = "What does PyTorch do for you, and what not?"
+a = "It works out all slopes. It does not notice wrong data, a bad learning rate, or most mistakes in your thinking."
+[[recall]]
+q = "Your loss looks strange, but there is no error. What do you print first?"
+a = "The shapes of the answers and of the wanted numbers. If they differ, every answer may be compared with every wanted number."

@@ -1,0 +1,174 @@
+id = "s4-08"
+stage = 4
+title = "Doing it only once"
+needs = "nothing"
+terms = ["idempotent", "idempotency key"]
+problem = "The payment goes through, and then the connection drops before the answer arrives. Your program sees an error and tries again. Did the customer pay once or twice?"
+explain = """
+An action is idempotent when doing it twice has the same effect as doing it once. "Set status to paid" is. "Subtract 900" is not.
+
+Networks lose answers, graphs repeat steps and customers press buttons twice. So assume that everything can happen again.
+
+The usual cure is an idempotency key: a name for this one action, such as `refund-7`. It is the same on every try. The receiver remembers the keys it has seen and returns the first result again. Many payment services accept such a key.
+
+Make the key from the thing itself, not from the time or a random number. Otherwise every try looks new.
+
+If you keep your own record, there is always a small gap. The program can stop after the payment and before the record is written. No local record can close that gap. So also send the key to the other side, and let both remember.
+"""
+picture = ["key: refund-7", "seen before?", "no: do it, remember | yes: same result again"]
+change = "Use the keys refund-7 and refund-8. These are two different actions, so both happen."
+[predict]
+question = "Each try makes a new random key. The first try worked, but its answer was lost. What does the second try do?"
+options = ["It is recognised as a repeat", "It pays again"]
+answer = 1
+why = "A new key means a new action. The key must be the same for every try."
+[run]
+code = '''
+class PaymentService:            # stands in for another company's system
+    def __init__(self):
+        self.done = {}
+        self.balance = 10000
+
+    def pay(self, key, amount):
+        if key in self.done:
+            return self.done[key]           # a repeat: nothing moves
+        self.balance -= amount
+        self.done[key] = f"receipt for {amount}"
+        return self.done[key]
+
+service = PaymentService()
+print(service.pay("refund-7", 900))
+print(service.pay("refund-7", 900))      # the first answer was lost, so we try again
+print("balance:", service.balance)
+'''
+[break]
+code = '''
+import uuid
+
+done = set()
+paid = []
+
+def pay(amount):
+    key = str(uuid.uuid4())      # a new random key on every call
+    if key not in done:
+        done.add(key)
+        paid.append(amount)
+
+pay(900)
+pay(900)      # the same refund, tried again
+print("paid:", paid)
+'''
+expect = "WrongResult"
+shows = "paid: [900, 900]"
+why = "There is a key and a check, but the key is new each time, so nothing is ever recognised."
+[exercise]
+task = """
+Write a class Once. `Once(path)` keeps its record in a SQLite file, so that it survives a restart.
+
+`run(key, details, action)` works like this. If key is new, call `action(key)`, save its result, and return it. If key is finished with the same details, return the saved result without calling action. If key was used with other details, raise a ValueError and call nothing.
+
+If action raises an error, let it go upwards. The key stays open: the next run with the same details calls action again, but other details still raise a ValueError.
+
+details is a dictionary, and the order of its labels does not matter. The result is anything that JSON can hold, including None.
+
+With `sqlite3.connect(path)` you open the file, `db.execute(sql, values)` runs a command, and `db.commit()` saves. The starter has the table.
+
+A table is a list of rows with the same labels. Each ? is filled with the next value, and `(key,)` is a tuple with one value. `fetchone()` gives the row as a tuple, here (details, finished, result), or None when there is no such key.
+"""
+starter = '''
+import json
+import sqlite3
+
+class Once:
+    def __init__(self, path):
+        self.db = sqlite3.connect(path)
+        self.db.execute("CREATE TABLE IF NOT EXISTS actions (key TEXT PRIMARY KEY, details TEXT, finished INTEGER, result TEXT)")
+        self.db.commit()
+
+    def run(self, key, details, action):
+        return action(key)
+
+# Useful commands:
+#   self.db.execute("SELECT details, finished, result FROM actions WHERE key = ?", (key,)).fetchone()
+#   self.db.execute("INSERT INTO actions VALUES (?, ?, 0, NULL)", (key, text))
+#   self.db.execute("UPDATE actions SET finished = 1, result = ? WHERE key = ?", (text, key))
+'''
+solution = '''
+import json
+import sqlite3
+
+class Once:
+    """Remembers finished actions by key, also after a restart."""
+
+    def __init__(self, path):
+        self.db = sqlite3.connect(path)
+        self.db.execute("CREATE TABLE IF NOT EXISTS actions (key TEXT PRIMARY KEY, details TEXT, finished INTEGER, result TEXT)")
+        self.db.commit()
+
+    def run(self, key, details, action):
+        text = json.dumps(details, sort_keys=True)
+        row = self.db.execute("SELECT details, finished, result FROM actions WHERE key = ?", (key,)).fetchone()
+        if row is None:
+            self.db.execute("INSERT INTO actions VALUES (?, ?, 0, NULL)", (key, text))
+            self.db.commit()
+        else:
+            saved, finished, result = row
+            if saved != text:
+                raise ValueError(f"{key} was used with other details")
+            if finished:
+                return json.loads(result)
+        answer = action(key)
+        self.db.execute("UPDATE actions SET finished = 1, result = ? WHERE key = ?", (json.dumps(answer), key))
+        self.db.commit()
+        return answer
+'''
+tests = '''
+Once = ns["Once"]
+calls = []
+def act(result):
+    def go(key):
+        calls.append(key)
+        if isinstance(result, Exception):
+            raise result
+        return result
+    return go
+def refused(o, key, details):
+    before = len(calls)
+    try:
+        o.run(key, details, act("bad"))
+    except ValueError:
+        return len(calls) == before
+    return False
+o = Once("a.db")
+got = o.run("r-7", {"amount": 900, "to": "asha"}, act({"receipt": 1}))
+assert got == {"receipt": 1}, f"A new key should return the action's result, {{'receipt': 1}}. It returned {got!r}."
+assert calls == ["r-7"], f"The action should be called once and receive the key. The calls were {calls}."
+for details, about in [({"amount": 900, "to": "asha"}, "The same key and details"), ({"to": "asha", "amount": 900}, "The same key and details, only with the labels in another order,")]:
+    try:
+        got = o.run("r-7", details, act("again"))
+    except ValueError as e:
+        raise AssertionError(f"{about} should return the saved result, but it stopped with {type(e).__name__}: {e}")
+    assert len(calls) == 1, f"{about} should return the saved result without a call, but the action was called again."
+    assert got == {"receipt": 1}, f"{about} should return the saved result, the dictionary {{'receipt': 1}}. It returned {got!r}."
+assert refused(o, "r-7", {"amount": 5000, "to": "asha"}), "The same key with other details should raise a ValueError and call nothing."
+again = Once("a.db")
+assert again.run("r-7", {"amount": 900, "to": "asha"}, act("x")) == {"receipt": 1} and len(calls) == 1, "After a restart, the finished action was done again."
+assert o.run("n", {}, act(None)) is None and o.run("n", {}, act("x")) is None and calls.count("n") == 1, f"A result of None is a finished result too: both runs should return None, with one call of the action. There were {calls.count('n')} calls."
+try:
+    o.run("e", {"a": 1}, act(ConnectionError("lost")))
+except ConnectionError:
+    pass
+else:
+    raise AssertionError("An error from the action should go upwards.")
+assert refused(Once("a.db"), "e", {"a": 2}), "After a failure, the key should still refuse other details, also after a restart."
+assert Once("a.db").run("e", {"a": 1}, act("ok")) == "ok", "After a failure, the same key and details should be tried again."
+assert o.run("e", {"a": 1}, act("x")) == "ok" and calls.count("e") == 2, "Once it has worked, the result should be saved."
+assert Once("b.db").run("r-7", {"z": 1}, act(5)) == 5, "Another file should have its own record."
+'''
+hints = ["Turn details into text with json.dumps(details, sort_keys=True), so that the order does not matter.", "There are four cases: new, other details, finished, and still open. Read the row first and handle them in that order.", "Save the key and details before you call the action, and commit. Save the result after it. An error in between leaves the key open by itself."]
+[[recall]]
+q = "What makes an action idempotent?"
+a = "Doing it twice has the same effect as doing it once."
+[[recall]]
+q = "Why must the key not be random for each try?"
+a = "Every try would look like a new action, so a repeat is never recognised."

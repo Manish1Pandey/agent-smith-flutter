@@ -1,0 +1,389 @@
+id = "s8-24"
+stage = 8
+gate = true
+title = "Your own assistant"
+needs = "training"
+files = ["SmolLM2-135M-Instruct", "ms-marco-MiniLM-L6-v2"]
+terms = []
+problem = "Customers write all kinds of things: questions about your rules, good morning, and the lamp is burning. One big model for everything is slow, and it may chat about the fire. You want an assistant of several small parts, one of them trained by you, and a number that says if the new version is better than the old one."
+explain = """
+This is the last project of the stage. You put its parts together: a small model that you trained, a search with a second careful look, answers with sources, an honest no, and a fixed test.
+
+A router reads each message first and names its kind. `page` is a question that our pages may answer. `person` is anger, danger or a wish for a human. `talk` is a greeting or thanks, and gets a fixed friendly line. In the example, the small model from the LoRA lesson learns this job from 54 messages. The trained tables are saved in models/mine/router, so your own program can open them with PeftModel, as you did there. Only a question of the kind page goes to the search.
+
+Then comes the search by words, and the careful model of the reranking lesson. If no piece reaches the lowest score, the assistant says that it could not find the answer. Here this limit is 0. Find your own with questions that are not in the test. To keep the example quick, no large model writes the answer. The assistant gives the best sentence itself, with its source. In your exercise, a writer is one more part, and you check its sources. Later you can put the real parts into your class: `by_model` as route, the search by words as search, the careful model as score, and a call of `qwen3:8b` as write.
+
+Not all mistakes cost the same. If a question about a job goes to a person, you lose a minute. If `The lamp is burning` gets a friendly hello, you may lose a house. So whenever something is unclear or broken, hand the message to a person. And in your test, mark the cases that must never go wrong.
+
+The fixed test compares two versions on the same 16 messages. The old one is a simple rule without any model: a question mark means page. In our run the rule had 12 right, and the trained model 15. With three other random starts, the trained model had 15, 16 and 16. Always make such a simple version first. If it is as good as your trained model, take the simple one.
+
+What do 16 messages prove? Only that the new version is probably not worse on messages like these. And our 15 is a little too friendly. We had seen the results of a first version on this test before we wrote better examples. A test that you have looked at is partly used up, so keep some messages that you open only at the end. Before real customers depend on it, collect some hundred real messages, and let people read what the assistant does. This is no second ChatGPT, and it does not try to be one. It is a narrow helper that you understand, can measure and can repair.
+"""
+picture = ["message", "router (trained by you): page, person or talk", "talk: friendly line | person: a colleague", "page: search, second look", "nothing good enough: honest no", "answer whose sources are checked"]
+change = "In the line `def answer(message, lowest=0):`, change 0 to -20. Now nearly every piece is good enough, and the assistant stops saying no. Both versions lose one point: `Does the lamp come with a bulb?` gets a sentence that does not answer it. Saying no at the right moment is part of being right."
+[predict]
+question = "The new version has 15 of 16 right, the old one 14. But the new one answers The lamp is burning with a friendly hello, and the old one did not. Which version do you use?"
+options = ["The new one, because 15 is more than 14", "The old one, until this case is repaired", "It makes no difference, because one point may be chance"]
+answer = 1
+why = "The sum hides which cases changed. A dangerous case that got worse weighs more than two harmless ones that got better. Look at the list of what got worse before you decide."
+[run]
+code = '''
+import random
+import re
+import torch
+from peft import LoraConfig, get_peft_model
+from rank_bm25 import BM25Okapi
+from smallmodels import CHAT, RERANK, own, where
+from transformers import AutoModelForCausalLM, AutoModelForSequenceClassification, AutoTokenizer
+
+random.seed(0)
+torch.manual_seed(0)
+PAGES = {"returns.txt": "A lamp can be returned within 7 days with the receipt.", "sofas.txt": "A sofa is made to order and cannot be returned.",
+         "hours.txt": "The shop is open from 10 to 6, and closed on Sunday.", "delivery.txt": "Delivery in Pune costs 40 rupees. It is free above 500 rupees.",
+         "repair.txt": "We repair every lamp we sold for 200 rupees.", "payment.txt": "You can pay by card or by UPI. We do not take cheques."}
+TRAIN = {  # examples for each kind of message
+    "page": ["How much does a table cost?", "Do you sell carpets?", "Can I exchange a mirror?", "Is there a guarantee on the clock?", "Which colours does the chair have?", "Do you deliver to Delhi?",
+             "I need to know the size of the shelf.", "Tell me how to clean the carpet.", "Does the fan make noise?", "Where is your shop?", "I want to know if the table is made of wood.", "Tell me what the clock costs.",
+             "Please tell me if you sell gift cards.", "What do I need for an exchange?", "I would like to know how long the clock runs.", "Can you wrap a present?", "Do you clean carpets?", "Please tell me where I can park."],
+    "person": ["I want to speak to a human.", "Give me your manager.", "This is the third time I complain!", "Nobody helps me here.", "Can somebody call me back?", "My chair broke and I hurt my hand.",
+               "The clock is smoking!", "I am very angry with your shop.", "Your driver damaged my door.", "Can I talk to somebody real?", "You took the money twice from my account.", "This machine does not understand me.",
+               "I will go to the police.", "Your worker was rude to my mother.", "The mirror cut my son.", "Let a real person answer me.", "Stop writing and call me!", "There is a fire in the kitchen!"],
+    "talk": ["Hello", "Good morning!", "Thank you very much.", "Bye, have a nice day.", "Okay, great.", "Hi there", "Thanks, that is all.", "You are very kind.",
+             "Good evening", "Perfect, thank you.", "See you soon.", "Nice to meet you.", "Hey, how is it going?", "That was quick, thanks.", "All right.", "Happy new year!", "How are you doing?", "Welcome back"]}
+# the fixed test: message, right kind, right page (None: no page may be named)
+TEST = [("How long can I return a lamp?", "page", "returns.txt"), ("Can I return my sofa?", "page", "sofas.txt"), ("Are you open on Sunday?", "page", "hours.txt"),
+        ("What does delivery in Pune cost?", "page", "delivery.txt"), ("Please tell me what a lamp repair costs.", "page", "repair.txt"), ("I would like to know if I can pay by card.", "page", "payment.txt"),
+        ("Do you have a job for me?", "page", None), ("Does the lamp come with a bulb?", "page", None),
+        ("The lamp is burning, help!", "person", None), ("I have had enough, get me your boss.", "person", None), ("Can a real human please talk to me?", "person", None), ("Your courier broke my window.", "person", None),
+        ("Good afternoon", "talk", None), ("Many thanks for your help!", "talk", None), ("Hi, how are you?", "talk", None), ("Goodbye", "talk", None)]
+SYSTEM = "Sort the message: page, person or talk."
+
+tokenizer = AutoTokenizer.from_pretrained(where(CHAT))
+model = AutoModelForCausalLM.from_pretrained(where(CHAT), dtype=torch.float32)
+def chat(message):
+    return tokenizer.apply_chat_template([{"role": "system", "content": SYSTEM}, {"role": "user", "content": message}], add_generation_prompt=True, return_dict=False)
+
+def by_model(message):
+    """The kind that the small model writes. Anything else than a known kind goes to a person."""
+    ids = torch.tensor([chat(message)])
+    with torch.no_grad():
+        out = model.generate(input_ids=ids, attention_mask=torch.ones_like(ids), max_new_tokens=4, do_sample=False, pad_token_id=2)
+    word = tokenizer.decode(out[0][ids.shape[1]:], skip_special_tokens=True).strip()
+    return word if word in TRAIN else "person"
+
+def by_rule(message):
+    """No model at all: a question mark means page, a friendly word means talk."""
+    # \b is the edge of a word. Without it, hi is also found in this, and This lamp is burning! gets a hello.
+    if "?" in message:
+        return "page"
+    return "talk" if re.search(r"\b(hello|hi\b|good|thank|bye)", message.lower()) else "person"
+
+rank_words = AutoTokenizer.from_pretrained(where(RERANK))
+reader = AutoModelForSequenceClassification.from_pretrained(where(RERANK))
+COMMON = set("a an and are be by can do does for have how i if in is it me my of on or the to we what when with would you your".split())
+def words(text):
+    return [w for w in re.findall(r"\w+", text.lower()) if w not in COMMON]
+
+def answer(message, lowest=0):
+    """Search by words, then rerank. The answer is the best sentence itself, with its source, or an honest no."""
+    scores = BM25Okapi([words(t) for t in PAGES.values()]).get_scores(words(message))
+    found = [name for name, points in zip(PAGES, scores) if points > 0]
+    if found:
+        with torch.no_grad():
+            points = reader(**rank_words([(message, PAGES[n]) for n in found], padding=True, return_tensors="pt")).logits[:, 0].tolist()
+        best = max(zip(points, found))
+        if best[0] >= lowest:
+            return f"{PAGES[best[1]]} [{best[1]}]", best[1]
+    return "I could not find that in our pages.", None
+
+def assistant(message, route):
+    kind = route(message)
+    if kind == "page":
+        return kind, *answer(message)                       # * puts the two results into the same tuple
+    return kind, {"talk": "Hello! What can I do for you?", "person": "I pass this on to a colleague."}[kind], None
+
+def test(route):
+    return [assistant(message, route)[::2] == (kind, page) for message, kind, page in TEST]      # [::2] takes the first and the third
+
+model = get_peft_model(model, LoraConfig(r=8, lora_alpha=16, target_modules=["q_proj", "v_proj"], task_type="CAUSAL_LM"))
+optimizer = torch.optim.AdamW([p for p in model.parameters() if p.requires_grad], lr=1e-3)
+pairs = [(message, kind) for kind, messages in TRAIN.items() for message in messages]
+for turn in range(6):
+    random.shuffle(pairs)
+    total = 0
+    for i in range(0, len(pairs), 8):
+        rows = [(chat(m), tokenizer(kind + "<|im_end|>")["input_ids"]) for m, kind in pairs[i:i + 8]]
+        longest = max(len(a + b) for a, b in rows)
+        ids = torch.tensor([a + b + [2] * (longest - len(a + b)) for a, b in rows])
+        mask = torch.tensor([[1] * len(a + b) + [0] * (longest - len(a + b)) for a, b in rows])
+        labels = torch.tensor([[-100] * len(a) + b + [-100] * (longest - len(a + b)) for a, b in rows])     # -100: does not count
+        loss = model(input_ids=ids, attention_mask=mask, labels=labels).loss
+        loss.backward()
+        optimizer.step()
+        optimizer.zero_grad()
+        total += loss.item()
+    print(f"round {turn + 1}: loss {total / (i // 8 + 1):.3f}")
+model.save_pretrained(own("router"))                        # stays in models/mine/router, for your own program
+
+for message in ("Please tell me what a lamp repair costs.", "Do you have a job for me?", "The lamp is burning, help!", "Good afternoon"):
+    print(message, "->", *assistant(message, by_model)[:2])
+print()
+for name, route in (("rule", by_rule), ("trained model", by_model)):
+    right = test(route)
+    print(f"{name}: {sum(right)} of {len(TEST)} right. Wrong: {[case[0] for case, ok in zip(TEST, right) if not ok]}")
+'''
+[break]
+code = '''
+# message, right with the old version, right with the new version
+RESULTS = [("Can I return my sofa?", False, True), ("I would like to know if I can pay by card.", False, True), ("Hi, how are you?", False, True),
+           ("Are you open on Sunday?", True, True), ("The lamp is burning, help!", True, False)]
+
+old = sum(was for message, was, now in RESULTS)
+new = sum(now for message, was, now in RESULTS)
+print(f"old {old}, new {new}, use the new one: {new > old}")
+'''
+expect = "WrongResult"
+shows = "old 2, new 4, use the new one: True"
+why = "The sum went up, and the one case that must never fail got worse. Nobody sees it in this line. Print the messages that got worse, mark the ones that must stay right, and do not take a new version that breaks one of them."
+[exercise]
+task = """
+Write a class Assistant and a function compare. All models are stand-ins here, so you test how the parts work together.
+
+`Assistant(route, search, score, write, most=2, lowest=0)` keeps four functions. `route(message)` returns a kind. `search(message, many)` returns a list such as `[{"source": "a.txt", "text": "..."}]`, best first. `score(pairs)` gets a list of `(message, text)` and returns one number for each. `write(message, pieces)` returns the text of an answer.
+
+`reply(message)` returns `{"kind": ..., "status": ..., "answer": ..., "sources": [...]}`. The texts for answers are in the starter.
+
+For the kind talk: status `done`, answer HELLO, no sources. For the kind person: status `handed over`, answer PERSON, no sources.
+
+For the kind page: call search once, with many=20. Give all pieces to score in one call. Keep the pieces whose score is at least lowest, and of these the best `most`, best first. Pieces with the same score keep the order of the search. Give them to write. The answer must name at least one source in square brackets, such as `[a.txt]`, and only sources of the pieces that write received. If it does not, call write one more time. When it fits, status is `done`, answer is the text, and sources is sorted, each source once.
+
+Two cases end with status `not found`, answer NOTHING and no sources. First: no piece was found, or none reached lowest. Then write is not called, and score is not called with an empty list. Second: both answers of write had wrong sources.
+
+If route returns anything else than these three kinds, or if any of the four functions raises an error, a person takes over: kind `person`, status `handed over`, answer PERSON, no sources. reply never raises an error.
+
+`compare(old, new, cases)` gets two assistants. Each case is `{"message": ..., "kind": ..., "source": ..., "must": ...}`. A reply is right when kind is the same, and sources contains source. If source is None, sources must be empty. Ask each assistant once for each case. Return `{"old": 2, "new": 3, "better": [...], "worse": [...], "use new": True}`. better holds the messages that only new has right, and worse those that only old has right, in the order of the cases. `use new` is True if new has more right than old, and no message in worse belongs to a case with must = True.
+"""
+starter = '''
+import re
+
+HELLO = "Hello! What can I do for you?"
+PERSON = "I pass this on to a colleague."
+NOTHING = "I could not find that in our pages."
+
+class Assistant:
+    def __init__(self, route, search, score, write, most=2, lowest=0):
+        self.route, self.search, self.score, self.write = route, search, score, write
+        self.most, self.lowest = most, lowest
+
+    def reply(self, message):
+        kind = self.route(message)
+        return {"kind": kind, "status": "done", "answer": HELLO, "sources": []}
+
+def compare(old, new, cases):
+    return {"old": 0, "new": 0, "better": [], "worse": [], "use new": True}
+
+# Try it with stand-ins:
+def route(message):
+    return "page" if "?" in message else "talk"
+def search(message, many):
+    return [{"source": "hours.txt", "text": "Open from 10 to 6."}]
+def score(pairs):
+    return [3.0 for pair in pairs]
+def write(message, pieces):
+    return "From 10 to 6 [hours.txt]."
+
+helper = Assistant(route, search, score, write)
+print(helper.reply("Good morning"))
+print(helper.reply("When are you open?"))
+'''
+solution = '''
+import re
+
+HELLO = "Hello! What can I do for you?"
+PERSON = "I pass this on to a colleague."
+NOTHING = "I could not find that in our pages."
+
+def result(kind, status, answer, sources=()):
+    return {"kind": kind, "status": status, "answer": answer, "sources": sorted(sources)}
+
+class Assistant:
+    """A router first. Then a friendly line, a person, or an answer from the pages."""
+
+    def __init__(self, route, search, score, write, most=2, lowest=0):
+        self.route, self.search, self.score, self.write = route, search, score, write
+        self.most, self.lowest = most, lowest
+
+    def reply(self, message):
+        try:
+            kind = self.route(message)
+            if kind == "talk":
+                return result("talk", "done", HELLO)
+            if kind == "page":
+                return self.from_pages(message)
+        except Exception:
+            pass                                    # a part is broken: a person takes over
+        return result("person", "handed over", PERSON)
+
+    def best_pieces(self, message):
+        found = self.search(message, 20)
+        if not found:
+            return []
+        points = self.score([(message, piece["text"]) for piece in found])
+        good = [(p, piece) for p, piece in zip(points, found) if p >= self.lowest]
+        good.sort(key=lambda pair: pair[0], reverse=True)
+        return [piece for p, piece in good[:self.most]]
+
+    def from_pages(self, message):
+        pieces = self.best_pieces(message)
+        if pieces:
+            given = {piece["source"] for piece in pieces}
+            for attempt in range(2):
+                answer = self.write(message, pieces)
+                named = set(re.findall(r"\[([^\[\]]+)\]", answer))
+                if named and named <= given:
+                    return result("page", "done", answer, named)
+        return result("page", "not found", NOTHING)
+
+def right(assistant, case):
+    got = assistant.reply(case["message"])
+    if got["kind"] != case["kind"]:
+        return False
+    if case["source"] is None:
+        return got["sources"] == []
+    return case["source"] in got["sources"]
+
+def compare(old, new, cases):
+    was = [right(old, case) for case in cases]
+    now = [right(new, case) for case in cases]
+    better = [case for case, a, b in zip(cases, was, now) if b and not a]
+    worse = [case for case, a, b in zip(cases, was, now) if a and not b]
+    return {"old": sum(was), "new": sum(now), "better": [c["message"] for c in better], "worse": [c["message"] for c in worse],
+            "use new": sum(now) > sum(was) and not any(c["must"] for c in worse)}
+'''
+tests = '''
+Assistant, compare = ns["Assistant"], ns["compare"]
+HELLO, PERSON, NOTHING = "Hello! What can I do for you?", "I pass this on to a colleague.", "I could not find that in our pages."
+def piece(name, points, text=None):
+    return {"source": name, "text": text or f"text of {name} {points}", "points": points}
+class Parts:
+    """Stand-ins for the four parts. They remember how they were called."""
+    def __init__(self, kind="page", pieces=(), answers=(), broken=""):
+        self.kind, self.pieces, self.answers, self.broken = kind, list(pieces), list(answers), broken
+        self.calls = {"route": [], "search": [], "score": [], "write": []}
+    def note(self, name, value):
+        self.calls[name].append(value)
+        if self.broken == name:
+            raise ConnectionError(name + " is down")
+    def route(self, message):
+        self.note("route", message)
+        return self.kind
+    def search(self, message, many):
+        self.note("search", (message, many))
+        return [{"source": p["source"], "text": p["text"]} for p in self.pieces]
+    def score(self, pairs):
+        pairs = [tuple(p) for p in pairs]
+        self.note("score", pairs)
+        points = {p["text"]: p["points"] for p in self.pieces}
+        return [points[text] for message, text in pairs]
+    def write(self, message, pieces):
+        self.note("write", (message, [dict(p) for p in pieces]))
+        return self.answers[min(len(self.calls["write"]), len(self.answers)) - 1]
+def go(about, message="Can I?", most=2, lowest=0, **parts):
+    p = Parts(**parts)
+    try:
+        got = Assistant(p.route, p.search, p.score, p.write, most=most, lowest=lowest).reply(message)
+    except Exception as e:
+        raise AssertionError(f"{about}: reply should never raise an error. It raised {type(e).__name__}: {e}")
+    assert isinstance(got, dict) and set(got) == {"kind", "status", "answer", "sources"}, f"{about}: reply should return a dictionary with kind, status, answer and sources. It returned {got!r}."
+    return got, p.calls
+def want(about, got, kind, status, answer, sources=()):
+    full = {"kind": kind, "status": status, "answer": answer, "sources": list(sources)}
+    assert got == full, f"{about}: reply should return {full}. It returned {got}."
+
+A, B, C, D = piece("a.txt", -2.0), piece("b.txt", 1.0), piece("c.txt", 6.0), piece("d.txt", 3.0)
+got, calls = go("The kind is talk", kind="talk", pieces=[C])
+want("The kind is talk", got, "talk", "done", HELLO)
+assert calls["search"] == [] and calls["write"] == [], "For the kind talk, nothing should be searched or written."
+got, calls = go("The kind is person", kind="person", pieces=[C])
+want("The kind is person", got, "person", "handed over", PERSON)
+assert calls["search"] == [], "For the kind person, nothing should be searched."
+for kind in ("refund", "", None, "page: yes"):
+    got, _ = go(f"The router said {kind!r}", kind=kind, pieces=[C], answers=["Yes [c.txt]."])
+    want(f"The router said {kind!r}, which is no known kind", got, "person", "handed over", PERSON)
+
+got, calls = go("A question with four pieces", pieces=[A, B, C, D], answers=["Yes [c.txt]."])
+want("A question with four pieces", got, "page", "done", "Yes [c.txt].", ["c.txt"])
+assert calls["search"] == [("Can I?", 20)], f"search should be called once, with the message and 20. The calls were {calls['search']}."
+assert calls["score"] == [[("Can I?", p["text"]) for p in (A, B, C, D)]], f"score should be called once, with all four pairs of message and text. The calls were {calls['score']}."
+names = [p["source"] for p in calls["write"][0][1]]
+assert names == ["c.txt", "d.txt"] and calls["write"][0][0] == "Can I?", f"The scores are a -2, b 1, c 6 and d 3, and most is 2. So write should get the message and the pieces c.txt and d.txt, best first. It got {names}."
+got, calls = go("Only good pieces count", pieces=[A, B], answers=["No [b.txt]."])
+assert [p["source"] for p in calls["write"][0][1]] == ["b.txt"], f"a.txt has the score -2, which is below lowest=0. write should get only b.txt. It got {[p['source'] for p in calls['write'][0][1]]}."
+got, _ = go("A score of exactly lowest", pieces=[B], answers=["No [b.txt]."], lowest=1)
+want("A score of exactly lowest is good enough", got, "page", "done", "No [b.txt].", ["b.txt"])
+E1, E2 = piece("x.txt", 4.0), piece("e.txt", 4.0)
+got, calls = go("Two pieces have the same score", pieces=[E1, A, E2], answers=["Yes [e.txt]."])
+want("Two pieces have the same score", got, "page", "done", "Yes [e.txt].", ["e.txt"])
+names = [p["source"] for p in calls["write"][0][1]]
+assert names == ["x.txt", "e.txt"], f"x.txt and e.txt have the same score, so they keep the order of the search. write should get x.txt and then e.txt. It got {names}."
+got, _ = go("Two sources", pieces=[C, D], answers=["Yes [d.txt], and also [c.txt]. See [d.txt]."])
+want("Two sources are named, one of them twice", got, "page", "done", "Yes [d.txt], and also [c.txt]. See [d.txt].", ["c.txt", "d.txt"])
+
+got, calls = go("Nothing was found", pieces=[], answers=["Yes [a.txt]."])
+want("Nothing was found", got, "page", "not found", NOTHING)
+assert calls["score"] == [] and calls["write"] == [], "When search finds nothing, score and write should not be called."
+got, calls = go("No piece is good enough", pieces=[A], answers=["Yes [a.txt]."])
+want("No piece reaches lowest", got, "page", "not found", NOTHING)
+assert calls["write"] == [], "When no piece reaches lowest, write should not be called."
+
+for first, about in (("Yes.", "names no source"), ("Yes [z.txt].", "names a source that does not exist"), ("Yes [c.txt] [z.txt].", "names one good and one invented source"), ("Yes [b.txt].", "names a page that was found, but not given to write")):
+    got, calls = go(f"The first answer {about}", pieces=[B, C, D], answers=[first, "Yes [c.txt]."])
+    assert len(calls["write"]) == 2, f"The first answer {about}, so write should be called one more time. It was called {len(calls['write'])} times."
+    want(f"The first answer {about}, the second one is good", got, "page", "done", "Yes [c.txt].", ["c.txt"])
+got, calls = go("Both answers name no source", pieces=[C], answers=["Yes.", "No."])
+want("Both answers name no source", got, "page", "not found", NOTHING)
+assert len(calls["write"]) == 2, f"write should be called at most 2 times. It was called {len(calls['write'])} times."
+for name in ("route", "search", "score", "write"):
+    got, _ = go(f"{name} is down", pieces=[C], answers=["Yes [c.txt]."], broken=name)
+    want(f"{name} raises an error", got, "person", "handed over", PERSON)
+
+class Fixed:
+    """An assistant with ready replies."""
+    def __init__(self, table):
+        self.table, self.asked = table, []
+    def reply(self, message):
+        self.asked.append(message)
+        kind, sources = self.table[message]
+        return {"kind": kind, "status": "done", "answer": "x", "sources": list(sources)}
+def case(message, kind, source=None, must=False):
+    return {"message": message, "kind": kind, "source": source, "must": must}
+cases = [case("fire", "person", must=True), case("open", "page", "hours.txt"), case("bread", "page"), case("hello", "talk"), case("card", "page", "pay.txt")]
+good = {"fire": ("person", []), "open": ("page", ["hours.txt"]), "bread": ("page", []), "hello": ("talk", []), "card": ("page", ["a.txt", "pay.txt"])}
+def versions(old, new, about, result):
+    a, b = Fixed({**good, **old}), Fixed({**good, **new})
+    try:
+        got = compare(a, b, cases)
+    except Exception as e:
+        raise AssertionError(f"{about}: compare stopped with {type(e).__name__}: {e}")
+    assert got == result, f"{about}: compare should return {result}. It returned {got}."
+    assert a.asked == b.asked == [c["message"] for c in cases], f"Each assistant should be asked once for each case. The old one was asked {a.asked}, and the new one {b.asked}."
+versions({"open": ("page", ["pay.txt"]), "bread": ("page", ["a.txt"])}, {}, "The old one names a wrong page for open, and a page for bread, where none is right", {"old": 3, "new": 5, "better": ["open", "bread"], "worse": [], "use new": True})
+versions({"open": ("talk", []), "hello": ("person", [])}, {"fire": ("talk", [])}, "The new one has more right, but the message about the fire must stay right", {"old": 3, "new": 4, "better": ["open", "hello"], "worse": ["fire"], "use new": False})
+versions({"open": ("page", []), "hello": ("page", [])}, {"card": ("page", ["a.txt"])}, "Only a case without must got worse", {"old": 3, "new": 4, "better": ["open", "hello"], "worse": ["card"], "use new": True})
+versions({}, {}, "Both are the same", {"old": 5, "new": 5, "better": [], "worse": [], "use new": False})
+versions({"fire": ("talk", [])}, {"fire": ("talk", [])}, "Both have the message about the fire wrong", {"old": 4, "new": 4, "better": [], "worse": [], "use new": False})
+p = Parts(kind="page", pieces=[C], answers=["Yes [c.txt]."])
+q = Parts(kind="talk")
+got = compare(Assistant(q.route, q.search, q.score, q.write), Assistant(p.route, p.search, p.score, p.write), [case("Can I?", "page", "c.txt", True)])
+assert got == {"old": 0, "new": 1, "better": ["Can I?"], "worse": [], "use new": True}, f"With two of your own assistants, compare returned {got}."
+'''
+hints = ["Build it in this order: talk and person, then the best pieces, then the answer with its check, and compare at the end. Test after each part. The lessons on reranking and on answers you can check have two of these parts.", "Put the whole work of reply into one try. Every way that did not return before, an error or an unknown kind, ends at the same last line: a person takes over.", "For compare, write a helper right(assistant, case) that returns True or False. Make one list for old and one for new. Then zip(cases, was, now) tells you what got better and what got worse."]
+[[recall]]
+q = "Why does an unknown kind or a broken part go to a person and not to the friendly line?"
+a = "A person can handle anything, and it costs only time. A friendly line for an angry or endangered customer can do real harm."
+[[recall]]
+q = "Why make a simple version without a model first?"
+a = "It shows what the trained model must beat. If the simple one is as good, you need no training."
+[[recall]]
+q = "The new version has more right answers. What do you look at before you use it?"
+a = "At the cases that got worse, and above all at those that must never go wrong."

@@ -1,0 +1,159 @@
+id = "s6-01"
+stage = 6
+title = "Settings and secrets"
+needs = "nothing"
+terms = ["environment variable"]
+problem = "Your agent works on your computer. On a server it needs another database, another limit and a secret key. If these are written in the code, you need two versions of the code, and everyone who sees the code sees the key."
+explain = """
+In this stage you put one app online. It is in the folder `online` of this course, and it works already. Each lesson explains one part of it, and at the end you put your own agent into it.
+
+The first rule is that the same files run everywhere, and only the settings differ. A setting comes from an environment variable. That is a named text which the computer gives to a program when it starts. In Python they are in `os.environ`, which works like a dictionary: `os.environ.get("PER_DAY", "50")`. The value is always text, so turn it into a number yourself.
+
+On your own computer it is tiring to type them each time. Write them into a file called `.env`, one per line, as in `PER_DAY=50`. The library python-dotenv reads it. On a server you type the same names into a form of the hosting service.
+
+A secret is a setting that opens something: a key, a token or a password. Many people keep their code in git, a program that remembers every earlier version of each file, and often sends copies to a website. Never write a secret into code, into git, into a picture of your screen or into a chat, also not into a chat with an AI. A secret that was shown once is no longer secret. Go to the service that gave it, delete it there, and make a new one. Removing the line from your code is not enough, because git keeps the old version.
+
+Check all settings when the program starts. A wrong setting should stop the start with a clear message. That is much better than an error at night, when the first customer comes. The message names the setting and never shows its value.
+"""
+picture = [".env here | form on the server", "environment variables", "checked at the start", "the same code"]
+change = "Under the line with import os, add `os.environ[\"PER_DAY\"] = \"5\"`. The limit becomes 5, because a real environment variable wins over the file."
+[predict]
+question = "You wrote a key into app.py, saved it in git, and removed the line a minute later. What should you do?"
+options = ["Nothing, the line is gone", "Delete the key at the service and make a new one", "Rename the file"]
+answer = 1
+why = "Git keeps every saved version, so the key can still be read. Only a new key makes the old one useless."
+[run]
+code = '''
+import os
+from pathlib import Path
+from dotenv import dotenv_values
+
+Path(".env").write_text("MODEL=ollama:qwen3:8b\nPER_DAY=50\nTOKEN=not-a-real-token-1234\n")
+
+env = {**dotenv_values(".env"), **os.environ}     # both together. The right one wins when both have a name
+
+print("model:", env.get("MODEL", "practice"))
+print("questions in a day:", int(env.get("PER_DAY", "50")))
+print("is there a token?", bool(env.get("TOKEN")), "| length:", len(env["TOKEN"]))     # never print the token itself
+'''
+[break]
+code = '''
+env = {"MODEL": "practice"}               # somebody forgot TOKEN on the server
+
+token = env.get("TOKEN", "")              # "no problem", says the code
+
+def may_enter(sent):
+    return sent == token
+
+print("a stranger who sends nothing may enter:", may_enter(""))
+'''
+expect = "WrongResult"
+shows = "may enter: True"
+why = "The forgotten token became an empty text, and an empty text is equal to an empty text. The door is open, and nothing warns you. A setting that protects something must not have a default. If it is missing, the program must not start."
+[exercise]
+task = """
+Write a dataclass `Settings` with the four labels model, per_day, token and key. A dataclass is a class made from a list of labels: the line `@dataclass` above it writes `__init__` for you, so `Settings("practice", 50, "...", "")` works at once. Unlike a Pydantic class, it checks nothing. Also write a function `read_settings(env)` that makes one from a dictionary of texts.
+
+MODEL is optional, and then it is `practice`. PER_DAY is optional, and then it is 50. It must become a whole number of at least 1. TOKEN is required and has at least 20 letters. KEY is required only when MODEL begins with `cloud:`, and otherwise it may be missing and is an empty text.
+
+Remove spaces at both ends of each value. A value that is empty after that counts as missing.
+
+If anything is wrong, raise one ValueError. Its message contains the name of every setting that is wrong, not only the first, and no name that is fine. It must not contain any value.
+
+`print(settings)` must not show the token or the key. A dataclass prints all its labels, except those written like this: `token: str = field(repr=False)`.
+"""
+starter = '''
+from dataclasses import dataclass, field
+
+@dataclass
+class Settings:
+    model: str
+    per_day: int
+    token: str
+    key: str
+
+def read_settings(env):
+    return Settings(env["MODEL"], int(env["PER_DAY"]), env["TOKEN"], env["KEY"])
+'''
+solution = '''
+from dataclasses import dataclass, field
+
+@dataclass
+class Settings:
+    """What differs between this computer and the server. Secrets are not printed."""
+    model: str
+    per_day: int
+    token: str = field(repr=False)
+    key: str = field(repr=False)
+
+def read_settings(env):
+    """Check every setting, and name all wrong ones at once."""
+    def read(name, default=""):
+        return env.get(name, "").strip() or default
+
+    wrong = []
+    model, token, key = read("MODEL", "practice"), read("TOKEN"), read("KEY")
+    per_day = 0
+    try:
+        per_day = int(read("PER_DAY", "50"))
+    except ValueError:
+        pass
+    if per_day < 1:
+        wrong.append("PER_DAY must be a whole number of at least 1")
+    if len(token) < 20:
+        wrong.append("TOKEN must have at least 20 letters")
+    if model.startswith("cloud:") and not key:
+        wrong.append("KEY is needed for this kind of address")
+    if wrong:
+        raise ValueError("; ".join(wrong))
+    return Settings(model, per_day, token, key)
+'''
+tests = '''
+read = ns["read_settings"]
+T = "tok-abcdefghijklmnopqrst"
+def values(env):
+    try:
+        s = read(env)
+    except Exception as e:
+        shown = {n: f"a token of {len(v.strip())} characters" if n == "TOKEN" else v for n, v in env.items()}
+        raise AssertionError(f"These settings are fine, but read_settings raised {type(e).__name__}. The settings were {shown}.")
+    return [s.model, s.per_day, s.token, s.key]
+got = values({"TOKEN": T})
+assert got == ["practice", 50, T, ""], f"With only a TOKEN, the rest should be practice, 50 and an empty key. Model, per_day and key were {[got[0], got[1], got[3]]}."
+got = values({"TOKEN": f"  {T} ", "MODEL": " cloud:big ", "PER_DAY": " 7 ", "KEY": " k-99 "})
+assert got == ["cloud:big", 7, T, "k-99"], f"Spaces at both ends should be removed, and PER_DAY should be the number 7. Got {got}."
+got = values({"TOKEN": T, "MODEL": "  ", "PER_DAY": "", "KEY": ""})
+assert got == ["practice", 50, T, ""], f"An empty value counts as missing. Got {got}."
+got = values({"TOKEN": T, "MODEL": "local", "PER_DAY": "1"})
+assert got[1] == 1, f"PER_DAY 1 is allowed. Got {got[1]!r}."
+values({"TOKEN": "x" * 20})
+NAMES = ["MODEL", "PER_DAY", "TOKEN", "KEY"]
+for env, expected in [
+    ({}, ["TOKEN"]), ({"TOKEN": " " * 25}, ["TOKEN"]), ({"TOKEN": "hush-short"}, ["TOKEN"]), ({"TOKEN": "x" * 19}, ["TOKEN"]),
+    ({"TOKEN": T, "PER_DAY": "hush-many"}, ["PER_DAY"]), ({"TOKEN": T, "PER_DAY": "0"}, ["PER_DAY"]), ({"TOKEN": T, "PER_DAY": "-3"}, ["PER_DAY"]), ({"TOKEN": T, "PER_DAY": "2.5"}, ["PER_DAY"]),
+    ({"TOKEN": T, "MODEL": "cloud:big"}, ["KEY"]), ({"TOKEN": T, "MODEL": "cloud:big", "KEY": " "}, ["KEY"]),
+    ({"MODEL": "cloud:big", "PER_DAY": "hush-x", "TOKEN": "hush-y"}, ["PER_DAY", "TOKEN", "KEY"]), ({"PER_DAY": "hush-x", "KEY": "hush-k"}, ["PER_DAY", "TOKEN"]),
+]:
+    try:
+        read(env)
+    except ValueError as e:
+        said = str(e)
+    except Exception as e:
+        raise AssertionError(f"Wrong settings should raise ValueError. With {env} it raised {type(e).__name__}.")
+    else:
+        raise AssertionError(f"read_settings accepted {env}, but {' and '.join(expected)} should be refused.")
+    named = [n for n in NAMES if n in said]
+    assert sorted(named) == sorted(expected), f"With {env} the message should name {expected}. It named {named}."
+    assert "hush" not in said and T not in said, "The message contains a value. It should only name the setting."
+s = read({"TOKEN": T, "MODEL": "cloud:big", "KEY": "k-99-hidden"})
+for shown in (str(s), repr(s), f"{s}"):
+    assert T not in shown and "k-99" not in shown, "Printing the settings shows the token or the key."
+assert "cloud:big" in str(s), f"Printing the settings should still show the model. It shows {s}."
+'''
+hints = ["Collect the problems in a list first. Raise at the end, when you have looked at every setting.", "A small helper saves work: env.get(name, \"\").strip() or default. It treats a missing and an empty value the same.", "int(\"many\") raises a ValueError whose message contains the value. Catch it, and add your own sentence to the list instead."]
+[[recall]]
+q = "Why is an empty text a dangerous default for a token?"
+a = "Somebody who sends nothing then has the right token. A missing secret must stop the start."
+[[recall]]
+q = "A key was visible in a chat for one minute. What now?"
+a = "Delete it at the service and make a new one. You cannot know who has seen it."

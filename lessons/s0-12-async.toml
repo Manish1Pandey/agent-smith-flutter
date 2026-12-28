@@ -1,0 +1,106 @@
+id = "s0-12"
+stage = 0
+title = "Waiting without wasting time"
+needs = "nothing"
+terms = ["async", "await"]
+problem = "Asking an AI model a question can take two seconds, and almost all of that is waiting. Ten questions, one after another, take twenty seconds."
+explain = """
+Think of a cook with three pots. They do not stare at the first pot until it boils. They start all three, and turn to whichever is ready.
+
+`async def` makes a job that can pause. `await` marks the place where it waits, so other jobs may continue. `asyncio.gather(...)` starts several together and returns all the answers in the order you asked. `asyncio.run(...)` starts the whole thing.
+
+If you forget `await`, you do not get the answer. You get the job itself, and it has not run.
+
+When the jobs are in a list, write `asyncio.gather(*jobs)`. The star hands over each job in the list separately.
+
+This only saves waiting time. It does not make heavy calculation faster, because there is still one cook.
+"""
+picture = ["start three questions", "all wait together", "three answers after one wait"]
+change = "Ask for five questions instead of three. The time stays nearly the same."
+[predict]
+question = "Three questions each wait 0.3 seconds and start together. About how long does it take?"
+options = ["0.3 seconds", "0.9 seconds"]
+answer = 0
+why = "They wait at the same time, so the total is about as long as the slowest one."
+[run]
+code = '''
+import asyncio
+import time
+
+async def ask(question: str) -> str:
+    await asyncio.sleep(0.3)   # stands in for waiting on a model
+    return f"answer to {question}"
+
+async def main():
+    started = time.perf_counter()
+    answers = await asyncio.gather(ask("A"), ask("B"), ask("C"))
+    print(answers)
+    print(f"{time.perf_counter() - started:.1f} seconds")   # .1f shows one digit after the point
+
+asyncio.run(main())
+'''
+[break]
+code = '''
+import asyncio
+
+async def price():
+    return 100
+
+async def main():
+    print(price() + 50)
+
+asyncio.run(main())
+'''
+expect = "TypeError"
+why = "Without await, price() is only a job that has not started. You cannot add 50 to that. Write await price()."
+[exercise]
+task = "Write an async function called ask_all(ask, questions). It calls ask once for each question, all at the same time, and returns the answers as a list in the same order."
+starter = '''
+import asyncio
+
+async def ask_all(ask, questions):
+    answers = []
+    for question in questions:
+        answers.append(await ask(question))   # one at a time: too slow
+    return answers
+'''
+solution = '''
+import asyncio
+
+async def ask_all(ask, questions):
+    """Ask every question at the same time and keep the order."""
+    jobs = []
+    for question in questions:
+        jobs.append(ask(question))
+    return list(await asyncio.gather(*jobs))
+'''
+tests = '''
+import asyncio
+running = most = 0
+async def ask(q):
+    global running, most
+    running += 1
+    most = max(most, running)
+    await asyncio.sleep(0.05 if q == "a" else 0.01)
+    running -= 1
+    return q.upper()
+try:
+    got = asyncio.run(ns["ask_all"](ask, ["a", "b", "c"]))
+except TypeError as e:
+    end = e.__traceback__
+    while end.tb_next:
+        end = end.tb_next
+    place = end.tb_frame.f_code      # only an error inside gather itself is about what gather got
+    if "unhashable type: 'list'" not in str(e) or (place.co_name, place.co_filename) != ("gather", asyncio.tasks.__file__):
+        raise
+    raise AssertionError(f"ask_all stopped with TypeError: {e}. gather got a whole list as one single thing. It needs each job as a value of its own.")
+assert got == ["A", "B", "C"], f"ask_all returned {got!r}."
+assert most == 3, f"Only {most} question was waiting at a time. Start them all before you wait."
+'''
+hints = ["First collect the jobs without await, then wait for all of them once.", "ask(question) without await gives you a job that is ready to start. Put each one in a list.", "asyncio.gather(*jobs) starts the whole list. Put await before it."]
+[[recall]]
+q = "What kind of work does async make faster?"
+a = "Work that mostly waits, such as asking a model. It does not speed up calculation."
+[[recall]]
+q = "What happens if you forget await?"
+a = "You get a job that has not run, instead of its answer."

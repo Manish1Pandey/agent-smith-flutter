@@ -1,0 +1,157 @@
+id = "s3-04"
+stage = 3
+title = "Choosing the way"
+needs = "nothing"
+terms = ["conditional edge", "router"]
+problem = "A refund of 200 rupees can be paid at once. One of 20000 needs a manager. A plain edge always goes to the same place."
+explain = """
+A conditional edge asks a function where to go. Such a function is called a router. It reads the state and returns the name of the next step.
+
+`plan.add_conditional_edges("check", choose, ["pay", "manager"])` means: after check, ask choose, and these are the places it may name. Always give that list. It lets LangGraph draw the graph correctly, and a wrong name is noticed.
+
+A router only decides. It cannot change the state. If you want to keep the reason, let a node write it before the router reads it.
+
+Decide with code when the rule is clear, such as an amount. Use a model for the decision only when the input is free text. Even then, let the model fill in a value and let code choose the way.
+"""
+picture = ["check", "small: pay | large: manager", "END"]
+change = "Set the amount to exactly 1000. Then decide which side it should be on, and make the code say so."
+[predict]
+question = "The router returns {\"way\": \"large\"} instead of a name. What does LangGraph do with it?"
+options = ["It saves way in the state", "It fails, because that is not the name of a step"]
+answer = 1
+why = "A router returns a place, not a change. Only nodes change the state."
+[run]
+code = '''
+from typing import TypedDict
+from langgraph.graph import StateGraph, START, END
+
+class Refund(TypedDict):
+    amount: int
+    result: str
+
+def check(state: Refund):
+    return {"result": "checked"}
+
+def pay(state: Refund):
+    return {"result": f"paid {state['amount']}"}
+
+def manager(state: Refund):
+    return {"result": "waiting for a manager"}
+
+def choose(state: Refund):
+    if state["amount"] <= 1000:
+        return "pay"
+    return "manager"
+
+plan = StateGraph(Refund)
+plan.add_node("check", check)
+plan.add_node("pay", pay)
+plan.add_node("manager", manager)
+plan.add_edge(START, "check")
+plan.add_conditional_edges("check", choose, ["pay", "manager"])
+plan.add_edge("pay", END)
+plan.add_edge("manager", END)
+graph = plan.compile()
+print(graph.invoke({"amount": 200})["result"])
+print(graph.invoke({"amount": 20000})["result"])
+'''
+[break]
+code = '''
+from typing import TypedDict
+from langgraph.graph import StateGraph, START, END
+
+class Refund(TypedDict):
+    amount: int
+
+def check(state: Refund):
+    return {}
+
+def choose(state: Refund):
+    return "payment"
+
+plan = StateGraph(Refund)
+plan.add_node("check", check)
+plan.add_node("pay", check)
+plan.add_edge(START, "check")
+plan.add_conditional_edges("check", choose, ["pay", END])
+plan.compile().invoke({"amount": 5})
+'''
+expect = "KeyError"
+why = "The router said payment, but the allowed names are pay and END. compile() cannot catch this, because the router runs only when there is real input. Test every way."
+[exercise]
+task = """
+Build a graph called graph for refund requests. The state has amount (whole number), days (whole number) and result (text).
+
+Go to `refuse` when amount is 0 or less, or days is more than 30. Otherwise go to `pay` when amount is at most 1000, and to `manager` when it is more.
+
+refuse sets result to `refused`, pay sets it to `paid`, and manager sets it to `asked manager`. After any of the three, go to a last step called `tell`, which puts `Customer told: ` in front of result.
+
+Choose the way straight from START: START can be used as the first value of add_conditional_edges.
+"""
+starter = '''
+from typing import TypedDict
+from langgraph.graph import StateGraph, START, END
+
+class Refund(TypedDict):
+    amount: int
+    days: int
+    result: str
+'''
+solution = '''
+from typing import TypedDict
+from langgraph.graph import StateGraph, START, END
+
+class Refund(TypedDict):
+    amount: int
+    days: int
+    result: str
+
+def choose(state: Refund):
+    if state["amount"] <= 0 or state["days"] > 30:
+        return "refuse"
+    if state["amount"] <= 1000:
+        return "pay"
+    return "manager"
+
+def refuse(state: Refund):
+    return {"result": "refused"}
+
+def pay(state: Refund):
+    return {"result": "paid"}
+
+def manager(state: Refund):
+    return {"result": "asked manager"}
+
+def tell(state: Refund):
+    return {"result": "Customer told: " + state["result"]}
+
+plan = StateGraph(Refund)
+plan.add_node("refuse", refuse)
+plan.add_node("pay", pay)
+plan.add_node("manager", manager)
+plan.add_node("tell", tell)
+plan.add_conditional_edges(START, choose, ["refuse", "pay", "manager"])
+plan.add_edge("refuse", "tell")
+plan.add_edge("pay", "tell")
+plan.add_edge("manager", "tell")
+plan.add_edge("tell", END)
+graph = plan.compile()
+'''
+tests = '''
+graph = ns.get("graph")
+assert graph is not None, "There is no compiled graph called graph yet."
+assert hasattr(graph, "stream"), f"graph should be a compiled graph, but it is of the type {type(graph).__name__}."
+cases = [(200, 5, "pay", "paid"), (1000, 30, "pay", "paid"), (1001, 30, "manager", "asked manager"), (200, 31, "refuse", "refused"), (5000, 31, "refuse", "refused"), (0, 1, "refuse", "refused"), (-5, 1, "refuse", "refused")]
+for amount, days, step, want in cases:
+    walked = [name for part in graph.stream({"amount": amount, "days": days}, stream_mode="updates") for name in part]
+    assert walked == [step, "tell"], f"For amount {amount} and {days} days the steps should be {step}, tell. They were {walked}."
+    got = graph.invoke({"amount": amount, "days": days})["result"]
+    assert got == "Customer told: " + want, f"For amount {amount} and {days} days the result should be {'Customer told: ' + want!r}, but it was {got!r}."
+'''
+hints = ["Write the router first, and check the refusals before anything else.", "The router returns one of three names. Each of those steps has a plain edge to tell.", "plan.add_conditional_edges(START, choose, [the three names]) replaces the usual first edge."]
+[[recall]]
+q = "What does a router return?"
+a = "The name of the next step. It cannot change the state."
+[[recall]]
+q = "When should code choose the way instead of a model?"
+a = "When the rule is clear, such as an amount or a date."

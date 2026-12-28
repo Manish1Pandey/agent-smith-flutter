@@ -1,0 +1,197 @@
+id = "s8-04"
+stage = 8
+title = "Learned or memorised?"
+needs = "nothing"
+terms = ["overfitting", "validation data", "test data", "early stopping"]
+problem = "Your model makes almost no mistakes on its examples. You show it to a friend, she tries a new case, and the answer is bad. Did the model learn how things work, or did it only remember what it had seen?"
+explain = """
+Think of a pupil who has the exam of last year with all its answers. If the teacher asks the same questions again, a perfect result tells you nothing. Only new questions show what the pupil understood.
+
+A network with many weights can do the same as this pupil. Real examples always hold some chance. One person likes very sweet tea, another one was in a bad mood. At first the network learns what most examples share. Later it bends itself around every single point, chance included. It gets better on the examples and worse on everything else. This is called overfitting.
+
+So split your examples into three parts before you begin. From the training data the model learns. With the validation data you only measure, again and again, while it learns. It helps you to decide: how long to train, how large the network should be, which rate to use. The test data stays closed until all decisions are made. Then you measure once. Our program opens it for two models, only to show you the difference. In your own work, measure just the model that you chose.
+
+Why is validation not enough? Because you choose with it. If you try fifty settings and keep the one with the best validation result, a part of that result is luck. In the example, the chosen model gets 0.14 on the validation data and 0.20 on the test data. The test data did not take part in the choosing, so its number is more honest. If you look at it and then change something, it is used up, and you need new test data.
+
+Look at two losses in the example, not at one. The training loss keeps falling. The validation loss falls at first and later rises. The place where it is lowest is the moment to stop. Stopping there is called early stopping. In practice you save a copy of the weights at each new best round. When there has been no new best for a while, you stop and take that copy back.
+
+What helps more than stopping is more data of good quality. With many different examples, chance cancels out, and memorising gets hard.
+
+A good test number has a limit too. It holds only for cases like those in your data. If all your tea drinkers came from one town, the test says nothing about another town. And if a copy of a training example sits in the test data, the test is partly a memory test. A later lesson of this stage shows how to split without such leaks.
+"""
+picture = ["all examples, split first", "training data: the weights learn from it", "validation data: when to stop?", "test data: opened once, at the end"]
+change = "Set PEOPLE to 200. Now the validation loss stays about the same from round 50 to the end, and the last model is as good as the best one. The network is the same. Only the number of examples changed. The loss does not come down to 0, because nobody can guess the chance in an answer."
+[predict]
+question = "The network has thousands of weights and learns from only 12 people. You train it for 1000 rounds. What happens to the loss on people it never saw?"
+options = ["It falls together with the training loss, all the way", "It falls first and rises later", "It does not change, because these people are not used for training"]
+answer = 1
+why = "At first the network learns what is true for most people, and that helps with new ones. Later it learns the chance in its 12 examples, and that hurts."
+[run]
+code = '''
+import copy
+import torch
+from torch import nn
+
+def ask(people, seed):
+    """Made-up answers of people: 2 spoons are best, but each person differs a little by chance."""
+    chance = torch.Generator().manual_seed(seed)
+    spoons = torch.rand(people, 1, generator=chance) * 4          # rand: any number from 0 to 1. generator: where the chance comes from
+    liked = 2 - (spoons - 2).abs() + 0.4 * torch.randn(people, 1, generator=chance)     # abs() removes the minus sign. randn: chance, mostly between -1 and 1
+    return spoons, liked
+
+PEOPLE = 12
+training, validation, test = ask(PEOPLE, 5), ask(50, 100), ask(50, 200)
+
+torch.manual_seed(0)
+model = nn.Sequential(nn.Linear(1, 64), nn.ReLU(), nn.Linear(64, 64), nn.ReLU(), nn.Linear(64, 1))
+optimizer = torch.optim.Adam(model.parameters(), lr=0.01)
+print("weights and biases:", sum(p.numel() for p in model.parameters()))      # numel() counts the numbers in a tensor
+
+def loss_on(data):
+    spoons, liked = data
+    return ((model(spoons) - liked) ** 2).mean()
+
+best = None
+for number in range(1001):
+    with torch.no_grad():
+        now = loss_on(validation).item()
+    if best is None or now < best[1]:
+        best = (number, now, copy.deepcopy(model.state_dict()))       # state_dict() holds all weights, deepcopy makes a real copy
+    loss = loss_on(training)
+    if number in (0, 20, 50, 100, 200, 500, 1000):
+        print(f"round {number:4}: training {loss.item():.2f}  validation {now:.2f}")
+    optimizer.zero_grad()
+    loss.backward()
+    optimizer.step()
+
+with torch.no_grad():
+    print(f"test, model of the last round: {loss_on(test).item():.2f}")
+    model.load_state_dict(best[2])
+    print(f"test, model of round {best[0]}: {loss_on(test).item():.2f}")
+'''
+[break]
+code = '''
+import torch
+from torch import nn
+
+model = nn.Linear(1, 1)
+with torch.no_grad():
+    model.weight.fill_(5.0)              # fill_ writes a number into the tensor. The best round: the weight is 5
+    best = model.state_dict()            # keep it for later
+    model.weight.fill_(99.0)             # training goes on and gets worse
+    model.load_state_dict(best)          # back to the best one
+print("the weight is", model.weight.item())
+'''
+expect = "WrongResult"
+shows = "the weight is 99.0"
+why = "state_dict() does not copy the numbers. It gives you the same tensors that the model goes on changing, so best changed as well. Nothing warns you: you believe that you use the best round, and you use the last one. copy.deepcopy(model.state_dict()) makes a real copy."
+[exercise]
+task = """
+Write early stopping once, so that it fits any training: `train(model, one_round, check, patience, most)`.
+
+`one_round()` trains the model for one round. `check()` returns the validation loss as a number. Both are functions that you get and call.
+
+Call check once before any training. This is round 0, and the best so far. Then repeat: one round, then one check. If the loss is smaller than the best so far, it is the new best. An equal loss is not better. Stop as soon as `patience` rounds behind each other brought no new best, or after `most` rounds in total. Then do not call one_round or check again.
+
+At the end, the model must have the weights of the best round. Return the number of that round and its loss, as `(round, loss)`.
+"""
+starter = '''
+import copy
+import torch
+from torch import nn
+
+def train(model, one_round, check, patience, most):
+    return 0, check()
+
+# A pretended training: each round adds 1 to the weight, and the losses are fixed.
+model = nn.Linear(1, 1, bias=False)
+with torch.no_grad():
+    model.weight.fill_(0.0)
+losses = iter([9.0, 5.0, 3.0, 4.0, 6.0, 1.0])       # next(losses) gives one after the other
+
+def one_round():
+    with torch.no_grad():
+        model.weight.add_(1.0)
+
+print(train(model, one_round, lambda: next(losses), patience=2, most=5))      # lambda: a function in one line. Should be (2, 3.0)
+print(model.weight.item())                                                    # should be 2.0
+'''
+solution = '''
+import copy
+import torch
+from torch import nn
+
+def train(model, one_round, check, patience, most):
+    best_round, best_loss = 0, check()
+    best = copy.deepcopy(model.state_dict())
+    for number in range(1, most + 1):
+        if number - best_round > patience:
+            break
+        one_round()
+        loss = check()
+        if loss < best_loss:
+            best_round, best_loss = number, loss
+            best = copy.deepcopy(model.state_dict())
+    model.load_state_dict(best)
+    return best_round, best_loss
+
+model = nn.Linear(1, 1, bias=False)
+with torch.no_grad():
+    model.weight.fill_(0.0)
+losses = iter([9.0, 5.0, 3.0, 4.0, 6.0, 1.0])
+
+def one_round():
+    with torch.no_grad():
+        model.weight.add_(1.0)
+
+print(train(model, one_round, lambda: next(losses), patience=2, most=5))
+print(model.weight.item())
+'''
+tests = '''
+import torch
+from torch import nn
+train = ns.get("train")
+assert callable(train), "There is no function called train."
+
+def check_it(losses, patience, most, best_round, rounds, words):
+    model = nn.Sequential(nn.Linear(1, 2), nn.ReLU(), nn.Linear(2, 1))
+    with torch.no_grad():
+        for p in model.parameters():
+            p.fill_(0.0)
+    done, seen = [], []
+    def one_round():
+        assert len(done) < most, f"{words}: at most {most} rounds are allowed, but one more was started."
+        assert len(seen) == len(done) + 1, f"{words}: call check once before the first round, and once after each round."
+        done.append(1)
+        with torch.no_grad():
+            for p in model.parameters():
+                p.add_(1.0)
+    def check():
+        assert len(seen) == len(done), f"{words}: check was called {len(seen) + 1} times after {len(done)} rounds. Call it once before the first round, and once after each round."
+        seen.append(losses[len(seen)])
+        return seen[-1]
+    result = train(model, one_round, check, patience, most)
+    assert isinstance(result, (tuple, list)) and tuple(result) == (best_round, losses[best_round]), f"{words}: with the losses {losses[:most + 1]} and patience {patience}, train should return {(best_round, losses[best_round])}, but it returned {result!r}."
+    assert len(done) == rounds, f"{words}: with the losses {losses[:most + 1]} and patience {patience}, there should be {rounds} rounds, but there were {len(done)}."
+    left = {p.item() for tensor in model.parameters() for p in tensor.flatten()}
+    assert left == {float(best_round)}, f"{words}: the model should have the weights of round {best_round}, but it has those of round {sorted(left)}. Did you keep a real copy, and put it back?"
+
+check_it([9.0, 5.0, 3.0, 4.0, 6.0, 1.0], 2, 5, 2, 4, "The example")
+check_it([5.0, 6.0, 4.0, 6.0, 3.0, 6.0, 7.0, 2.0], 2, 7, 4, 6, "Bad rounds count only when they are behind each other")
+check_it([5.0, 4.0, 3.0, 2.0, 1.0], 3, 3, 3, 3, "The limit for all rounds")
+check_it([1.0, 2.0, 3.0, 4.0, 5.0], 3, 10, 0, 3, "Training only makes it worse")
+check_it([5.0, 4.0, 4.0, 4.0, 1.0], 2, 4, 1, 3, "An equal loss is not better")
+check_it([5.0, 2.0, 4.0, 3.0, 1.0], 2, 4, 1, 3, "Smaller than the round before, but not smaller than the best")
+check_it([5.0, 6.0, 1.0], 1, 2, 0, 1, "Patience of one round")
+check_it([5.0, 1.0], 2, 0, 0, 0, "No rounds allowed")
+'''
+hints = ["Keep three things for the best round: its number, its loss and a real copy of the weights. Fill them from round 0, before the loop.", "In the loop: one_round(), then check(). When the loss is smaller than the best, renew all three things. Compare the present round number with the best one to know how long nothing got better.", "Stop when number - best_round reaches patience. After the loop, use model.load_state_dict(best), where best was made with copy.deepcopy(model.state_dict())."]
+[[recall]]
+q = "The training loss falls and the validation loss rises. What is happening?"
+a = "Overfitting. The model now learns the chance in its examples, and gets worse on new cases."
+[[recall]]
+q = "Why do you need test data when you already have validation data?"
+a = "You choose with the validation data, so its best result is partly luck. The test data took no part in any choice."
+[[recall]]
+q = "A model has a very good test result. When can it still fail?"
+a = "When real cases differ from those in the data, or when copies of training examples were in the test data."

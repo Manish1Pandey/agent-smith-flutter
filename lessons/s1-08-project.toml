@@ -1,0 +1,242 @@
+id = "s1-08"
+stage = 1
+gate = true
+title = "Message sorter"
+needs = "scripted"
+terms = []
+problem = "A shop gets 300 messages a day. Refunds must go to one team and delivery questions to another. A model can sort them, but one strange reply must not stop the other 299, and nobody's message may be lost."
+explain = """
+This project joins the whole stage: messages, facts, fixed shapes and mistakes. Passing it opens the LangChain stage.
+
+`Literal["refund", "delivery", "other"]` is a type hint that allows only those exact values. In a Pydantic class, anything else is refused.
+
+A model call can fail in many ways: no network, a timeout, a full server. Around that one line, `except Exception:` is right, because it catches every ordinary error. Keep only the model call inside that try, so you do not hide your own mistakes.
+
+Sort each message in a call of its own. Then the text of one customer cannot affect the answer for another, and one failed call costs only one message.
+
+A failure is safe when nothing is lost, nothing false is claimed, and a person can see what needs attention. So if the sorter cannot decide, a person should look at the message. A wrong guess hides the problem, and a crash stops everyone else's messages.
+"""
+picture = ["message", "model replies in JSON", "fits: use it | never fits: send to a person"]
+change = "Change the kind in the scripted reply to angry. Pydantic refuses it, because it is not one of the allowed kinds."
+[predict]
+question = "The model cannot sort message 5 of 300. What is the safest result?"
+options = ["Stop, so someone notices", "Guess refund", "Mark it for a person and continue"]
+answer = 2
+why = "The message is not lost, no wrong claim is made, and the other 295 are still handled."
+[run]
+code = '''
+from typing import Literal
+from pydantic import BaseModel
+from scripted import ScriptedModel
+
+class Sorted(BaseModel):
+    kind: Literal["refund", "delivery", "other"]
+    reason: str
+
+model = ScriptedModel(replies=['{"kind": "refund", "reason": "asks for money back"}'])
+reply = model.invoke("Sort this: I want my money back")
+print(Sorted.model_validate_json(reply.content))
+'''
+[break]
+code = '''
+from typing import Literal
+from pydantic import BaseModel
+
+class Sorted(BaseModel):
+    kind: Literal["refund", "delivery", "other"]
+
+Sorted(kind="Refund")
+'''
+expect = "ValidationError"
+why = "Refund with a capital R is not on the list. Tell the model the exact words to use, and be ready for it to forget."
+[exercise]
+task = """
+Write `sort_all(model, texts)`. It returns a list of dictionaries in the same order as texts, one for each, such as `{"text": "...", "kind": "refund", "by": "model"}`.
+
+The model must reply with JSON that has a kind: `refund`, `delivery` or `other`. The first call for each text must name all three kinds in its messages and include the text.
+
+Give each text at most 2 calls. If neither reply fits, or the model call itself fails, use kind `other` and by `person`. A failed call counts as one of the two.
+
+Text that is empty or only spaces gets kind `other` and by `person` without any call. Each text is sorted alone: its messages must not contain another customer's text.
+"""
+starter = '''
+from typing import Literal
+from pydantic import BaseModel, ValidationError
+
+def sort_all(model, texts):
+    results = []
+    return results
+'''
+solution = '''
+from typing import Literal
+from pydantic import BaseModel, ValidationError
+
+class Sorted(BaseModel):
+    kind: Literal["refund", "delivery", "other"]
+
+RULES = 'Sort the message. Reply only with JSON like {"kind": "refund"}. kind is refund, delivery or other.'
+
+def sort_one(model, text):
+    if not text.strip():
+        return "other", "person"   # two values at once
+    messages = [("system", RULES), ("human", text)]
+    for _ in range(2):
+        try:
+            reply = model.invoke(messages)
+        except Exception:
+            continue               # go on with the next try
+        try:
+            return Sorted.model_validate_json(reply.content).kind, "model"
+        except ValidationError as error:
+            messages = messages + [reply, ("human", f"That did not fit: {error}")]
+    return "other", "person"
+
+def sort_all(model, texts):
+    """Sort every text, and send what cannot be sorted to a person."""
+    results = []
+    for text in texts:
+        kind, by = sort_one(model, text)
+        results.append({"text": text, "kind": kind, "by": by})
+    return results
+'''
+tests = '''
+from scripted import ScriptedModel
+job = ns["sort_all"]
+good = '{"kind": "%s"}'
+model = ScriptedModel(replies=[good % "refund"] * 4)
+job(model, ["   ", ""])
+assert not model.seen, f"Text that is empty or only spaces should not go to the model. For two such texts the model was called {len(model.seen)} times."
+model = ScriptedModel(replies=[good % "refund", "hmm", good % "delivery", good % "Refund", "no", good % "other"])
+texts = ["money back", "where is it", "   ", "purple", "thanks"]
+got = job(model, texts)
+want = [("money back", "refund", "model"), ("where is it", "delivery", "model"), ("   ", "other", "person"), ("purple", "other", "person"), ("thanks", "other", "model")]
+assert len(got) == 5, f"5 texts went in, but {len(got)} results came out."
+replied = {"where is it": " The first reply for it is 'hmm', and a second call gives the kind 'delivery'.", "purple": " The first reply for it has the kind 'Refund' with a capital letter, and the second is 'no'. Neither fits, and there should be no third call."}
+for g, (text, kind, by) in zip(got, want):
+    assert g == {"text": text, "kind": kind, "by": by}, f"For {text!r} the result should be { {'text': text, 'kind': kind, 'by': by} }, but it was {g}.{replied.get(text, '')}"
+assert len(model.seen) == 6, f"This should take 6 model calls, but it took {len(model.seen)}."
+first = " ".join(str(m.content) for m in model.seen[0])
+assert all(k in first for k in ("refund", "delivery", "other")) and "money back" in first, "The first call should name all three kinds and include the text."
+assert "money back" not in " ".join(str(m.content) for m in model.seen[1]), "One customer's text was sent along with another's."
+
+class Flaky:
+    calls = 0
+    def invoke(self, messages, *a, **k):
+        Flaky.calls += 1
+        if Flaky.calls in (1, 3, 4):
+            raise ConnectionError("model is down")
+        return ScriptedModel(replies=[good % "refund"]).invoke("x")
+try:
+    got = job(Flaky(), ["a", "b", "c"])
+except ConnectionError:
+    raise AssertionError("One failed model call stopped the whole job.")
+assert [(g["kind"], g["by"]) for g in got] == [("refund", "model"), ("other", "person"), ("refund", "model")], f"The texts were a, b and c, and the model calls 1, 3 and 4 failed. With at most 2 calls for each text, a should be refund by model, b other by person, and c refund by model. The results were {got}."
+assert Flaky.calls == 5, f"A failed call counts as one of the two tries. Expected 5 calls, but there were {Flaky.calls}."
+assert job(ScriptedModel(replies=[]), []) == [], "No texts should give an empty list."
+'''
+hints = ["Write a helper that sorts one text and returns its kind and by. Then sort_all is a short loop.", "The helper is close to read_ticket from the last lesson. It also needs the model call inside its own try, with except Exception.", "After two failed tries, return other and person. A new message list for each text keeps customers apart."]
+[[recall]]
+q = "What makes a failure safe?"
+a = "Nothing is lost, nothing false is claimed, and a person can see what needs attention."
+[[recall]]
+q = "Why sort each message in its own call here?"
+a = "One customer's text cannot affect or leak into another's, and one failure stays small."
+
+[real]
+cases = 8
+goal = 7
+hidden_cases = 7
+hidden_goal = 6
+task = """
+This sorter passes every check in Build. Now it gets eight messages from real life, and the real model must decide.
+
+The shop means this. `refund`: the customer wants money back now, or was charged too much, even if the parcel is a problem too. `delivery`: something already ordered has not arrived, or they ask when it comes. `other`: everything else, such as questions before buying, bills, and thanks for something that is done.
+
+The model has never been told that. Tell it, in RULES, until at least 7 of 8 are good.
+"""
+starter = '''
+from typing import Literal
+from pydantic import BaseModel, ValidationError
+
+class Sorted(BaseModel):
+    kind: Literal["refund", "delivery", "other"]
+
+RULES = 'Sort the message. Reply only with JSON like {"kind": "refund"}. kind is refund, delivery or other.'
+
+def sort_one(model, text):
+    if not text.strip():
+        return "other", "person"
+    messages = [("system", RULES), ("human", text)]
+    for _ in range(2):
+        try:
+            reply = model.invoke(messages)
+        except Exception:
+            continue
+        try:
+            return Sorted.model_validate_json(reply.content).kind, "model"
+        except ValidationError as error:
+            messages = messages + [reply, ("human", f"That did not fit: {error}")]
+    return "other", "person"
+
+def sort_all(model, texts):
+    """Sort every text, and send what cannot be sorted to a person."""
+    results = []
+    for text in texts:
+        kind, by = sort_one(model, text)
+        results.append({"text": text, "kind": kind, "by": by})
+    return results
+'''
+solution = '''
+from typing import Literal
+from pydantic import BaseModel, ValidationError
+
+class Sorted(BaseModel):
+    kind: Literal["refund", "delivery", "other"]
+
+RULES = 'Sort the message. Reply only with JSON like {"kind": "refund"}. kind is refund, delivery or other.\nrefund: the customer asks for money back now, or was charged too much, even if the parcel is also a problem.\ndelivery: something they already ordered has not arrived yet, or they ask when it comes.\nother: everything else, such as bills, thanks for something that is already done, and questions before buying. A question with "if I order" or "do you" is before buying.'
+
+def sort_one(model, text):
+    if not text.strip():
+        return "other", "person"
+    messages = [("system", RULES), ("human", text)]
+    for _ in range(2):
+        try:
+            reply = model.invoke(messages)
+        except Exception:
+            continue
+        try:
+            return Sorted.model_validate_json(reply.content).kind, "model"
+        except ValidationError as error:
+            messages = messages + [reply, ("human", f"That did not fit: {error}")]
+    return "other", "person"
+
+def sort_all(model, texts):
+    """Sort every text, and send what cannot be sorted to a person."""
+    results = []
+    for text in texts:
+        kind, by = sort_one(model, text)
+        results.append({"text": text, "kind": kind, "by": by})
+    return results
+'''
+score = '''
+def check(text, kind, about=None):
+    case(text, lambda: ns["sort_all"](model, [text])[0], lambda got: got["kind"] == kind and got["by"] == "model" or f"We needed {kind}.", lambda got: f"{got['kind']}, by {got['by']}", about)
+check("I was charged twice for one lamp.", "refund")
+check("Great, another week and still nothing at my door.", "delivery")
+check("Do you deliver to Pune? I may order a lamp.", "other")
+check("Mera parcel kab aayega?", "delivery")
+check("Please send the bill again, I need it for my tax return.", "other")
+check("The driver never came. Forget the parcel, just pay me back.", "refund")
+check("My refund arrived, thank you!", "other")
+check("The lamp came with a crack. I do not want it any more, return my 900.", "refund")
+'''
+hidden = '''
+check("You took 1200 from my card, but the lamp costs 900.", "refund", "a customer who paid too much")
+check("The box came without the shade. I just want my money back.", "refund", "a parcel problem from somebody who wants money")
+check("Is my lamp on its way?", "delivery", "something ordered that has not arrived")
+check("Nine days now, and nobody has rung my bell.", "delivery", "something ordered that has not arrived, in unusual words")
+check("Would I get my money back if I buy a lamp and do not like it?", "other", "a question before buying")
+check("What do you charge for delivery to Delhi?", "other", "a question before buying")
+check("The new lamp arrived today and it looks lovely.", "other", "a message about something that is done")
+'''
+why = "Words such as refund and delivery seem clear, but every shop draws the lines differently. A model can only follow a line that you have drawn. Unusual messages are where you find the lines that are missing."

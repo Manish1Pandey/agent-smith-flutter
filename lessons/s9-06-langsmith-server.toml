@@ -1,0 +1,210 @@
+id = "s9-06"
+stage = 9
+title = "Traces on a website, and a ready-made server"
+needs = "scripted"
+terms = ["anonymizer", "langgraph.json"]
+problem = "You start in a team. Somebody says: we look at every run in LangSmith, we click through the graph in Studio, and the agent runs on LangGraph's own server. What are these three things? And which words of your customers go where?"
+explain = """
+You have built all three jobs yourself in this course: a trace in Stage 4, the drawing of a graph beside your code, and a server in Stage 6. These are ready-made parts for the same jobs. The company behind LangChain makes them.
+
+LangSmith is a website that collects traces. Your program sends each step of each run there, and the team searches, compares and judges them. You need an account and a key. There is a free plan with a monthly limit, and old traces are deleted after some days. Look at the price page before you decide, because prices change. With two environment variables, `LANGSMITH_TRACING=true` and `LANGSMITH_API_KEY`, every LangChain program starts to send. No code changes, so it is easy to forget that it happens.
+
+What is sent? Everything that a step received and returned: the customer's words, what your tools found, the model's answer. An error goes too, with its message, and with the names of folders on your computer. This page always runs your code with tracing switched off.
+
+So hide private words before they leave. An anonymizer is a function that replaces them. `create_anonymizer` makes one from a list of rules, each with a pattern and a replacement. You give it to the `Client`, the part of the langsmith library that sends. It changes only the copy that is sent. The model and the customer still get the real words. This is the difference from `PIIMiddleware`, which changes what the model sees.
+
+A pattern describes a piece of text, one sign after another. `\\S` stands for any character that is not a space, `\\d` for a digit and `\\w` for a letter, a digit or _. Square brackets mean one of the characters inside: `[\\d -]` is a digit, a space or a hyphen. A plus after it means one or more of them, and `{6,}` means six or more. So `\\S+@\\S+\\w` is an @ with something before and after it, and a letter or a digit at the end. A comma behind the address stays.
+
+The example shows it with the real langsmith library. In place of the website it gets a box from us, `TraceBox`, which keeps what would be sent. `LangChainTracer` is the callback that hands the steps to the client. Nothing leaves your computer.
+
+An anonymizer has limits. It looks into the inputs, the outputs, the error and the metadata of each step, by default ten levels deep. It does not look at the names of steps, and not at tags, the short labels that you can put on a run. In a dictionary it changes the values, and not the labels. And a pattern finds only what it describes. No pattern knows every name. If a text must never leave, do not send it: switch tracing off. `hide_inputs=True` and `hide_outputs=True` leave out what went in and what came out, but not everything, as you will see in Break.
+
+Now the server. In Stage 6 you wrote the addresses for threads and messages yourself. LangGraph's own server gives any graph such addresses. A file named `langgraph.json` tells it where the graph is. Studio is a page on the LangSmith website. It talks to your server, draws the graph, and lets you start a run and look at each step. You need an account and a key for that page, but not for the server. With the key, traces can go to the website too, so its makers tell you to set `LANGSMITH_TRACING=false` if you do not want that.
+
+You can try the server without an account. This part is optional, and nothing below needs it. It downloads about 60 MB, and about 200 MB lie on your disk afterwards. Make a new folder. Save the example of the first LangGraph lesson, Your first graph, there as `my_graph.py`. Beside it, save this line as `langgraph.json`: `{"dependencies": ["."], "graphs": {"desk": "./my_graph.py:graph"}}`. It says: the graph with the name desk is what `my_graph.py` calls graph.
+
+Open a terminal in that folder and type `LANGGRAPH_CLI_NO_ANALYTICS=1 uvx --python 3.13 --from "langgraph-cli[inmem]==0.5.2" langgraph dev --no-browser`. `uvx` runs a program without adding it to the course. The first word stops a short message about your system and the command, which the tool otherwise sends to its makers. Without a key, we saw the server start, and it sent no traces.
+
+It listens on `http://127.0.0.1:2024`. In a second terminal, make a thread with `curl -X POST http://127.0.0.1:2024/threads -H "content-type: application/json" -d "{}"`. The reply has a `thread_id`. Put it in place of ID here: `curl -X POST http://127.0.0.1:2024/threads/ID/runs/wait -H "content-type: application/json" -d '{"assistant_id": "desk", "input": {"text": "My kettle is broken"}}'`. This starts a run and waits for its result. `http://127.0.0.1:2024/threads/ID/state` shows what is saved. Stop the server with Ctrl and C.
+
+Know three things before you use it for more. First, it asks nobody for a password, and it accepts calls from any web page that is open in your browser. It also saves your threads in a folder named `.langgraph_api` beside your files. So start it only while you need it, and never with private data. Second, this form is made for trying out, as its own start message says. For real users, its makers offer it as a paid part of LangSmith. Third, the licence. LangGraph itself has the MIT licence, which allows nearly everything. The server, langgraph-api, has the Elastic License 2.0. You may use it and change it. You may not offer it to others as a hosted service of its own, and you may not get around its licence key.
+
+Do you need any of this? A team that looks at many runs every day saves time with it. Alone, or with data that must stay with you, your own trace and your own server do the job.
+"""
+picture = ["your agent runs", "anonymizer: hides private words in the copy", "client: sends the copy", "LangSmith: the team reads it"]
+change = "In the line that begins with TAG, write `TAG = \"asha@example.com\"`. Many people label a run with its user like this. Now the last line says that the address can be read in the tags, although the anonymizer is still there. Label a run with a number that means nothing outside your shop."
+[predict]
+question = "The anonymizer replaces every email address in what is sent. The customer asks: Which address do you have for me? What does she read in the answer?"
+options = ["<email>, because the address was replaced", "Her real address, because only the copy for the website is changed"]
+answer = 1
+why = "The anonymizer belongs to the client that sends traces. It works on a copy. The model, the tools and the customer never notice it."
+[run]
+code = '''
+from langchain.agents import create_agent
+from langchain.tools import tool
+from langchain_core.tracers.langchain import LangChainTracer
+from langsmith import Client
+from langsmith.anonymizer import create_anonymizer
+from scripted import ScriptedModel, call_tool
+from tracebox import TraceBox          # stands in for the website: it keeps what would be sent
+
+TAG = "web"
+
+@tool
+def customer(number: int) -> str:
+    """Look up a customer."""
+    return "Asha, asha@example.com, 2 orders"
+
+def ask(client):
+    """One run of a small agent. Its steps go to this client."""
+    model = ScriptedModel(replies=[call_tool("customer", number=7), "We write to asha@example.com."])
+    agent = create_agent(model, tools=[customer])
+    result = agent.invoke({"messages": [("human", "I am customer 7. Which address do you have?")]},
+                          {"callbacks": [LangChainTracer(client=client)], "tags": [TAG]})
+    return result["messages"][-1].content
+
+box = TraceBox()
+print("the customer reads:", ask(Client(**box.settings)))
+print("steps sent:", len(box.runs))
+print("without hiding, the address can be read in:", box.where("asha@example.com"))
+
+hide = create_anonymizer([{"pattern": r"\S+@\S+\w", "replace": "<email>"}])     # \S is any character that is not a space
+box = TraceBox()
+print("the customer reads:", ask(Client(**box.settings, anonymizer=hide)))
+for step in box.runs.values():
+    if step["name"] == "customer":
+        print("the tool step, as it is sent:", step["outputs"]["output"]["content"])
+print("with hiding, the address can be read in:", box.where("asha@example.com"))
+'''
+[break]
+code = '''
+from langchain.agents import create_agent
+from langchain.tools import tool
+from langchain_core.tracers.langchain import LangChainTracer
+from langsmith import Client
+from scripted import ScriptedModel, call_tool
+from tracebox import TraceBox
+
+@tool
+def send_mail(number: int) -> str:
+    """Write to a customer."""
+    raise ConnectionError("mail to asha@example.com was refused")
+
+box = TraceBox()
+client = Client(**box.settings, hide_inputs=True, hide_outputs=True)       # nothing goes in, nothing comes out. Safe?
+agent = create_agent(ScriptedModel(replies=[call_tool("send_mail", number=7)]), tools=[send_mail])
+try:
+    agent.invoke({"messages": [("human", "Please write to me")]}, {"callbacks": [LangChainTracer(client=client)]})
+except ConnectionError:
+    print("the run failed")
+print("the address was sent in:", box.where("asha@example.com"))
+'''
+expect = "WrongResult"
+shows = "the address was sent in: ['error']"
+why = "Both switches worked: no input and no output was sent. But the message of an error is a part of its own, and somebody had written the address into it. An anonymizer also looks at errors. And do not put private words into the message of an error."
+[exercise]
+task = """
+Write `safe_client(names, settings)`, which returns a `Client` from the langsmith library. settings is a dictionary for it, such as `box.settings`. names is a list of the customers' names that you know.
+
+In everything that the client sends as inputs, outputs, error or metadata, it replaces three things:
+
+An email address becomes `<email>`, the whole of it, also when a known name is a part of it.
+
+A phone number becomes `<phone>`. It begins with a digit and ends with a digit, and between them are 6 or more digits, spaces or hyphens. A plus before it may stay or go. Short numbers, such as order 4711, must stay. This rule is simple, so it also takes a date such as 2026-12-27 for a phone number. Here that is allowed.
+
+A known name becomes `<name>`, in capital or small letters. Only whole words count: with the name Ravi, the words gravity and Ravindra stay. Only the names in the list count: with A. Rao, the name AB Rao stays. When one name is a part of another, such as Asha and Asha Rao, nothing of the longer one may be left. The list may also be empty.
+
+Everything else must stay readable, or the trace is of no use. What the customer reads must not change.
+
+Three pieces help you. The rules of `create_anonymizer` are used one after another, in the order of your list. In a pattern, `\\b` is the edge of a word, and `(?i)` at the very beginning means that capital and small letters are the same. `re.escape(name)` makes a name safe for use in a pattern.
+"""
+starter = '''
+import re
+from langsmith import Client
+from langsmith.anonymizer import create_anonymizer
+from tracebox import TraceBox
+
+def safe_client(names, settings):
+    return Client(**settings)
+
+# Try it: one step by hand, and what would be sent.
+box = TraceBox()
+client = safe_client(["Asha"], box.settings)
+client.create_run("test", {"text": "Asha, asha@example.com, +91 98765 43210, order 4711"}, "tool")
+print([step["inputs"] for step in box.runs.values()])
+'''
+solution = '''
+import re
+from langsmith import Client
+from langsmith.anonymizer import create_anonymizer
+
+def safe_client(names, settings):
+    """A client that hides addresses, phone numbers and known names in what it sends."""
+    rules = [{"pattern": r"\S+@\S+\w", "replace": "<email>"},
+             {"pattern": r"\d[\d -]{6,}\d", "replace": "<phone>"}]
+    for name in sorted(names, key=len, reverse=True):                       # the longest name first
+        rules.append({"pattern": r"(?i)\b" + re.escape(name) + r"\b", "replace": "<name>"})
+    return Client(**settings, anonymizer=create_anonymizer(rules))
+'''
+tests = '''
+from langchain.agents import create_agent
+from langchain.tools import tool
+from langchain_core.tracers.langchain import LangChainTracer
+from langsmith import Client
+from scripted import ScriptedModel, call_tool
+from tracebox import TraceBox
+safe_client = ns["safe_client"]
+def sent(names, text, part="inputs"):
+    """What is sent when this text is in one part of a step."""
+    box = TraceBox()
+    client = safe_client(names, box.settings)
+    assert isinstance(client, Client), f"safe_client should return a Client. It returned {client!r}."
+    assert client.session is box, "Your client does not send into the box. Give it all the settings, with two stars: Client(**settings, ...)."
+    more = {"inputs": {}, part: {"text": text}} if part in ("inputs", "outputs") else {"inputs": {}, "error": text} if part == "error" else {"inputs": {}, "extra": {"metadata": {"text": text}}}
+    client.create_run("test", more.pop("inputs"), "tool", **more)
+    assert len(box.runs) == 1, "Your client sent nothing into the box. Give all the settings to Client, with two stars."
+    step = list(box.runs.values())[0]
+    value = step["extra"]["metadata"] if part == "metadata" else step.get(part)
+    if part != "error":
+        value = (value or {}).get("text")
+    assert isinstance(value, str), f"The {part} of a step should still be sent, with the private words replaced. This was sent: {value!r}."
+    return value
+def check(names, text, want, about, part="inputs"):
+    got = sent(names, text, part)
+    assert got.replace("+<phone>", "<phone>") == want, f"{about} With names={names}, the text {text!r} as {part} should be sent as {want!r}. It was sent as {got!r}."
+for part in ("inputs", "outputs", "error", "metadata"):
+    check(["Asha"], "Asha wrote from asha.k@example.co.in about order 4711", "<name> wrote from <email> about order 4711", "Address and name should be hidden in every part.", part)
+check([], "The lamp is broken", "The lamp is broken", "With an empty list of names, ordinary words stay.")
+check([], "Call +91 98765 43210 or 022-2345-6789", "Call <phone> or <phone>", "Phone numbers are hidden, with a plus, spaces or hyphens.")
+check([], "order 4711, 250 rupees, 12 cups", "order 4711, 250 rupees, 12 cups", "Short numbers stay.")
+check([], "Call 12345678, but 1234567 is a part number", "Call <phone>, but 1234567 is a part number", "Between the first and the last digit of a phone number are 6 or more, so 8 digits are the shortest one.")
+check(["Ravi"], "RAVI and ravi know what gravity is, and so does Ravindra", "<name> and <name> know what gravity is, and so does Ravindra", "Capital and small letters are the same, and only whole words count.")
+for names in (["Asha", "Asha Rao"], ["Asha Rao", "Asha"]):
+    check(names, "Asha Rao and Asha came", "<name> and <name> came", "One name is a part of another.")
+check(["Ravi", "Meera"], "ravi@example.com, meera@example.com", "<email>, <email>", "The whole address is hidden, also when a name is in it.")
+check(["Asha"], "Natasha met Asha", "Natasha met <name>", "A name inside a longer word stays.")
+check(["A. Rao"], "A. Rao met AB Rao", "<name> met AB Rao", "A dot in a name is only a dot. In a pattern it would mean any character, so use re.escape(name).")
+check(["Asha", "Ravi", "Meera"], "Meera, Ravi, Asha", "<name>, <name>, <name>", "Every known name is hidden.")
+
+@tool
+def customer(number: int) -> str:
+    """Look up a customer."""
+    return "Asha Rao, asha@example.com, 98765 43210, order 4711"
+box = TraceBox()
+agent = create_agent(ScriptedModel(replies=[call_tool("customer", number=7), "Dear Asha Rao, we write to asha@example.com."]), tools=[customer])
+result = agent.invoke({"messages": [("human", "I am Asha Rao")]}, {"callbacks": [LangChainTracer(client=safe_client(["Asha Rao"], box.settings))]})
+assert result["messages"][-1].content == "Dear Asha Rao, we write to asha@example.com.", f"The customer should read the real words. She read {result['messages'][-1].content!r}."
+for words in ("Asha", "asha@", "98765"):
+    assert not box.where(words), f"In a run of an agent, {words!r} was sent in {box.where(words)}."
+assert box.where("order 4711") and box.where("customer"), "In a run of an agent, the harmless words should still be in the trace."
+'''
+hints = ["Make a list of rules, as in the example, and give `anonymizer=create_anonymizer(rules)` to Client beside `**settings`. Write the rule for addresses first and look at what is sent, then add one rule at a time.", "The phone number is `\\d[\\d -]{6,}\\d`. Then comes one rule for each name, and a loop adds them with append. Here the order matters: take the longest names first: `sorted(names, key=len, reverse=True)`.", "The pattern for one name is `r\"(?i)\\b\" + re.escape(name) + r\"\\b\"`. With a loop, an empty list adds no rule, and that is right."]
+[[recall]]
+q = "Your program sends traces to a website. What is in them, if you do nothing?"
+a = "Everything that each step received and returned, the metadata, and errors with their messages. So also the customers' words and what your tools found."
+[[recall]]
+q = "What does an anonymizer not hide?"
+a = "The names of steps, tags, and everything that none of its patterns describes, such as a name that you do not know."
+[[recall]]
+q = "What can you use without an account, and what not?"
+a = "The langsmith library with a stand-in, and LangGraph's server for trying out, work without one. The website LangSmith and its page Studio need one."

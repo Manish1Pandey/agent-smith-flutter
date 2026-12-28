@@ -1,0 +1,196 @@
+id = "s3-11"
+stage = 3
+title = "Going back in time"
+needs = "nothing"
+terms = ["fork", "replay"]
+problem = "A customer got a wrong answer yesterday. You want to see what the graph knew at each step, change one value, and find out what would have happened."
+explain = """
+A thread keeps every checkpoint, not only the newest. `graph.get_state_history(settings)` gives them one by one, newest first. Each has `.values`, `.next` and `.config`, which points to that exact moment.
+
+To replay, call `graph.invoke(None, old.config)`. The graph runs again from that moment. The steps after it really run again: a payment in them would be paid again.
+
+To fork, change something first. `new = graph.update_state(old.config, {"amount": 100})` makes a new checkpoint with your change and returns its config. Then invoke with None and that config. The old history stays, and the thread now has a second branch.
+
+After a fork, the newest checkpoint is on the new branch, so an ordinary `get_state` shows the new branch.
+
+This is excellent for finding faults. On a live system, first ask what the later steps do in the real world.
+"""
+picture = ["history: newest first", "pick a moment", "change a value", "run on from there"]
+change = "Fork with amount 7000 instead. The decision is manager again."
+[predict]
+question = "You replay from the moment before the step that sends an email. What happens?"
+options = ["The saved result is shown", "The email is sent again"]
+answer = 1
+why = "Steps after the chosen moment run for real. Time goes back only inside the graph."
+[run]
+code = '''
+from typing import TypedDict
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.graph import StateGraph, START, END
+
+class Refund(TypedDict):
+    amount: int
+    result: str
+
+def read(state: Refund):
+    return {"amount": state["amount"] * 10}      # a bug: it should not multiply
+
+def decide(state: Refund):
+    return {"result": "manager" if state["amount"] > 1000 else "pay"}
+
+plan = StateGraph(Refund)
+plan.add_node("read", read)
+plan.add_node("decide", decide)
+plan.add_edge(START, "read")
+plan.add_edge("read", "decide")
+plan.add_edge("decide", END)
+graph = plan.compile(checkpointer=InMemorySaver())
+settings = {"configurable": {"thread_id": "1"}}
+print("first result:", graph.invoke({"amount": 200}, settings))
+
+for moment in graph.get_state_history(settings):
+    print("  next:", moment.next, "values:", moment.values)
+    if moment.next == ("decide",):   # .next is a tuple, and a tuple with one value needs a comma
+        before_decide = moment
+
+forked = graph.update_state(before_decide.config, {"amount": 200})
+print("after the fork:", graph.invoke(None, forked))
+'''
+[break]
+code = '''
+from typing import TypedDict
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.graph import StateGraph, START, END
+
+class Refund(TypedDict):
+    amount: int
+
+paid = []
+plan = StateGraph(Refund)
+plan.add_node("pay", lambda state: paid.append(state["amount"]))
+plan.add_edge(START, "pay")
+plan.add_edge("pay", END)
+graph = plan.compile(checkpointer=InMemorySaver())
+settings = {"configurable": {"thread_id": "1"}}
+graph.invoke({"amount": 200}, settings)
+
+for moment in graph.get_state_history(settings):
+    if moment.next == ("pay",):
+        graph.invoke(None, moment.config)        # only wanted to look
+print("paid:", paid)
+'''
+expect = "WrongResult"
+shows = "paid: [200, 200]"
+why = "invoke does not look, it runs. To look, read moment.values and do not invoke."
+[exercise]
+task = """
+Write `what_if(graph, thread, step, changes)`. graph has a checkpointer, and thread is a thread_id.
+
+Find the newest moment in the thread when step was the only step about to run. Fork there with changes, run on to the end, and return the final state.
+
+If there is no such moment, raise a ValueError and run nothing. The original moments must still be in the history afterwards.
+"""
+starter = '''
+def what_if(graph, thread, step, changes):
+    settings = {"configurable": {"thread_id": thread}}
+    return graph.invoke(changes, settings)
+'''
+solution = '''
+def what_if(graph, thread, step, changes):
+    """Run on from the newest moment before step, with changed values."""
+    settings = {"configurable": {"thread_id": thread}}
+    for moment in graph.get_state_history(settings):
+        if moment.next == (step,):
+            return graph.invoke(None, graph.update_state(moment.config, changes))
+    raise ValueError(f"{step} was never about to run in {thread}")
+'''
+tests = '''
+from typing import TypedDict
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.graph import StateGraph, START, END
+class S(TypedDict):
+    a: int
+    b: int
+    c: int
+ran = []
+def one(s):
+    ran.append("one"); return {"b": s["a"] + 1}
+def two(s):
+    ran.append("two"); return {"c": s["b"] * 10}
+p = StateGraph(S)
+p.add_node("one", one); p.add_node("two", two)
+p.add_edge(START, "one"); p.add_edge("one", "two"); p.add_edge("two", END)
+graph = p.compile(checkpointer=InMemorySaver())
+cfg = {"configurable": {"thread_id": "t"}}
+graph.invoke({"a": 1}, cfg)
+graph.invoke({"a": 5}, cfg)
+old = [m.config["configurable"]["checkpoint_id"] for m in graph.get_state_history(cfg)]
+ran.clear()
+class Both(tuple):
+    """A next that is also equal to its text alone."""
+    __hash__ = tuple.__hash__
+    def __eq__(self, other):
+        return tuple.__eq__(self, (other,) if isinstance(other, str) else other)
+    def __ne__(self, other):
+        return not self == other
+def own_raise(e):
+    """Did a raise in the learner's code make this error?"""
+    import dis
+    t = e.__traceback__
+    while t.tb_next:
+        t = t.tb_next
+    ran = t.tb_frame.f_code
+    return ran.co_filename == "your_code.py" and dis.opname[ran.co_code[t.tb_lasti]] == "RAISE_VARARGS"
+def text_alone(step, changes):
+    """Is a comparison of next with the text alone the cause? Then the error is gone when the two count as equal."""
+    history = graph.get_state_history
+    graph.get_state_history = lambda *a, **k: (m._replace(next=Both(m.next)) for m in history(*a, **k))
+    try:
+        ns["what_if"](graph, "t", step, changes)
+    except Exception:
+        return False
+    finally:
+        del graph.get_state_history
+    return True
+def fork(step, changes):
+    try:
+        return ns["what_if"](graph, "t", step, changes)
+    except ValueError as e:
+        if own_raise(e) and text_alone(step, changes):
+            raise AssertionError(f"In this thread {step} was once the only step about to run, but what_if raised ValueError: {e}. Your code compares next with the text {step!r}. At that moment next was {(step,)!r}, a tuple with one text, and a tuple is never equal to a text.")
+        raise
+got = fork("two", {"b": 9})
+assert got == {"a": 5, "b": 9, "c": 90}, f"With b changed to 9 before the newest step two, the result should be a 5, b 9, c 90. It was {got}."
+assert ran == ["two"], f"Only the step two should run again. These ran: {ran}."
+ran.clear()
+got = fork("one", {"a": 7})
+assert got["b"] == 8 and got["c"] == 80 and ran == ["one", "two"], f"From before step one with a 7, the result was {got} and the steps were {ran}."
+now = [m.config["configurable"]["checkpoint_id"] for m in graph.get_state_history(cfg)]
+assert set(old) <= set(now), "Some of the original moments are gone."
+ran.clear()
+for thread, step in (("t", "three"), ("empty", "two")):
+    try:
+        ns["what_if"](graph, thread, step, {"a": 1})
+    except ValueError:
+        continue
+    raise AssertionError(f"For step {step!r} in thread {thread!r} there is no such moment, so raise a ValueError.")
+assert ran == [], "Steps ran although no moment was found."
+p = StateGraph(S)
+p.add_node("one", one); p.add_node("side", lambda s: {"c": 1})
+p.add_edge(START, "one"); p.add_edge(START, "side"); p.add_edge("one", END); p.add_edge("side", END)
+both = p.compile(checkpointer=InMemorySaver())
+both.invoke({"a": 1}, cfg)
+try:
+    ns["what_if"](both, "t", "one", {"a": 2})
+except ValueError:
+    pass
+else:
+    raise AssertionError("Here one and side were about to run together, so one was never the only step. Raise a ValueError.")
+'''
+hints = ["The history starts with the newest moment, so the first match is the one you want.", "moment.next is a tuple. One step looks like (step,), with a comma.", "update_state(moment.config, changes) returns a new config. Give that one to invoke, with None as the input."]
+[[recall]]
+q = "What is the difference between replay and fork?"
+a = "Replay runs on from an old moment as it was. A fork changes something first."
+[[recall]]
+q = "What is the danger of replaying on a live system?"
+a = "Later steps really run again, including payments and emails."

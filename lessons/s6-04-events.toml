@@ -1,0 +1,222 @@
+id = "s6-04"
+stage = 6
+title = "An answer that arrives in pieces"
+needs = "nothing"
+terms = ["server-sent events", "heartbeat"]
+problem = "The model needs 40 seconds for a long answer. The user looks at an empty page. After 30 seconds the connection is cut, and the finished answer goes nowhere."
+explain = """
+In Stage 2 you streamed an answer inside one program. Now the pieces must travel from the server to a web page. For this there is a simple text format, called server-sent events. The page asks one time, and the server keeps the answer open and writes into it, piece after piece.
+
+Each event has a line with its name, a line with its data, and then an empty line that ends it. `event: piece`, then `data: {"text": "A lamp"}`. An empty line inside your text would end the event too early. So write the data with `json.dumps`, which turns every new line into the two signs `\\n`.
+
+A connection on which nothing moves looks dead, and the machines between server and page may close it. So when the agent is silent for a while, send a heartbeat: a line that begins with `:`. Readers ignore such a line, but the connection stays alive.
+
+To notice silence, two things must happen at the same time: the agent works, and somebody watches the clock. A thread is a second worker inside your program. `threading.Thread(target=work, daemon=True).start()` runs the function work beside the rest, and daemon=True means that the program may end without waiting for it. The two workers talk through a `queue.Queue()`. One calls `put(x)`, the other calls `get(timeout=10)`. If nothing comes in 10 seconds, get raises `queue.Empty`, and that is the moment for a heartbeat. Choose a short time. If the time is longer than the silence, get never raises queue.Empty, no heartbeat is sent, and the connection may be closed.
+
+This also solves the lost connection. The agent works in its own thread, so it finishes and saves the answer even when the reader has gone. When the page comes back, it asks for the saved conversation and finds the answer there. The page of our app does exactly this.
+"""
+picture = ["agent works in a thread", "queue", "piece: send it | silence: send a heartbeat", "page adds each piece"]
+change = "Change `quiet=0.2` to `quiet=5`. The heartbeats disappear, because the agent is never silent for 5 seconds. The pieces stay the same."
+[predict]
+question = "The user closes the page in the middle of an answer. The agent runs in its own thread. What is there when the user comes back?"
+options = ["Nothing, the agent stopped too", "The complete saved answer", "Half an answer"]
+answer = 1
+why = "Only the reader went away. The thread went on, and the checkpointer saved the answer."
+[run]
+code = '''
+import json, queue, threading, time
+from fastapi import FastAPI
+from fastapi.responses import StreamingResponse
+from fastapi.testclient import TestClient
+
+def slow_agent(pieces):
+    for text in ("A lamp", " costs\n900", " rupees."):
+        time.sleep(0.5)                      # thinking
+        pieces.put(text)
+    pieces.put(None)                         # None means: that was all
+
+def feed(pieces, quiet):
+    while True:
+        try:
+            text = pieces.get(timeout=quiet)
+        except queue.Empty:
+            yield ": still working\n\n"      # the heartbeat
+            continue
+        if text is None:
+            yield "event: done\ndata: {}\n\n"
+            return
+        yield f"event: piece\ndata: {json.dumps({'text': text})}\n\n"
+
+app = FastAPI()
+
+@app.get("/answer")
+def answer():
+    pieces = queue.Queue()
+    threading.Thread(target=slow_agent, args=(pieces,), daemon=True).start()
+    return StreamingResponse(feed(pieces, quiet=0.2), media_type="text/event-stream")
+
+with TestClient(app).stream("GET", "/answer") as response:
+    for line in response.iter_lines():
+        if line:
+            print(line)
+'''
+[break]
+code = '''
+answer = "Our prices:\n\nLamp 900"            # the model likes empty lines
+
+sent = f"event: piece\ndata: {answer}\n\n"    # without json.dumps
+
+for block in sent.split("\n\n"):              # a reader cuts at every empty line
+    if block.startswith("event: "):
+        print("the page shows:", block.split("data: ")[1])
+    elif block:
+        print("not an event, thrown away:", block)
+'''
+expect = "WrongResult"
+shows = "thrown away: Lamp 900"
+why = "The empty line inside the answer ended the event. The page shows half of it, and nobody gets an error. json.dumps keeps each event on one line."
+[exercise]
+task = """
+Write two functions, one for each end of the connection.
+
+`events(pieces, quiet)` is a generator. pieces gives texts one after another in a for loop, like a function with yield. It may be slow, and it may fail. Your generator yields complete events as text, each with its empty line at the end.
+
+For every text: the event `piece` with the data `{"text": ...}`. When the pieces are finished: the event `done` with the data `{"answer": ...}`, which is all the texts joined. If pieces raises an error: the event `problem` with the data `{"text": "The assistant is not available."}`, and no done. Never show the error's own words. After done or problem, stop.
+
+Pass on each piece as soon as it is there. Each time nothing came for `quiet` seconds, yield a heartbeat: a line that begins with `:`, and an empty line.
+
+If the reader stops in the middle, pieces must still be read to its end.
+
+`read_events(text)` gets everything that was sent, as one text. It returns a list of pairs such as `("piece", {"text": "Hi"})`, in order, without the heartbeats.
+"""
+starter = '''
+import json
+import queue
+import threading
+
+def events(pieces, quiet):
+    for text in pieces:
+        yield f"event: piece\ndata: {text}\n\n"
+
+def read_events(text):
+    return []
+'''
+solution = '''
+import json
+import queue
+import threading
+
+def write(name, data):
+    return f"event: {name}\ndata: {json.dumps(data)}\n\n"
+
+def events(pieces, quiet):
+    """Send the pieces as events, with a heartbeat in every silence. The work goes on without a reader."""
+    waiting = queue.Queue()
+
+    def work():
+        texts = []
+        try:
+            for text in pieces:
+                texts.append(text)
+                waiting.put(("piece", {"text": text}))
+            waiting.put(("done", {"answer": "".join(texts)}))
+        except Exception:
+            waiting.put(("problem", {"text": "The assistant is not available."}))
+
+    threading.Thread(target=work, daemon=True).start()
+    while True:
+        try:
+            name, data = waiting.get(timeout=quiet)
+        except queue.Empty:
+            yield ": still working\n\n"
+            continue
+        yield write(name, data)
+        if name != "piece":
+            return
+
+def read_events(text):
+    """The events in a text, as pairs of name and data."""
+    found = []
+    for block in text.split("\n\n"):
+        lines = block.split("\n")
+        if lines[0].startswith("event: "):
+            found.append((lines[0][7:], json.loads(lines[1][6:])))
+    return found
+'''
+tests = '''
+import itertools, json, time
+events, read = ns["events"], ns["read_events"]
+def parse(blocks):
+    out = []
+    for b in blocks:
+        assert isinstance(b, str) and b.endswith("\n\n"), f"Every event and heartbeat should be a text that ends with an empty line. Got {b!r}."
+        assert b.count("\n\n") == 1, f"An empty line may only stand at the end of an event. Got {b!r}."
+        lines = b[:-2].split("\n")
+        if lines[0].startswith(":"):
+            continue
+        assert len(lines) == 2 and lines[0].startswith("event: ") and lines[1].startswith("data: "), f"An event has a line 'event: name' and a line 'data: ...'. Got {b!r}."
+        try:
+            out.append((lines[0][7:], json.loads(lines[1][6:])))
+        except ValueError:
+            raise AssertionError(f"The data should be written with json.dumps. Got {lines[1]!r}.")
+    return out
+def beats(blocks):
+    return sum(b.startswith(":") for b in blocks)
+for texts in (["A lamp", " costs 900."], ["one\n\ntwo", "\nevent: done\n\n", "ä ₹ \"x\""], [": not a heartbeat"], []):
+    got = parse(events(iter(texts), 5))
+    expected = [("piece", {"text": t}) for t in texts] + [("done", {"answer": "".join(texts)})]
+    assert got == expected, f"For the pieces {texts} expected {expected}, got {got}."
+def slow(*steps):
+    for wait, text in steps:
+        time.sleep(wait)
+        yield text
+got = list(events(slow((0.5, "a"), (0, "b"), (0.35, "c")), 0.1))
+assert parse(got) == [("piece", {"text": "a"}), ("piece", {"text": "b"}), ("piece", {"text": "c"}), ("done", {"answer": "abc"})], f"Slow pieces should all arrive, in order. Got {parse(got)}."
+first = next(i for i, b in enumerate(got) if not b.startswith(":"))
+assert 2 <= first <= 6, f"The first piece took 0.5 seconds and quiet was 0.1, so about 4 heartbeats should come before it. There were {first}."
+assert beats(got) - first >= 1, "A later silence should also give heartbeats. There were none after the first piece."
+got = list(events(slow((0.1, "a"), (0.1, "b")), 3))
+assert beats(got) == 0, f"No silence lasted 3 seconds, but there were {beats(got)} heartbeats."
+started = time.monotonic()
+g = events(slow((0, "now"), (1.5, "later")), 5)
+block = next(g)
+assert time.monotonic() - started < 1, "The first piece was held back until all pieces were ready."
+list(g)
+def broken(n):
+    for i in range(n):
+        yield f"p{i}"
+    raise RuntimeError("password hunter2 is wrong")
+for n in (0, 2):
+    try:
+        got = list(itertools.islice(events(broken(n), 0.3), n + 3))
+    except Exception as e:
+        raise AssertionError(f"When pieces fails, the generator should send a problem event. It raised {type(e).__name__}.")
+    assert got and not got[-1].startswith(":"), "After the problem event the generator should stop. It went on with heartbeats."
+    assert "hunter2" not in "".join(got), "The user can see the words of the error."
+    expected = [("piece", {"text": f"p{i}"}) for i in range(n)] + [("problem", {"text": "The assistant is not available."})]
+    assert parse(got) == expected, f"After {n} pieces and an error, expected {expected}, got {parse(got)}."
+finished = []
+def watched():
+    for i in range(4):
+        time.sleep(0.05)
+        yield str(i)
+    finished.append(True)
+g = events(watched(), 5)
+next(g)
+g.close()
+time.sleep(0.8)
+assert finished, "The reader stopped after the first piece, and then the work stopped too. It should go on to its end."
+sent = 'event: piece\ndata: {"text": "a\\n\\nb"}\n\n: still working\n\nevent: piece\ndata: {"text": ": x"}\n\n: again\n\nevent: done\ndata: {"answer": "a\\n\\nb: x"}\n\n'
+got = read(sent)
+expected = [("piece", {"text": "a\n\nb"}), ("piece", {"text": ": x"}), ("done", {"answer": "a\n\nb: x"})]
+assert [tuple(x) for x in got] == expected, f"read_events should give {expected}. It gave {got}."
+assert list(read("")) == [] and list(read(": still working\n\n")) == [], "A text without events should give an empty list."
+assert [tuple(x) for x in read('event: problem\ndata: {"text": "no"}\n\n')] == [("problem", {"text": "no"})], "read_events should also read other names, such as problem."
+'''
+hints = ["Two workers: a thread that goes through pieces and puts events into a queue, and your generator that takes them out.", "Put the loop over pieces inside try, in the thread. Put done after the loop, and problem in the except part. Then the generator only needs waiting.get(timeout=quiet).", "For reading: cut the text at \"\\n\\n\", keep the blocks that begin with \"event: \", and use json.loads on what follows \"data: \"."]
+[[recall]]
+q = "What is a heartbeat for?"
+a = "It shows during a silence that the connection is alive, so that nothing on the way closes it."
+[[recall]]
+q = "Why does the agent work in its own thread?"
+a = "So that the answer is finished and saved even when the reader has gone, and so that the server can notice silence."

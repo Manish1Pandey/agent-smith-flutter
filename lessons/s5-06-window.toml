@@ -1,0 +1,153 @@
+id = "s5-06"
+stage = 5
+title = "The text that was never read"
+needs = "model"
+terms = ["num_ctx", "silent cut"]
+problem = "You give the model a list of 120 shelves and ask for the first one. It answers \"Shelf 82\", politely and without any warning. Shelf 1 was in your text."
+explain = """
+Stage 1 said that a model has a context window, and that some services quietly drop text that does not fit. Now you will see it happen on your own computer.
+
+With Ollama you choose the size of the window: `ChatOllama(model=..., num_ctx=4096)`. num_ctx is the number of tokens for your messages and the reply together. If you leave it out, Ollama picks a size from the memory of your computer, and that is often much smaller than what the model could handle.
+
+When the text is too long, Ollama removes a part of it before the model reads it. There is no error. We call this the silent cut. In a long chat, old messages go first. If one single message is too long, its beginning goes, and in our test the system message went with it.
+
+You can notice it from the numbers. `reply.usage_metadata["input_tokens"]` says how many tokens the model really read. An ordinary English word is at least one token. So if the model read fewer tokens than you sent words, something is missing for certain. A small cut can pass this check, because most texts have more tokens than words. So the check can prove a cut, but it cannot prove that there was none.
+
+Do not make the window as large as possible. A larger one needs more memory: on a Mac with 16 GB, qwen3:8b took 4.6 GB with 1024 tokens and 5.8 GB with 8192. Choose a window that fits your text and the reply, or send less text. That is why you learned to search for the right pieces.
+"""
+picture = ["your text: 1500 tokens", "window 4096: all is read | window 1024: the beginning is cut", "both answer without an error", "compare tokens read with words sent"]
+change = "Change 1024 to 2048. Now the whole text fits in both windows, both read the same number of tokens, and both answers are right."
+[predict]
+question = "The text has about 1500 tokens and the window has 1024. How many tokens will Ollama say that the model read?"
+options = ["1500", "Exactly 1024", "Clearly fewer than 1024"]
+answer = 2
+why = "Ollama does not cut to the last free place. It removes a larger part, to leave room for the reply. In our run the model read only 514 tokens. So a small number does not mean that everything fitted."
+[run]
+code = '''
+from langchain_ollama import ChatOllama
+
+shelves = "\n".join(f"Shelf {n} holds blue cups and white plates." for n in range(1, 121))
+messages = [
+    ("system", "Answer in one short sentence."),
+    ("human", shelves + "\n\nWhich shelf is the first one in this list?"),
+]
+words = sum(len(text.split()) for role, text in messages)
+print("words sent:", words)
+
+for window in (4096, 1024):      # Ollama loads the model again for each size, so this takes a while
+    model = ChatOllama(model="qwen3:8b", reasoning=False, temperature=0, num_ctx=window)
+    reply = model.invoke(messages)
+    read = reply.usage_metadata["input_tokens"]
+    print()
+    print("window", window, "| tokens read:", read)
+    print("answer:", reply.content)
+    if read < words:
+        print("WARNING: the model did not read everything.")
+'''
+[break]
+code = '''
+# These numbers come from a real run with a window of 1024 tokens.
+window = 1024
+words_sent = 974
+usage = {"input_tokens": 514, "output_tokens": 14}
+
+def everything_was_read(usage, window):
+    return usage["input_tokens"] < window
+
+print("everything was read:", everything_was_read(usage, window))
+'''
+expect = "WrongResult"
+shows = "everything was read: True"
+why = "The check asks if the number is below the window. After a cut it always is, because the cut made it small. Compare the number with what you sent: 514 tokens cannot hold 974 words."
+[exercise]
+task = """
+Write `ask_whole(make_model, messages, sizes)`. It asks with the smallest window that is large enough.
+
+`make_model(size)` returns a model with a window of that size. messages is a list such as `[("system", "Be brief."), ("human", "...")]`. sizes is a list of window sizes, smallest first.
+
+Count the words in the texts of all messages together, with split(). If a size is not larger than the number of words, skip it: do not even make the model. Otherwise make the model and call `invoke(messages)`.
+
+Do not trust a reply in these three cases, and go on to the next size:
+its `usage_metadata` is None;
+its input_tokens are fewer than the words;
+its input_tokens and output_tokens together reach the window size or more, because then the window was full.
+
+Return the first reply that you can trust, as `{"answer": "...", "size": 2048}`, and ask no more. If there is none, return `{"answer": None, "size": None}`.
+"""
+starter = '''
+def ask_whole(make_model, messages, sizes):
+    size = sizes[0]
+    reply = make_model(size).invoke(messages)
+    return {"answer": reply.content, "size": size}
+'''
+solution = '''
+def ask_whole(make_model, messages, sizes):
+    """Ask with the smallest window that shows no sign of a cut."""
+    words = sum(len(text.split()) for role, text in messages)
+    for size in sizes:
+        if size <= words:
+            continue
+        reply = make_model(size).invoke(messages)
+        usage = reply.usage_metadata
+        if usage is None or usage["input_tokens"] < words:
+            continue
+        if usage["input_tokens"] + usage["output_tokens"] >= size:
+            continue
+        return {"answer": reply.content, "size": size}
+    return {"answer": None, "size": None}
+'''
+tests = '''
+from langchain_core.messages import AIMessage
+ask_whole = ns["ask_whole"]
+def go(messages, sizes, tokens, out=10, silent=()):
+    """A stand-in for Ollama: a text that does not fit is cut to half the window, without an error."""
+    asked = []
+    class Window:
+        def __init__(self, size):
+            self.size = size
+            asked.append(size)
+        def invoke(self, got):
+            assert list(got) == messages, "invoke should receive the messages unchanged."
+            whole = tokens < self.size
+            read = tokens if whole else self.size // 2
+            if self.size in silent:
+                return AIMessage(content=f"unknown {self.size}")
+            return AIMessage(content=f"{'right' if whole else 'cut'} {self.size}", usage_metadata={"input_tokens": read, "output_tokens": out, "total_tokens": read + out})
+    return ask_whole(Window, messages, sizes), asked
+def talk(system, human):
+    return [("system", "rule " * system), ("human", "word " * human)]
+nothing = {"answer": None, "size": None}
+got, asked = go(talk(10, 290), [512, 1024, 2048], 400)
+assert got == {"answer": "right 512", "size": 512}, f"400 tokens fit in the first window of 512. Expected its answer and size 512, got {got}."
+assert asked == [512], f"After a reply you can trust, ask no more. Models were made for the sizes {asked}."
+got, asked = go(talk(10, 890), [1024, 2048, 4096], 1300)
+assert got == {"answer": "right 2048", "size": 2048}, f"With 900 words, the window 1024 reported only 512 tokens, so the text was cut. Expected the answer of size 2048, got {got}."
+assert asked == [1024, 2048], f"The sizes 1024 and 2048 should be asked, in this order. You asked {asked}."
+got, asked = go(talk(300, 300), [1024, 2048], 1100)
+assert got["size"] == 2048, f"The system message has 300 words and the question 300. The model read 512 tokens of 600 words, so it was cut. Count all messages. Expected size 2048, got {got}."
+got, asked = go(talk(0, 1024), [512, 1024, 2048], 1500)
+assert asked == [2048], f"1024 words cannot fit in 512 or in 1024 tokens, because the reply needs room too. Only 2048 should be made. You made {asked}."
+assert got["size"] == 2048, f"Expected size 2048, got {got}."
+got, asked = go(talk(0, 700), [1000, 2000], 990, out=10)
+assert got["size"] == 2000, f"990 tokens read and 10 written fill the window of 1000, so go on to 2000. Got {got}."
+got, asked = go(talk(0, 700), [1000, 2000], 989, out=10)
+assert got["size"] == 1000, f"989 tokens read and 10 written leave room in a window of 1000. Expected size 1000, got {got}."
+got, asked = go(talk(0, 300), [1000, 2000], 300)
+assert got["size"] == 1000, f"300 tokens for 300 words is possible, so this is no sign of a cut. Expected size 1000, got {got}."
+got, asked = go(talk(0, 300), [1000, 2000], 400, silent=(1000,))
+assert got == {"answer": "right 2000", "size": 2000}, f"A reply without usage_metadata cannot be checked, so go on to the next size. Got {got}."
+got, asked = go(talk(0, 900), [1024, 1500], 1600)
+assert got == nothing, f"When every reply was cut, return None for both. Got {got}."
+got, asked = go(talk(0, 900), [256, 512], 1200)
+assert got == nothing and asked == [], f"When every window is too small, return None for both and make no model. Got {got}, and models for {asked}."
+'''
+hints = ["Count the words first. Then go through sizes in a for loop, and use continue when a size or a reply is not good enough.", "sum(len(text.split()) for role, text in messages) counts the words of all messages. Check that usage_metadata is not None before you read a number from it.", "Inside the loop there are three reasons to continue: size <= words; no usage or input_tokens < words; input_tokens + output_tokens >= size. After them, return the answer and the size. Return the two None values below the loop."]
+[[recall]]
+q = "How can you prove that a part of your text was cut?"
+a = "The model read fewer tokens than you sent words. An English word is at least one token."
+[[recall]]
+q = "input_tokens is far below the size of the window. Is everything fine?"
+a = "Not for certain. A cut makes the number small. Compare it with what you sent, not with the window."
+[[recall]]
+q = "Why not always use the largest window?"
+a = "It needs more memory, and a computer with little memory becomes slow or cannot load the model."

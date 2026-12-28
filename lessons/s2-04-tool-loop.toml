@@ -1,0 +1,170 @@
+id = "s2-04"
+stage = 2
+title = "The loop inside every agent"
+needs = "scripted"
+terms = ["agent", "ToolMessage", "tool_calls"]
+problem = "The model has asked for a tool. Now what? It needs the result, and after seeing it, it may need another tool. Someone has to carry messages back and forth."
+explain = """
+An agent is a model that can use tools in a loop. The loop has four steps. Ask the model. If it asks for no tools, its words are the final answer. If it does, run them. Send the results back, and ask again.
+
+`model.bind_tools(tools)` gives the model the descriptions. Its requests arrive in `reply.tool_calls`, a list of dictionaries with a name, args and an id.
+
+You return each result as a ToolMessage. It carries the same id, so the model can match results to requests. When there are two requests, send two results. Many providers refuse a conversation with one missing.
+
+Always limit the steps. A confused model can ask for the same tool forever.
+
+Build this once by hand. After that, no agent library will feel like magic.
+"""
+picture = ["ask the model", "tools wanted?", "yes: run them, ask again | no: final answer"]
+change = "Add a third request to the script, before the final answer. The loop goes round once more without any change."
+[predict]
+question = "The model asks for two tools in one reply. How many ToolMessages must you add?"
+options = ["1, with both results", "2, one for each id"]
+answer = 1
+why = "Each request has its own id and needs its own result."
+[run]
+code = '''
+from langchain.messages import HumanMessage, ToolMessage
+from langchain.tools import tool
+from scripted import ScriptedModel, call_tool
+
+@tool
+def price(item: str) -> int:
+    """Price of an item in rupees."""
+    return {"lamp": 900, "cup": 150}[item]
+
+tools = {"price": price}
+script = ScriptedModel(replies=[
+    call_tool("price", call_id="a", item="lamp"),
+    call_tool("price", call_id="b", item="cup"),
+    "Together they cost 1050 rupees.",
+])
+model = script.bind_tools([price])
+
+messages = [HumanMessage("What do a lamp and a cup cost together?")]
+for step in range(5):
+    reply = model.invoke(messages)
+    messages.append(reply)
+    if not reply.tool_calls:
+        break
+    for request in reply.tool_calls:
+        result = tools[request["name"]].invoke(request["args"])
+        messages.append(ToolMessage(str(result), tool_call_id=request["id"]))   # str turns it into text
+
+for m in messages:
+    print(m.type, "|", m.content or m.tool_calls)   # or: the second one is used when the first is empty
+'''
+[break]
+code = '''
+from langchain.messages import AIMessage, ToolMessage
+
+reply = AIMessage("", tool_calls=[
+    {"name": "price", "args": {"item": "lamp"}, "id": "a"},
+    {"name": "price", "args": {"item": "cup"}, "id": "b"},
+])
+request = reply.tool_calls[0]
+results = [ToolMessage("900", tool_call_id=request["id"])]
+print(f"asked {len(reply.tool_calls)}, answered {len(results)}")
+'''
+expect = "WrongResult"
+shows = "asked 2, answered 1"
+why = "The code took only the first request. It works in every test with one tool, then fails the day the model asks for two."
+[exercise]
+task = """
+Write `run_agent(model, tools, question, max_steps=5)`. model already knows the tools, and tools is a list of tools. Return a tuple: the final words, and the full list of messages.
+
+Answer every request in a reply, in order, with a ToolMessage that has the right id. If a tool does not exist, or raises an error, do not stop: send back a ToolMessage that contains the word `error`.
+
+Call the model at most max_steps times. If it still wants tools after the last call, return None instead of the words. The messages should still be returned.
+"""
+starter = '''
+from langchain.messages import HumanMessage, ToolMessage
+
+def run_agent(model, tools, question, max_steps=5):
+    messages = [HumanMessage(question)]
+    reply = model.invoke(messages)
+    return reply.content, messages
+'''
+solution = '''
+from langchain.messages import HumanMessage, ToolMessage
+
+def run_agent(model, tools, question, max_steps=5):
+    """Ask, run tools and repeat until the model gives a final answer."""
+    by_name = {t.name: t for t in tools}   # builds a dictionary in one line: each name with its tool
+    messages = [HumanMessage(question)]
+    for _ in range(max_steps):
+        reply = model.invoke(messages)
+        messages.append(reply)
+        if not reply.tool_calls:
+            return reply.content, messages
+        for request in reply.tool_calls:
+            try:
+                result = str(by_name[request["name"]].invoke(request["args"]))
+            except Exception as error:
+                result = f"error: {type(error).__name__}: {error}"
+            messages.append(ToolMessage(result, tool_call_id=request["id"]))
+    return None, messages
+'''
+tests = '''
+from langchain.messages import AIMessage
+from langchain.tools import tool
+from scripted import ScriptedModel, call_tool
+used = []
+@tool
+def double(n: int) -> int:
+    """Double a number."""
+    used.append(n)
+    return n * 2
+@tool
+def broken(n: int) -> int:
+    """Always fails."""
+    raise RuntimeError("no power")
+job = ns["run_agent"]
+def run(*given, **more):
+    got = job(*given, **more)
+    assert isinstance(got, (tuple, list)) and len(got) == 2 and isinstance(got[1], list), f"run_agent should return two things, in this order: the final words and the list of messages. It returned {got!r}."
+    return got
+words, messages = run(ScriptedModel(replies=["Hi"]), [double], "Hello")
+assert words == "Hi" and [m.type for m in messages] == ["human", "ai"], f"When the model needs no tool, the words should be 'Hi' and the messages human, ai. The words were {words!r} and the messages {[m.type for m in messages]}."
+two = AIMessage("", tool_calls=[{"name": "double", "args": {"n": 2}, "id": "x"}, {"name": "double", "args": {"n": 5}, "id": "y"}])
+model = ScriptedModel(replies=[two, "4 and 10"])
+words, messages = run(model, [double], "q")
+assert used == [2, 5], f"Both requests should run, in order. The numbers doubled were {used}."
+got = [(m.tool_call_id, m.content) for m in messages if m.type == "tool"]
+assert got == [("x", "4"), ("y", "10")], f"The tool results should be x: 4 and y: 10. They were {got}."
+assert words == "4 and 10", f"The final words were {words!r}."
+assert [m.type for m in model.seen[1]] == ["human", "ai", "tool", "tool"], f"The second call should receive the question, the request and both results: human, ai, tool, tool. It received {[m.type for m in model.seen[1]]}."
+for bad in (call_tool("nope", n=1), call_tool("broken", n=1), call_tool("double", n="lots")):
+    try:
+        words, messages = run(ScriptedModel(replies=[bad, "Sorry"]), [double, broken], "q")
+    except AssertionError:
+        raise
+    except Exception as e:
+        raise AssertionError(f"A request for {bad.tool_calls[0]['name']} stopped the agent with {type(e).__name__}.")
+    tools_said = [m.content for m in messages if m.type == "tool"]
+    assert words == "Sorry" and len(tools_said) == 1 and "error" in tools_said[0].lower(), f"The model should receive one result with the word error. It received {tools_said}."
+two = AIMessage("", tool_calls=[{"name": "broken", "args": {"n": 1}, "id": "x"}, {"name": "double", "args": {"n": 5}, "id": "y"}])
+words, messages = run(ScriptedModel(replies=[two, "ok"]), [double, broken], "q")
+got = [(m.tool_call_id, m.content) for m in messages if m.type == "tool"]
+assert [i for i, _ in got] == ["x", "y"] and "error" in got[0][1].lower() and got[1][1] == "10", f"Every request needs its own result with its own id, also after one that failed. The results were {got}."
+model = ScriptedModel(replies=[call_tool("double", call_id=str(i), n=i) for i in range(9)])
+try:
+    words, messages = run(model, [double], "q", max_steps=3)
+except RuntimeError:
+    if len(model.seen) <= 3:
+        raise
+    raise AssertionError(f"max_steps was 3, but the model was called {len(model.seen)} times.")
+assert len(model.seen) == 3, f"max_steps was 3, but the model was called {len(model.seen)} times."
+assert words is None, f"When the steps run out, return None as the words. The words were {words!r}."
+assert [m.type for m in messages].count("ai") == 3, f"When the steps run out, the messages should still be returned, with all 3 replies of the model. They were {[m.type for m in messages]}."
+'''
+hints = ["Start from the example's loop and turn it into a function. Return as soon as a reply has no tool_calls.", "Make a dictionary from tool names to tools. Put the lookup and the invoke inside the same try, so that both problems are caught.", "In the except part, make result a text that starts with error. The ToolMessage line comes after the try, so it runs either way."]
+[[recall]]
+q = "What are the steps of an agent's loop?"
+a = "Ask the model. If it wants tools, run them, send the results and ask again. If not, its words are the answer."
+[[recall]]
+q = "Why does a ToolMessage carry an id?"
+a = "So the model can match each result to the request it made."
+[[recall]]
+q = "Why limit the steps?"
+a = "A confused model can ask for tools forever, which costs time and money."

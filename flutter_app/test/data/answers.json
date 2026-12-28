@@ -1,0 +1,2047 @@
+{
+"GET lessons": {
+"stages": [
+"Python from zero",
+"How language models work",
+"LangChain",
+"LangGraph",
+"Real-world practice",
+"Search, models and tools",
+"Put it online",
+"Mastery",
+"Build and train your own model",
+"What teams add"
+],
+"book": 2027270043,
+"lessons": [
+{
+"id": "s0-01",
+"stage": 0,
+"title": "Your first program",
+"gate": false,
+"open": true,
+"passed": true,
+"real": null
+},
+{
+"id": "s0-02",
+"stage": 0,
+"title": "Working with text",
+"gate": false,
+"open": true,
+"passed": true,
+"real": null
+},
+{
+"id": "s0-03",
+"stage": 0,
+"title": "Making decisions",
+"gate": false,
+"open": true,
+"passed": true,
+"real": null
+},
+{
+"id": "s0-04",
+"stage": 0,
+"title": "Keeping many things in order",
+"gate": false,
+"open": true,
+"passed": true,
+"real": null
+},
+{
+"id": "s0-05",
+"stage": 0,
+"title": "Values with labels",
+"gate": false,
+"open": true,
+"passed": true,
+"real": null
+},
+{
+"id": "s0-06",
+"stage": 0,
+"title": "Doing it for every item",
+"gate": false,
+"open": true,
+"passed": true,
+"real": null
+},
+{
+"id": "s0-07",
+"stage": 0,
+"title": "Naming a job",
+"gate": false,
+"open": true,
+"passed": true,
+"real": null
+},
+{
+"id": "s0-08",
+"stage": 0,
+"title": "When things go wrong",
+"gate": false,
+"open": true,
+"passed": true,
+"real": null
+},
+{
+"id": "s0-09",
+"stage": 0,
+"title": "Saving and sharing information",
+"gate": false,
+"open": true,
+"passed": true,
+"real": null
+},
+{
+"id": "s0-10",
+"stage": 0,
+"title": "Making your own kind of thing",
+"gate": false,
+"open": true,
+"passed": true,
+"real": null
+},
+{
+"id": "s0-11",
+"stage": 0,
+"title": "Saying what you expect",
+"gate": false,
+"open": true,
+"passed": true,
+"real": null
+},
+{
+"id": "s0-12",
+"stage": 0,
+"title": "Waiting without wasting time",
+"gate": false,
+"open": true,
+"passed": true,
+"real": null
+},
+{
+"id": "s0-13",
+"stage": 0,
+"title": "Expense tracker",
+"gate": true,
+"open": true,
+"passed": true,
+"real": null
+},
+{
+"id": "s1-01",
+"stage": 1,
+"title": "A machine that guesses the next word",
+"gate": false,
+"open": true,
+"passed": true,
+"real": null
+},
+{
+"id": "s1-02",
+"stage": 1,
+"title": "Talking to a real model",
+"gate": false,
+"open": true,
+"passed": true,
+"real": null
+},
+{
+"id": "s1-03",
+"stage": 1,
+"title": "The model forgets everything",
+"gate": false,
+"open": true,
+"passed": true,
+"real": null
+},
+{
+"id": "s1-04",
+"stage": 1,
+"title": "When the conversation gets too long",
+"gate": false,
+"open": true,
+"passed": true,
+"real": null
+},
+{
+"id": "s1-05",
+"stage": 1,
+"title": "Why the answer changes",
+"gate": false,
+"open": true,
+"passed": true,
+"real": null
+},
+{
+"id": "s1-06",
+"stage": 1,
+"title": "Confident and wrong",
+"gate": false,
+"open": true,
+"passed": true,
+"real": {
+"goal": 5,
+"cases": 6,
+"best": null,
+"hidden": null,
+"hidden_goal": 3,
+"hidden_cases": 4,
+"done": false
+}
+},
+{
+"id": "s1-07",
+"stage": 1,
+"title": "Answers a program can use",
+"gate": false,
+"open": true,
+"passed": true,
+"real": {
+"goal": 5,
+"cases": 6,
+"best": null,
+"hidden": null,
+"hidden_goal": 3,
+"hidden_cases": 4,
+"done": false
+}
+},
+{
+"id": "s1-08",
+"stage": 1,
+"title": "Message sorter",
+"gate": true,
+"open": true,
+"passed": true,
+"real": {
+"goal": 7,
+"cases": 8,
+"best": null,
+"hidden": null,
+"hidden_goal": 6,
+"hidden_cases": 7,
+"done": false
+}
+},
+{
+"id": "s2-01",
+"stage": 2,
+"title": "One way to use every model",
+"gate": false,
+"open": true,
+"passed": true,
+"real": null
+},
+{
+"id": "s2-02",
+"stage": 2,
+"title": "Prompts you can reuse",
+"gate": false,
+"open": true,
+"passed": true,
+"real": null
+},
+{
+"id": "s2-03",
+"stage": 2,
+"title": "Giving a model something to do",
+"gate": false,
+"open": true,
+"passed": true,
+"real": {
+"goal": 5,
+"cases": 6,
+"best": 2,
+"hidden": null,
+"hidden_goal": 4,
+"hidden_cases": 5,
+"done": false
+}
+},
+{
+"id": "s2-04",
+"stage": 2,
+"title": "The loop inside every agent",
+"gate": false,
+"open": true,
+"passed": true,
+"real": null
+},
+{
+"id": "s2-05",
+"stage": 2,
+"title": "The same loop, ready made",
+"gate": false,
+"open": true,
+"passed": true,
+"real": null
+},
+{
+"id": "s2-06",
+"stage": 2,
+"title": "Final answers in a fixed shape",
+"gate": false,
+"open": true,
+"passed": true,
+"real": null
+},
+{
+"id": "s2-07",
+"stage": 2,
+"title": "Showing progress",
+"gate": false,
+"open": true,
+"passed": true,
+"real": null
+},
+{
+"id": "s2-08",
+"stage": 2,
+"title": "Safety parts you can plug in",
+"gate": false,
+"open": true,
+"passed": true,
+"real": null
+},
+{
+"id": "s2-09",
+"stage": 2,
+"title": "Writing your own guard",
+"gate": false,
+"open": true,
+"passed": true,
+"real": null
+},
+{
+"id": "s2-10",
+"stage": 2,
+"title": "Remembering each customer",
+"gate": false,
+"open": true,
+"passed": true,
+"real": null
+},
+{
+"id": "s2-11",
+"stage": 2,
+"title": "Cutting documents into pieces",
+"gate": false,
+"open": true,
+"passed": true,
+"real": null
+},
+{
+"id": "s2-12",
+"stage": 2,
+"title": "Finding the right piece",
+"gate": false,
+"open": true,
+"passed": true,
+"real": null
+},
+{
+"id": "s2-13",
+"stage": 2,
+"title": "Answers you can check",
+"gate": false,
+"open": true,
+"passed": true,
+"real": {
+"goal": 5,
+"cases": 6,
+"best": null,
+"hidden": null,
+"hidden_goal": 3,
+"hidden_cases": 4,
+"done": false
+}
+},
+{
+"id": "s2-14",
+"stage": 2,
+"title": "Document helper",
+"gate": true,
+"open": true,
+"passed": true,
+"real": {
+"goal": 5,
+"cases": 6,
+"best": null,
+"hidden": null,
+"hidden_goal": 4,
+"hidden_cases": 5,
+"done": false
+}
+},
+{
+"id": "s3-01",
+"stage": 3,
+"title": "Your first graph",
+"gate": false,
+"open": true,
+"passed": true,
+"real": null
+},
+{
+"id": "s3-02",
+"stage": 3,
+"title": "What the steps share",
+"gate": false,
+"open": true,
+"passed": true,
+"real": null
+},
+{
+"id": "s3-03",
+"stage": 3,
+"title": "Joining instead of replacing",
+"gate": false,
+"open": true,
+"passed": true,
+"real": null
+},
+{
+"id": "s3-04",
+"stage": 3,
+"title": "Choosing the way",
+"gate": false,
+"open": true,
+"passed": true,
+"real": null
+},
+{
+"id": "s3-05",
+"stage": 3,
+"title": "Trying again, but not forever",
+"gate": false,
+"open": true,
+"passed": true,
+"real": null
+},
+{
+"id": "s3-06",
+"stage": 3,
+"title": "An agent is a small graph",
+"gate": false,
+"open": true,
+"passed": true,
+"real": {
+"goal": 4,
+"cases": 5,
+"best": null,
+"hidden": null,
+"hidden_goal": 3,
+"hidden_cases": 4,
+"done": false
+}
+},
+{
+"id": "s3-07",
+"stage": 3,
+"title": "Ready-made parts, and moving with a note",
+"gate": false,
+"open": true,
+"passed": true,
+"real": null
+},
+{
+"id": "s3-08",
+"stage": 3,
+"title": "Saving after every step",
+"gate": false,
+"open": true,
+"passed": true,
+"real": null
+},
+{
+"id": "s3-09",
+"stage": 3,
+"title": "Surviving a restart",
+"gate": false,
+"open": true,
+"passed": true,
+"real": null
+},
+{
+"id": "s3-10",
+"stage": 3,
+"title": "Waiting for a person",
+"gate": false,
+"open": true,
+"passed": true,
+"real": null
+},
+{
+"id": "s3-11",
+"stage": 3,
+"title": "Going back in time",
+"gate": false,
+"open": true,
+"passed": true,
+"real": null
+},
+{
+"id": "s3-12",
+"stage": 3,
+"title": "Steps side by side",
+"gate": false,
+"open": true,
+"passed": true,
+"real": null
+},
+{
+"id": "s3-13",
+"stage": 3,
+"title": "One worker for each item",
+"gate": false,
+"open": true,
+"passed": true,
+"real": null
+},
+{
+"id": "s3-14",
+"stage": 3,
+"title": "A graph inside a graph",
+"gate": false,
+"open": true,
+"passed": true,
+"real": null
+},
+{
+"id": "s3-15",
+"stage": 3,
+"title": "Remembering across conversations",
+"gate": false,
+"open": true,
+"passed": true,
+"real": null
+},
+{
+"id": "s3-16",
+"stage": 3,
+"title": "Watching a graph work",
+"gate": false,
+"open": true,
+"passed": true,
+"real": null
+},
+{
+"id": "s3-17",
+"stage": 3,
+"title": "Several agents, or just one?",
+"gate": false,
+"open": true,
+"passed": true,
+"real": null
+},
+{
+"id": "s3-18",
+"stage": 3,
+"title": "When a step fails",
+"gate": false,
+"open": true,
+"passed": true,
+"real": null
+},
+{
+"id": "s3-19",
+"stage": 3,
+"title": "The same powers, in ordinary Python",
+"gate": false,
+"open": true,
+"passed": true,
+"real": null
+},
+{
+"id": "s3-20",
+"stage": 3,
+"title": "Refund desk",
+"gate": true,
+"open": true,
+"passed": true,
+"real": {
+"goal": 6,
+"cases": 6,
+"best": null,
+"hidden": null,
+"hidden_goal": 6,
+"hidden_cases": 6,
+"done": false
+}
+},
+{
+"id": "s4-01",
+"stage": 4,
+"title": "Testing an agent without a model",
+"gate": false,
+"open": true,
+"passed": false,
+"real": null
+},
+{
+"id": "s4-02",
+"stage": 4,
+"title": "Is the new version really better?",
+"gate": false,
+"open": true,
+"passed": false,
+"real": {
+"goal": 9,
+"cases": 10,
+"best": null,
+"hidden": null,
+"hidden_goal": 7,
+"hidden_cases": 8,
+"done": false
+}
+},
+{
+"id": "s4-03",
+"stage": 4,
+"title": "Seeing what really happened",
+"gate": false,
+"open": true,
+"passed": false,
+"real": null
+},
+{
+"id": "s4-04",
+"stage": 4,
+"title": "When the model is down",
+"gate": false,
+"open": true,
+"passed": false,
+"real": null
+},
+{
+"id": "s4-05",
+"stage": 4,
+"title": "Knowing what it costs",
+"gate": false,
+"open": true,
+"passed": false,
+"real": null
+},
+{
+"id": "s4-06",
+"stage": 4,
+"title": "When a document gives orders",
+"gate": false,
+"open": true,
+"passed": false,
+"real": {
+"goal": 6,
+"cases": 6,
+"best": null,
+"hidden": null,
+"hidden_goal": 4,
+"hidden_cases": 4,
+"done": false
+}
+},
+{
+"id": "s4-07",
+"stage": 4,
+"title": "Who is asking?",
+"gate": false,
+"open": true,
+"passed": false,
+"real": null
+},
+{
+"id": "s4-08",
+"stage": 4,
+"title": "Doing it only once",
+"gate": false,
+"open": true,
+"passed": false,
+"real": null
+},
+{
+"id": "s4-09",
+"stage": 4,
+"title": "Opening it to real users",
+"gate": false,
+"open": true,
+"passed": false,
+"real": null
+},
+{
+"id": "s4-10",
+"stage": 4,
+"title": "Changing a graph that is in use",
+"gate": false,
+"open": true,
+"passed": false,
+"real": null
+},
+{
+"id": "s4-11",
+"stage": 4,
+"title": "Finding the fault",
+"gate": false,
+"open": true,
+"passed": false,
+"real": null
+},
+{
+"id": "s4-12",
+"stage": 4,
+"title": "Break and repair",
+"gate": true,
+"open": true,
+"passed": true,
+"real": null
+},
+{
+"id": "s5-01",
+"stage": 5,
+"title": "Meaning as numbers",
+"gate": false,
+"open": true,
+"passed": false,
+"real": null
+},
+{
+"id": "s5-02",
+"stage": 5,
+"title": "A store that is still there tomorrow",
+"gate": false,
+"open": true,
+"passed": false,
+"real": null
+},
+{
+"id": "s5-03",
+"stage": 5,
+"title": "Words and meaning together",
+"gate": false,
+"open": true,
+"passed": false,
+"real": null
+},
+{
+"id": "s5-04",
+"stage": 5,
+"title": "Is the search any good?",
+"gate": false,
+"open": true,
+"passed": false,
+"real": null
+},
+{
+"id": "s5-05",
+"stage": 5,
+"title": "A model for each job",
+"gate": false,
+"open": true,
+"passed": false,
+"real": null
+},
+{
+"id": "s5-06",
+"stage": 5,
+"title": "The text that was never read",
+"gate": false,
+"open": true,
+"passed": false,
+"real": null
+},
+{
+"id": "s5-07",
+"stage": 5,
+"title": "Questions about a picture",
+"gate": false,
+"open": true,
+"passed": false,
+"real": null
+},
+{
+"id": "s5-08",
+"stage": 5,
+"title": "Tools from another program",
+"gate": false,
+"open": true,
+"passed": false,
+"real": null
+},
+{
+"id": "s5-09",
+"stage": 5,
+"title": "Offering your own tools",
+"gate": false,
+"open": true,
+"passed": false,
+"real": null
+},
+{
+"id": "s5-10",
+"stage": 5,
+"title": "A stranger's tools",
+"gate": false,
+"open": true,
+"passed": false,
+"real": null
+},
+{
+"id": "s5-11",
+"stage": 5,
+"title": "Questions to a database",
+"gate": false,
+"open": true,
+"passed": false,
+"real": {
+"goal": 5,
+"cases": 6,
+"best": null,
+"hidden": null,
+"hidden_goal": 4,
+"hidden_cases": 5,
+"done": false
+}
+},
+{
+"id": "s5-12",
+"stage": 5,
+"title": "Judging the path, not only the answer",
+"gate": false,
+"open": true,
+"passed": false,
+"real": null
+},
+{
+"id": "s5-13",
+"stage": 5,
+"title": "Research assistant",
+"gate": true,
+"open": true,
+"passed": true,
+"real": {
+"goal": 5,
+"cases": 6,
+"best": null,
+"hidden": null,
+"hidden_goal": 4,
+"hidden_cases": 5,
+"done": false
+}
+},
+{
+"id": "s6-01",
+"stage": 6,
+"title": "Settings and secrets",
+"gate": false,
+"open": true,
+"passed": false,
+"real": null
+},
+{
+"id": "s6-02",
+"stage": 6,
+"title": "A local or a cloud model, by a setting",
+"gate": false,
+"open": true,
+"passed": false,
+"real": null
+},
+{
+"id": "s6-03",
+"stage": 6,
+"title": "Conversations in Postgres",
+"gate": false,
+"open": true,
+"passed": false,
+"real": null
+},
+{
+"id": "s6-04",
+"stage": 6,
+"title": "An answer that arrives in pieces",
+"gate": false,
+"open": true,
+"passed": false,
+"real": null
+},
+{
+"id": "s6-05",
+"stage": 6,
+"title": "Who may ask, and how often",
+"gate": false,
+"open": true,
+"passed": false,
+"real": null
+},
+{
+"id": "s6-06",
+"stage": 6,
+"title": "A page that shows text, and only text",
+"gate": false,
+"open": true,
+"passed": false,
+"real": null
+},
+{
+"id": "s6-07",
+"stage": 6,
+"title": "The whole app in a box",
+"gate": false,
+"open": true,
+"passed": false,
+"real": null
+},
+{
+"id": "s6-08",
+"stage": 6,
+"title": "Going online, and coming back",
+"gate": false,
+"open": true,
+"passed": false,
+"real": null
+},
+{
+"id": "s6-09",
+"stage": 6,
+"title": "Your own agent, online",
+"gate": true,
+"open": true,
+"passed": true,
+"real": null
+},
+{
+"id": "s7-01",
+"stage": 7,
+"title": "LangChain, LangGraph or neither",
+"gate": false,
+"open": true,
+"passed": false,
+"real": null
+},
+{
+"id": "s7-02",
+"stage": 7,
+"title": "Asking the library itself",
+"gate": false,
+"open": true,
+"passed": false,
+"real": null
+},
+{
+"id": "s7-03",
+"stage": 7,
+"title": "Finding weak points on paper",
+"gate": false,
+"open": true,
+"passed": false,
+"real": null
+},
+{
+"id": "s7-04",
+"stage": 7,
+"title": "Research helper",
+"gate": true,
+"open": true,
+"passed": true,
+"real": {
+"goal": 5,
+"cases": 6,
+"best": null,
+"hidden": null,
+"hidden_goal": 3,
+"hidden_cases": 4,
+"done": false
+}
+},
+{
+"id": "s7-05",
+"stage": 7,
+"title": "Order desk that recovers",
+"gate": true,
+"open": true,
+"passed": true,
+"real": null
+},
+{
+"id": "s7-06",
+"stage": 7,
+"title": "Work that runs all night",
+"gate": true,
+"open": true,
+"passed": true,
+"real": null
+},
+{
+"id": "s8-01",
+"stage": 8,
+"title": "Learning from mistakes",
+"gate": false,
+"open": true,
+"passed": false,
+"real": null
+},
+{
+"id": "s8-02",
+"stage": 8,
+"title": "A small neural network by hand",
+"gate": false,
+"open": true,
+"passed": false,
+"real": null
+},
+{
+"id": "s8-03",
+"stage": 8,
+"title": "The same with PyTorch",
+"gate": false,
+"open": true,
+"passed": false,
+"real": null
+},
+{
+"id": "s8-04",
+"stage": 8,
+"title": "Learned or memorised?",
+"gate": false,
+"open": true,
+"passed": false,
+"real": null
+},
+{
+"id": "s8-05",
+"stage": 8,
+"title": "Cutting text into tokens",
+"gate": false,
+"open": true,
+"passed": false,
+"real": null
+},
+{
+"id": "s8-06",
+"stage": 8,
+"title": "A network that guesses the next token",
+"gate": false,
+"open": true,
+"passed": false,
+"real": null
+},
+{
+"id": "s8-07",
+"stage": 8,
+"title": "Which words matter for this word",
+"gate": false,
+"open": true,
+"passed": false,
+"real": null
+},
+{
+"id": "s8-08",
+"stage": 8,
+"title": "The block that is repeated",
+"gate": false,
+"open": true,
+"passed": false,
+"real": null
+},
+{
+"id": "s8-09",
+"stage": 8,
+"title": "Your own tiny GPT",
+"gate": false,
+"open": true,
+"passed": false,
+"real": null
+},
+{
+"id": "s8-10",
+"stage": 8,
+"title": "What a big model is made of",
+"gate": false,
+"open": true,
+"passed": false,
+"real": null
+},
+{
+"id": "s8-11",
+"stage": 8,
+"title": "Good examples to learn from",
+"gate": false,
+"open": true,
+"passed": false,
+"real": null
+},
+{
+"id": "s8-12",
+"stage": 8,
+"title": "Teach a ready model your job",
+"gate": false,
+"open": true,
+"passed": false,
+"real": null
+},
+{
+"id": "s8-13",
+"stage": 8,
+"title": "Is it really better?",
+"gate": false,
+"open": true,
+"passed": false,
+"real": null
+},
+{
+"id": "s8-14",
+"stage": 8,
+"title": "Learning from what people prefer",
+"gate": false,
+"open": true,
+"passed": false,
+"real": null
+},
+{
+"id": "s8-15",
+"stage": 8,
+"title": "A big model as teacher",
+"gate": false,
+"open": true,
+"passed": false,
+"real": {
+"goal": 9,
+"cases": 10,
+"best": null,
+"hidden": null,
+"hidden_goal": 7,
+"hidden_cases": 8,
+"done": false
+}
+},
+{
+"id": "s8-16",
+"stage": 8,
+"title": "Smaller, and into Ollama",
+"gate": false,
+"open": true,
+"passed": false,
+"real": null
+},
+{
+"id": "s8-17",
+"stage": 8,
+"title": "Prompt, search or training?",
+"gate": false,
+"open": true,
+"passed": false,
+"real": null
+},
+{
+"id": "s8-18",
+"stage": 8,
+"title": "Better questions for the search",
+"gate": false,
+"open": true,
+"passed": false,
+"real": null
+},
+{
+"id": "s8-19",
+"stage": 8,
+"title": "A second, careful look",
+"gate": false,
+"open": true,
+"passed": false,
+"real": null
+},
+{
+"id": "s8-20",
+"stage": 8,
+"title": "Small pieces to find, large pieces to read",
+"gate": false,
+"open": true,
+"passed": false,
+"real": null
+},
+{
+"id": "s8-21",
+"stage": 8,
+"title": "A search that checks itself",
+"gate": false,
+"open": true,
+"passed": false,
+"real": {
+"goal": 5,
+"cases": 6,
+"best": null,
+"hidden": null,
+"hidden_goal": 4,
+"hidden_cases": 5,
+"done": false
+}
+},
+{
+"id": "s8-22",
+"stage": 8,
+"title": "Facts that are linked",
+"gate": false,
+"open": true,
+"passed": false,
+"real": null
+},
+{
+"id": "s8-23",
+"stage": 8,
+"title": "Judging an answer, and the judge",
+"gate": false,
+"open": true,
+"passed": false,
+"real": {
+"goal": 6,
+"cases": 8,
+"best": null,
+"hidden": null,
+"hidden_goal": 4,
+"hidden_cases": 6,
+"done": false
+}
+},
+{
+"id": "s8-24",
+"stage": 8,
+"title": "Your own assistant",
+"gate": true,
+"open": true,
+"passed": true,
+"real": null
+},
+{
+"id": "s9-01",
+"stage": 9,
+"title": "Treating people fairly",
+"gate": false,
+"open": true,
+"passed": false,
+"real": null
+},
+{
+"id": "s9-02",
+"stage": 9,
+"title": "Training a model to reason",
+"gate": false,
+"open": true,
+"passed": false,
+"real": null
+},
+{
+"id": "s9-03",
+"stage": 9,
+"title": "Many experts, few at work",
+"gate": false,
+"open": true,
+"passed": false,
+"real": null
+},
+{
+"id": "s9-04",
+"stage": 9,
+"title": "Serving many people quickly",
+"gate": false,
+"open": true,
+"passed": false,
+"real": null
+},
+{
+"id": "s9-05",
+"stage": 9,
+"title": "An assistant that listens and speaks",
+"gate": false,
+"open": true,
+"passed": false,
+"real": null
+},
+{
+"id": "s9-06",
+"stage": 9,
+"title": "Traces on a website, and a ready-made server",
+"gate": false,
+"open": true,
+"passed": false,
+"real": null
+},
+{
+"id": "s9-07",
+"stage": 9,
+"title": "A long job with a deep agent",
+"gate": true,
+"open": true,
+"passed": true,
+"real": null
+}
+]
+},
+"GET lessons/s0-01": {
+"id": "s0-01",
+"stage": 0,
+"title": "Your first program",
+"needs": "nothing",
+"terms": [
+"variable"
+],
+"problem": "You buy 3 cups of tea at 15 rupees each. You could work out the total yourself, but tomorrow the price changes and you must do it again. A program does the sum for you every time.",
+"explain": "A program is a list of instructions. Python follows them from top to bottom, one line at a time.\n\nA variable is a name you give to a value so you can use it later. `price = 15` means: remember 15, and call it price. The = sign means \"store this\", not \"is equal to\".\n\n`print(...)` shows something on the screen. Text goes inside quotes. Numbers and variable names do not. The * sign means multiply.\n\nPython skips everything after a # sign. It is a note for people. Write your own code on a new line under it.\n",
+"picture": [
+"price = 15",
+"cups = 3",
+"total = price * cups",
+"print shows 45"
+],
+"change": "Change price to 20 and run it again. You changed one line, and the total followed.",
+"predict": {
+"question": "What will the last line show?",
+"options": [
+"price * cups",
+"45",
+"153"
+],
+"answer": 1,
+"why": "Python replaces each name with its stored value, so it works out 15 * 3."
+},
+"run": {
+"code": "price = 15\ncups = 3\ntotal = price * cups\nprint(total)\n"
+},
+"break": {
+"code": "price = 15\nprint(prise)\n",
+"expect": "NameError",
+"why": "prise was never created. To Python, one wrong letter makes a completely different name."
+},
+"exercise": {
+"task": "A film ticket costs 250 rupees and you are buying 4. Store the total in a variable called total, then print it.",
+"starter": "ticket = 250\npeople = 4\n# write two lines below\n"
+},
+"recall": [
+{
+"q": "What does the = sign do in Python?",
+"a": "It stores the value on the right under the name on the left."
+},
+{
+"q": "Why does text need quotes?",
+"a": "Without quotes, Python thinks the word is the name of something you stored."
+}
+],
+"mine": {
+"attempts": 2,
+"passed": true,
+"code": "ticket = 250\npeople = 4\ntotal = ticket * people\nprint(total)\n",
+"passed_code": "ticket = 250\npeople = 4\ntotal = ticket * people\nprint(total)\n"
+},
+"real": null,
+"videos": [
+{
+"id": "LKFrQXaoSMQ",
+"title": "Python variables for beginners ❎",
+"channel": "Bro Code",
+"seconds": 810,
+"uploaded": "2022-10-03",
+"language": "English",
+"start": 0,
+"why": "A well-known teacher shows what a variable is and which kinds of value it can hold.",
+"warning": "Watch the first 1:15, then 4:04 to 5:51 for whole numbers. The part between them joins text and uses f-strings, which come in the next lesson. True/False values, at 8:45, come later too."
+},
+{
+"id": "ahEzdQe45Bk",
+"title": "Lec-4: Variables in Python 🐍 with Execution | Python Programming",
+"channel": "Gate Smashers",
+"seconds": 433,
+"uploaded": "2023-09-15",
+"language": "Hindi",
+"start": 0,
+"why": "A short Hindi explanation of variables and the rules for naming them, then run on screen.",
+"warning": ""
+}
+],
+"videos_checked": "December 2026"
+},
+"GET lessons/s0-13": {
+"id": "s0-13",
+"stage": 0,
+"gate": true,
+"title": "Expense tracker",
+"needs": "nothing",
+"terms": [],
+"problem": "Four friends share a trip. Someone pays for food, someone else for the taxi, and at the end nobody knows who spent what. Build the program that answers it.",
+"explain": "This project uses everything so far, and there are no new ideas. Passing it opens the next stage. If you already know Python, pass this and skip ahead.\n\nWork in small steps. Write one job, run it, print the result, then write the next one. Professionals work this way too.\n\nBefore you write code, say in your own words what goes in and what comes out of each job.\n",
+"picture": [
+"add: check and store",
+"total: add up",
+"by_person: group",
+"save and load"
+],
+"change": "This small version only stores and counts. Add a second expense and print the whole list.",
+"predict": {
+"question": "Someone adds an expense of -50. What should a careful program do?",
+"options": [
+"Store it",
+"Turn it into 50",
+"Refuse it with a clear error"
+],
+"answer": 2,
+"why": "The program cannot know what they meant. Guessing would quietly make every total wrong."
+},
+"run": {
+"code": "expenses = []\nexpenses.append({\"person\": \"Asha\", \"amount\": 120, \"what\": \"food\"})\nprint(len(expenses), \"expense stored\")\n"
+},
+"break": {
+"code": "totals = {}\nfor expense in [{\"person\": \"Asha\", \"amount\": 120}]:\n    totals[expense[\"person\"]] += expense[\"amount\"]\n",
+"expect": "KeyError",
+"why": "Asha has no total yet, so there is nothing to add to. Start from 0 with totals.get(person, 0)."
+},
+"exercise": {
+"task": "Write a class called Tracker with these jobs.\n\n`add(person, amount, what)` stores an expense. It removes outside spaces from person, and raises a ValueError if person is empty or amount is not above 0.\n\n`total()` returns the sum. `by_person()` returns a dictionary such as `{\"Asha\": 170, \"Ravi\": 300}`.\n\n`save(path)` writes the expenses to a JSON file. `Tracker.load(path)` returns a new Tracker holding them.\n",
+"starter": "import json\nfrom pathlib import Path\n\nclass Tracker:\n    def __init__(self):\n        self.expenses = []\n\n    # write add, total, by_person and save here\n\n    @staticmethod\n    def load(path):      # @staticmethod means this job needs no self\n        pass\n"
+},
+"recall": [
+{
+"q": "Why check information before storing it?",
+"a": "Once bad information is stored, every later answer is wrong and the cause is hard to find."
+},
+{
+"q": "What does totals.get(person, 0) do?",
+"a": "It gives the person's total so far, or 0 if they have none yet."
+}
+],
+"mine": {
+"attempts": 4,
+"passed": true,
+"code": "import json\nfrom pathlib import Path\n\nclass Tracker:\n    \"\"\"Records who paid for what.\"\"\"\n\n    def __init__(self):\n        self.expenses = []\n\n    def add(self, person, amount, what):\n        person = person.strip()\n        if not person:\n            raise ValueError(\"person cannot be empty\")\n        if amount <= 0:\n            raise ValueError(\"amount must be above 0\")\n        self.expenses.append({\"person\": person, \"amount\": amount, \"what\": what})\n\n    def total(self):\n        answer = 0\n        for expense in self.expenses:\n            answer += expense[\"amount\"]\n        return answer\n\n    def by_person(self):\n        totals = {}\n        for expense in self.expenses:\n            person = expense[\"person\"]\n            totals[person] = totals.get(person, 0) + expense[\"amount\"]\n        return totals\n\n    def save(self, path):\n        Path(path).write_text(json.dumps(self.expenses))\n\n    @staticmethod\n    def load(path):\n        tracker = Tracker()\n        tracker.expenses = json.loads(Path(path).read_text())\n        return tracker\n",
+"passed_code": "import json\nfrom pathlib import Path\n\nclass Tracker:\n    \"\"\"Records who paid for what.\"\"\"\n\n    def __init__(self):\n        self.expenses = []\n\n    def add(self, person, amount, what):\n        person = person.strip()\n        if not person:\n            raise ValueError(\"person cannot be empty\")\n        if amount <= 0:\n            raise ValueError(\"amount must be above 0\")\n        self.expenses.append({\"person\": person, \"amount\": amount, \"what\": what})\n\n    def total(self):\n        answer = 0\n        for expense in self.expenses:\n            answer += expense[\"amount\"]\n        return answer\n\n    def by_person(self):\n        totals = {}\n        for expense in self.expenses:\n            person = expense[\"person\"]\n            totals[person] = totals.get(person, 0) + expense[\"amount\"]\n        return totals\n\n    def save(self, path):\n        Path(path).write_text(json.dumps(self.expenses))\n\n    @staticmethod\n    def load(path):\n        tracker = Tracker()\n        tracker.expenses = json.loads(Path(path).read_text())\n        return tracker\n"
+},
+"real": null,
+"videos": [
+{
+"id": "HTD86h69PtE",
+"title": "Learn Python • #12 Final Project • Build an Expense Tracking App!",
+"channel": "pixegami",
+"seconds": 3599,
+"uploaded": "2023-04-07",
+"language": "English",
+"start": 175,
+"why": "You watch a similar expense program grow in small steps, from the plan to saving and adding up, without seeing the answer to your own project.",
+"warning": "It differs from your project: it saves to a spreadsheet file instead of JSON, groups by category instead of person, and asks the user to type each expense."
+}
+],
+"videos_checked": "December 2026"
+},
+"GET lessons/s2-03": {
+"id": "s2-03",
+"stage": 2,
+"title": "Giving a model something to do",
+"needs": "nothing",
+"terms": [
+"decorator"
+],
+"problem": "A customer asks where order 4411 is. The model cannot look inside your shop's system. It can only produce words, so it may invent a delivery date.",
+"explain": "A tool is an ordinary Python function that you allow the model to ask for. The model never runs it. It replies with a request: this tool, with these values. Your program decides whether to run it.\n\nPut `@tool` on the line above a function. A line like this is a decorator: it wraps the function and adds something to it. Here it builds a description from three things you already write: the function's name, its docstring and its type hints.\n\nThat description is all the model sees, so it must say when to use the tool and what to give it. Write it for a new colleague who cannot see your code.\n\nReturn clear text for ordinary problems, such as an order that does not exist. The model can read that and tell the customer.\n",
+"picture": [
+"function + hints + docstring",
+"@tool",
+"description for the model",
+"your program runs it"
+],
+"change": "Rename order_id to x everywhere, and shorten the docstring to \"Gets it.\" Read the description again as if you knew nothing else.",
+"predict": {
+"question": "The model asks for order_status. Who runs the function?",
+"options": [
+"The model",
+"Your Python program"
+],
+"answer": 1,
+"why": "The model only produces a request. Your program can run it, refuse it or ask a person first."
+},
+"run": {
+"code": "from langchain.tools import tool\n\nORDERS = {\"4411\": \"on the truck\", \"4412\": \"delivered\"}\n\n@tool\ndef order_status(order_id: str) -> str:\n    \"\"\"Look up where an order is now. Use it when a customer asks about a delivery.\n\n    order_id is the 4-digit number on the receipt.\"\"\"\n    status = ORDERS.get(order_id)\n    if status is None:\n        return f\"There is no order {order_id}. Ask the customer to check the number.\"\n    return f\"Order {order_id} is {status}.\"\n\nprint(\"name:\", order_status.name)\nprint(\"description:\", order_status.description)\nprint(\"needs:\", order_status.args)\nprint(order_status.invoke({\"order_id\": \"4411\"}))\nprint(order_status.invoke({\"order_id\": \"9999\"}))\n"
+},
+"break": {
+"code": "from langchain.tools import tool\n\n@tool\ndef order_status(order_id: str) -> str:\n    return \"on the truck\"\n",
+"expect": "ValueError",
+"why": "There is no docstring, so the model would have no idea what the tool is for. LangChain refuses to make it."
+},
+"exercise": {
+"task": "Write a tool called `delivery_fee` with city (text) and total (whole number).\n\nIt returns text. If total is below 0, return text containing `total cannot be negative`. If the city is not in FEES, return text containing `we do not deliver to` and the city as it was given. If total is 500 or more, the fee is 0. Otherwise the fee comes from FEES. For a known city, return exactly `Delivery to Pune costs 40.`, with the city's spelling taken from FEES.\n\nAccept the city in capital or small letters and with outside spaces. Check the total first. Give it a docstring of at least 5 words that mentions delivery.\n",
+"starter": "from langchain.tools import tool\n\nFEES = {\"Pune\": 40, \"Delhi\": 60}\n"
+},
+"recall": [
+{
+"q": "What does the model see of your tool?",
+"a": "Its name, its docstring and what it needs, taken from the type hints. Not the code inside."
+},
+{
+"q": "Who actually runs a tool?",
+"a": "Your program. The model can only ask for it."
+}
+],
+"real": {
+"goal": 5,
+"cases": 6,
+"best": 2,
+"hidden": null,
+"hidden_goal": 4,
+"hidden_cases": 5,
+"done": false
+},
+"mine": {
+"attempts": 1,
+"passed": true,
+"code": "from langchain.tools import tool\n\nFEES = {\"Pune\": 40, \"Delhi\": 60}\n\n@tool\ndef delivery_fee(city: str, total: int) -> str:\n    \"\"\"Work out the delivery fee in rupees for an order.\n\n    city is where it goes, and total is the order total in rupees.\"\"\"\n    if total < 0:\n        return \"The total cannot be negative.\"\n    for known, fee in FEES.items():\n        if known.lower() == city.strip().lower():\n            if total >= 500:\n                fee = 0\n            return f\"Delivery to {known} costs {fee}.\"\n    return f\"Sorry, we do not deliver to {city}.\"\n",
+"passed_code": "from langchain.tools import tool\n\nFEES = {\"Pune\": 40, \"Delhi\": 60}\n\n@tool\ndef delivery_fee(city: str, total: int) -> str:\n    \"\"\"Work out the delivery fee in rupees for an order.\n\n    city is where it goes, and total is the order total in rupees.\"\"\"\n    if total < 0:\n        return \"The total cannot be negative.\"\n    for known, fee in FEES.items():\n        if known.lower() == city.strip().lower():\n            if total >= 500:\n                fee = 0\n            return f\"Delivery to {known} costs {fee}.\"\n    return f\"Sorry, we do not deliver to {city}.\"\n"
+},
+"videos": [
+{
+"id": "wj4OMv8K1_A",
+"title": "LangChain Tutorial for Beginners: Tools and Tool Calling Explained",
+"channel": "Laxmi Kant | KGP Talkie",
+"seconds": 3176,
+"uploaded": "2026-09-05",
+"language": "English",
+"start": 327,
+"why": "It shows what @tool builds from your function, and why the docstring decides whether the model picks the right tool.",
+"warning": "From 29:25 it moves on to bind_tools and ToolMessage, which belong to the next lesson. It uses online services that need keys."
+},
+{
+"id": "etnLX7m2MiA",
+"title": "Tools in LangChain | Generative AI using LangChain | Video 16 | CampusX",
+"channel": "CampusX",
+"seconds": 2716,
+"uploaded": "2025-04-24",
+"language": "Hindi",
+"start": 185,
+"why": "A well-known Hindi teacher explains what a tool is and writes custom ones.",
+"warning": "Watch 3:05 to 11:53, then go to 20:56 for making your own tools. It was made before LangChain version 1. The idea of a tool is unchanged, but its imports and packages may differ from the lesson."
+}
+],
+"videos_checked": "December 2026"
+},
+"GET lessons/s3-01": {
+"id": "s3-01",
+"stage": 3,
+"title": "Your first graph",
+"needs": "nothing",
+"terms": [
+"StateGraph",
+"node",
+"edge"
+],
+"problem": "A shop receives a customer message. First someone tidies it up, then someone decides if it is urgent. If both jobs are in one big function, you cannot see which part went wrong. LangGraph splits the work into steps you can watch.",
+"explain": "Picture a form passed from desk to desk. Each desk reads it, fills in its own part, and passes it on.\n\nThe form is the state: one dictionary shared by every step. Each desk is a node: an ordinary Python function that receives the state and returns only the parts it changed. An edge is the arrow that says which desk is next.\n\n`StateGraph(Form)` starts the plan. `START` and `END` mark where work enters and leaves. `compile()` checks the plan and makes it runnable. `invoke(...)` hands in a form and gives back the finished one.\n\nThere is no AI here at all. LangGraph controls the order of work; a model is just something a node may use.\n",
+"picture": [
+"START",
+"tidy: cleans the text",
+"judge: sets urgent",
+"END"
+],
+"change": "Change the message so it does not contain the word broken. Watch urgent change in the steps below the output.",
+"predict": {
+"question": "The judge step returns only urgent. What happens to text?",
+"options": [
+"It is deleted",
+"It stays as it was",
+"Python gives an error"
+],
+"answer": 1,
+"why": "A node returns only its changes. LangGraph merges them into the state and leaves the rest alone."
+},
+"run": {
+"code": "from typing import TypedDict\nfrom langgraph.graph import StateGraph, START, END\n\nclass Form(TypedDict):\n    text: str\n    urgent: bool\n\ndef tidy(state: Form):\n    return {\"text\": state[\"text\"].strip().lower()}\n\ndef judge(state: Form):\n    return {\"urgent\": \"broken\" in state[\"text\"]}\n\nplan = StateGraph(Form)\nplan.add_node(\"tidy\", tidy)\nplan.add_node(\"judge\", judge)\nplan.add_edge(START, \"tidy\")\nplan.add_edge(\"tidy\", \"judge\")\nplan.add_edge(\"judge\", END)\ngraph = plan.compile()\n\nprint(graph.invoke({\"text\": \"  My kettle is BROKEN  \"}))\n"
+},
+"break": {
+"code": "from typing import TypedDict\nfrom langgraph.graph import StateGraph, START, END\n\nclass Form(TypedDict):\n    text: str\n\ndef tidy(state: Form):\n    return {\"text\": state[\"text\"].strip()}\n\nplan = StateGraph(Form)\nplan.add_node(\"tidy\", tidy)\nplan.add_edge(START, \"tidi\")\ngraph = plan.compile()\n",
+"expect": "ValueError",
+"why": "The arrow points to tidi, but the desk is called tidy. compile() checks the plan before any work starts, so you find out early."
+},
+"exercise": {
+"task": "Add a third step called reply that runs after judge. It must set answer to 'We will call you today' when urgent is True, and 'We will email you' when it is not. Name the compiled graph graph.",
+"starter": "from typing import TypedDict\nfrom langgraph.graph import StateGraph, START, END\n\nclass Form(TypedDict):\n    text: str\n    urgent: bool\n    answer: str\n\ndef tidy(state: Form):\n    return {\"text\": state[\"text\"].strip().lower()}\n\ndef judge(state: Form):\n    return {\"urgent\": \"broken\" in state[\"text\"]}\n\n# write the reply function here\n\nplan = StateGraph(Form)\nplan.add_node(\"tidy\", tidy)\nplan.add_node(\"judge\", judge)\nplan.add_edge(START, \"tidy\")\nplan.add_edge(\"tidy\", \"judge\")\nplan.add_edge(\"judge\", END)   # this arrow must change\ngraph = plan.compile()\n"
+},
+"recall": [
+{
+"q": "What should a node return?",
+"a": "Only the parts of the state it changed."
+},
+{
+"q": "What does compile() do?",
+"a": "It checks the plan for mistakes, such as arrows to missing steps, and makes it runnable."
+}
+],
+"mine": {
+"attempts": 1,
+"passed": true,
+"code": "from typing import TypedDict\nfrom langgraph.graph import StateGraph, START, END\n\nclass Form(TypedDict):\n    text: str\n    urgent: bool\n    answer: str\n\ndef tidy(state: Form):\n    return {\"text\": state[\"text\"].strip().lower()}\n\ndef judge(state: Form):\n    return {\"urgent\": \"broken\" in state[\"text\"]}\n\ndef reply(state: Form):\n    if state[\"urgent\"]:\n        return {\"answer\": \"We will call you today\"}\n    return {\"answer\": \"We will email you\"}\n\nplan = StateGraph(Form)\nplan.add_node(\"tidy\", tidy)\nplan.add_node(\"judge\", judge)\nplan.add_node(\"reply\", reply)\nplan.add_edge(START, \"tidy\")\nplan.add_edge(\"tidy\", \"judge\")\nplan.add_edge(\"judge\", \"reply\")\nplan.add_edge(\"reply\", END)\ngraph = plan.compile()\n",
+"passed_code": "from typing import TypedDict\nfrom langgraph.graph import StateGraph, START, END\n\nclass Form(TypedDict):\n    text: str\n    urgent: bool\n    answer: str\n\ndef tidy(state: Form):\n    return {\"text\": state[\"text\"].strip().lower()}\n\ndef judge(state: Form):\n    return {\"urgent\": \"broken\" in state[\"text\"]}\n\ndef reply(state: Form):\n    if state[\"urgent\"]:\n        return {\"answer\": \"We will call you today\"}\n    return {\"answer\": \"We will email you\"}\n\nplan = StateGraph(Form)\nplan.add_node(\"tidy\", tidy)\nplan.add_node(\"judge\", judge)\nplan.add_node(\"reply\", reply)\nplan.add_edge(START, \"tidy\")\nplan.add_edge(\"tidy\", \"judge\")\nplan.add_edge(\"judge\", \"reply\")\nplan.add_edge(\"reply\", END)\ngraph = plan.compile()\n"
+},
+"real": null,
+"videos": [
+{
+"id": "3icd7_-NF9Y",
+"title": "LangGraph Tutorial - State, Nodes and Edges | Chapter 11",
+"channel": "Ease With Data",
+"seconds": 1978,
+"uploaded": "2026-10-29",
+"language": "English",
+"start": 348,
+"why": "A teacher builds the first small graph step by step, so you see state, nodes, edges, compile and invoke come together.",
+"warning": ""
+},
+{
+"id": "GWBM2Ueqp6o",
+"title": "LangGraph Explained Visually: Why Agents Need Graphs (Chapter 1)",
+"channel": "HindDocumentary3D",
+"seconds": 532,
+"uploaded": "2026-07-27",
+"language": "English",
+"start": 149,
+"why": "It shows the state moving through the graph in pictures, with plain Python and no AI model, like the lesson.",
+"warning": "The last part shows a conditional edge and a loop, which come in lessons 4 and 5."
+},
+{
+"id": "bAWujyAl1Kk",
+"title": "Sequential Workflows in LangGraph | Agentic AI using LangGraph | Video 5 | CampusX",
+"channel": "CampusX",
+"seconds": 2952,
+"uploaded": "2025-07-11",
+"language": "Hindi",
+"start": 437,
+"why": "A slow Hindi walk through a first graph whose steps run one after another.",
+"warning": "From July 2025, before LangGraph version 1. The basic graph idea is the same, but installed versions and model names may differ. From 26:11 on it uses an AI model, which this lesson does not need."
+}
+],
+"videos_checked": "December 2026"
+},
+"GET lessons/s2-03/real": {
+"task": "Here are three tools with poor descriptions. The real model gets six messages, and for each one we look at which tool it asks for. Nothing else about the tools matters here: they always return the same text.\n\n`order_status` needs exactly the 4 digits of the order. `delivery_fee` needs only the city's name. `call_person` is for someone who was hurt or who wants to talk to a person. When a customer only says goodbye, no tool is needed.\n\nChange docstrings and input names, but keep the three tool names. Reach at least 5 of 6.\n",
+"starter": "from langchain.tools import tool\n\n@tool\ndef order_status(x: str) -> str:\n    \"\"\"Gets status.\"\"\"\n    return \"on the truck\"\n\n@tool\ndef delivery_fee(x: str) -> str:\n    \"\"\"Gets fee.\"\"\"\n    return \"40\"\n\n@tool\ndef call_person(x: str) -> str:\n    \"\"\"Handles it.\"\"\"\n    return \"A colleague will call.\"\n\ntools = [order_status, delivery_fee, call_person]\n",
+"own": "from langchain.tools import tool\n\nFEES = {\"Pune\": 40, \"Delhi\": 60}\n\n@tool\ndef delivery_fee(city: str, total: int) -> str:\n    \"\"\"Work out the delivery fee in rupees for an order.\n\n    city is where it goes, and total is the order total in rupees.\"\"\"\n    if total < 0:\n        return \"The total cannot be negative.\"\n    for known, fee in FEES.items():\n        if known.lower() == city.strip().lower():\n            if total >= 500:\n                fee = 0\n            return f\"Delivery to {known} costs {fee}.\"\n    return f\"Sorry, we do not deliver to {city}.\"\n",
+"code": "from langchain.tools import tool\n\n@tool\ndef order_status(x: str) -> str:\n    \"\"\"Gets status.\"\"\"\n    return \"on the truck\"\n\n@tool\ndef delivery_fee(x: str) -> str:\n    \"\"\"Gets fee.\"\"\"\n    return \"40\"\n\n@tool\ndef call_person(x: str) -> str:\n    \"\"\"Handles it.\"\"\"\n    return \"A colleague will call.\"\n\ntools = [order_status, delivery_fee, call_person]\n"
+},
+"GET models": {
+"memory": 16,
+"running": true,
+"jobs": [
+{
+"name": "Talk and tools",
+"what": "The everyday model of an agent. It must call tools correctly.",
+"cloud": "gemma4:cloud",
+"local": [
+{
+"name": "qwen3:8b",
+"gb": 5.2,
+"tested": "6 of 6 right in our small test, under 1 s each, 5.4 GB of memory (M2 Pro, December 2026).",
+"installed": true,
+"fits": true
+},
+{
+"name": "qwen3.5:9b",
+"gb": 6.6,
+"tested": "6 of 6 right in our small test, about 1 s each, 7.8 GB of memory (M2 Pro, December 2026).",
+"installed": true,
+"fits": true
+},
+{
+"name": "lfm2.5:8b",
+"gb": 5.2,
+"tested": "5 of 6 right in our small test, about 1 s each, 5.0 GB of memory (M2 Pro, December 2026).",
+"installed": true,
+"fits": true
+}
+]
+},
+{
+"name": "Search by meaning",
+"what": "Turns text into numbers, so that similar meanings are near each other.",
+"cloud": "",
+"local": [
+{
+"name": "embeddinggemma",
+"gb": 0.6,
+"tested": "6 of 6 right in our small test, under 1 s each, 0.6 GB of memory (M2 Pro, December 2026).",
+"installed": true,
+"fits": true
+},
+{
+"name": "nomic-embed-text",
+"gb": 0.3,
+"tested": "5 of 6 right in our small test, under 1 s each, 0.3 GB of memory (M2 Pro, December 2026).",
+"installed": true,
+"fits": true
+}
+]
+},
+{
+"name": "Pictures",
+"what": "Answers questions about an image.",
+"cloud": "gemma4:cloud",
+"local": [
+{
+"name": "qwen3-vl:4b",
+"gb": 3.3,
+"tested": "5 of 5 right in our small test, about 4 s each, 4.2 GB of memory (M2 Pro, December 2026).",
+"installed": true,
+"fits": true
+},
+{
+"name": "qwen3.5:9b",
+"gb": 6.6,
+"tested": "5 of 5 right in our small test, under 1 s each, 7.7 GB of memory (M2 Pro, December 2026).",
+"installed": true,
+"fits": true
+}
+]
+},
+{
+"name": "Text in a scan",
+"what": "Reads the words and tables on a photo or scanned page.",
+"cloud": "",
+"local": [
+{
+"name": "glm-ocr",
+"gb": 2.7,
+"tested": "5 of 5 right in our small test, under 1 s each, 2.4 GB of memory (M2 Pro, December 2026).",
+"installed": true,
+"fits": true
+}
+]
+},
+{
+"name": "Hard thinking",
+"what": "Slow, step-by-step work. Turn thinking on and wait longer.",
+"cloud": "gpt-oss:120b-cloud",
+"local": [
+{
+"name": "qwen3.5:9b",
+"gb": 6.6,
+"tested": "4 of 4 right in our small test, about 11 s each, 8.2 GB of memory (M2 Pro, December 2026).",
+"installed": true,
+"fits": true
+},
+{
+"name": "gpt-oss:20b",
+"gb": 14.0,
+"tested": "",
+"installed": false,
+"fits": false
+}
+]
+},
+{
+"name": "Writing code",
+"what": "Writes and repairs programs.",
+"cloud": "glm-5.4:cloud",
+"local": [
+{
+"name": "mimo-v2.6:9b",
+"gb": 6.6,
+"tested": "4 of 4 right in our small test, about 3 s each, 8.6 GB of memory (M2 Pro, December 2026).",
+"installed": true,
+"fits": true
+}
+]
+},
+{
+"name": "Hindi and other languages",
+"what": "Reads and answers in the language of the question.",
+"cloud": "gemma4:cloud",
+"local": [
+{
+"name": "qwen3.5:9b",
+"gb": 6.6,
+"tested": "4 of 4 right in our small test, under 1 s each, 7.6 GB of memory (M2 Pro, December 2026).",
+"installed": true,
+"fits": true
+}
+]
+},
+{
+"name": "Translation",
+"what": "Only translates, and does it with a small download.",
+"cloud": "gemma4:cloud",
+"local": [
+{
+"name": "translategemma:4b",
+"gb": 3.3,
+"tested": "4 of 4 right in our small test, under 1 s each, 3.3 GB of memory (M2 Pro, December 2026).",
+"installed": true,
+"fits": true
+}
+]
+},
+{
+"name": "Safety check",
+"what": "Says if a text is harmful. Use it beside your own checks, not in their place.",
+"cloud": "",
+"local": [
+{
+"name": "llama-guard3:1b",
+"gb": 1.6,
+"tested": "5 of 6 right in our small test, under 1 s each, 1.6 GB of memory (M2 Pro, December 2026).",
+"installed": true,
+"fits": true
+}
+]
+},
+{
+"name": "Small and fast",
+"what": "For sorting and short answers when speed counts.",
+"cloud": "gpt-oss:20b-cloud",
+"local": [
+{
+"name": "qwen3.5:4b",
+"gb": 3.3,
+"tested": "6 of 6 right in our small test, under 1 s each, 4.3 GB of memory (M2 Pro, December 2026).",
+"installed": true,
+"fits": true
+}
+]
+}
+],
+"cloud": {
+"how": "Larger models run on Ollama's computers and use the same code. Run `ollama signin` once in Terminal, then use the name that ends in cloud.",
+"warn": "What you send to a cloud model leaves this computer, and you must expect every call to cost money. Never send private data. Answers in a fixed form (structured output) are not supported there."
+}
+},
+"GET proof": {
+"checks": [
+{
+"kind": "before",
+"closed": "The second check is done, so this one would show nothing.",
+"open": false,
+"finished": null,
+"late": 63,
+"skills": []
+},
+{
+"kind": "after",
+"closed": "You have done this check.",
+"open": false,
+"finished": "2026-12-28T17:26:27",
+"late": false,
+"skills": [
+{
+"name": "Work through a list of records",
+"passed": false,
+"lessons": [
+"s0-04",
+"s0-05",
+"s0-06",
+"s0-07"
+]
+},
+{
+"name": "Keep working when some input is broken",
+"passed": false,
+"lessons": [
+"s0-02",
+"s0-08",
+"s0-09"
+]
+},
+{
+"name": "Check what a model wrote before using it",
+"passed": false,
+"lessons": [
+"s1-07"
+]
+},
+{
+"name": "Give an agent a tool that is safe to call",
+"passed": false,
+"lessons": [
+"s2-03",
+"s2-05"
+]
+},
+{
+"name": "Keep each talk apart",
+"passed": false,
+"lessons": [
+"s2-10",
+"s3-08"
+]
+},
+{
+"name": "Join the results of parallel steps",
+"passed": false,
+"lessons": [
+"s3-02",
+"s3-03",
+"s3-12"
+]
+},
+{
+"name": "Repeat a step until it is good, and stop in time",
+"passed": false,
+"lessons": [
+"s3-04",
+"s3-05"
+]
+},
+{
+"name": "Ask a person before a risky step",
+"passed": false,
+"lessons": [
+"s3-10"
+]
+},
+{
+"name": "Make a tool that a tricked model cannot misuse",
+"passed": false,
+"lessons": [
+"s4-06",
+"s4-07",
+"s4-08"
+]
+},
+{
+"name": "Build one small agent from a description",
+"passed": false,
+"lessons": [
+"s2-08",
+"s2-10",
+"s2-14",
+"s4-05"
+]
+}
+]
+},
+{
+"kind": "later",
+"closed": "It opens on 11 January 2027. The wait shows what stays in your memory.",
+"open": false,
+"finished": null,
+"late": false,
+"skills": []
+}
+],
+"tasks": []
+},
+"POST lessons/s3-01/run": {
+"error": null,
+"failed": null,
+"passed": null,
+"graph": {
+"nodes": [
+"__start__",
+"tidy",
+"judge",
+"__end__"
+],
+"edges": [
+{
+"from": "__start__",
+"to": "tidy",
+"conditional": false
+},
+{
+"from": "tidy",
+"to": "judge",
+"conditional": false
+},
+{
+"from": "judge",
+"to": "__end__",
+"conditional": false
+}
+]
+},
+"steps": [
+{
+"node": "tidy",
+"run": 0,
+"step": 1,
+"before": "{'text': '  My kettle is BROKEN  '}",
+"received": {
+"text": "'  My kettle is BROKEN  '"
+},
+"returned": "{'text': 'my kettle is broken'}",
+"wrote": {
+"text": "'my kettle is broken'"
+},
+"goto": [],
+"error": null,
+"paused": false
+},
+{
+"node": "judge",
+"run": 0,
+"step": 2,
+"before": "{'text': 'my kettle is broken'}",
+"received": {
+"text": "'my kettle is broken'"
+},
+"returned": "{'urgent': True}",
+"wrote": {
+"urgent": "True"
+},
+"goto": [],
+"error": null,
+"paused": false
+}
+],
+"runs": [
+{
+"result": {
+"text": "'my kettle is broken'",
+"urgent": "True"
+},
+"error": null,
+"resumed": false,
+"paused": null
+}
+],
+"notes": "",
+"pictures": [],
+"output": "{'text': 'my kettle is broken', 'urgent': True}\n",
+"seconds": 0.45
+},
+"POST lessons/s0-01/run": {
+"error": {
+"type": "NameError",
+"message": "name 'prise' is not defined",
+"line": 1,
+"plain": "You used a name Python has not seen yet. Check the spelling, and that you created it on an earlier line."
+},
+"failed": null,
+"passed": null,
+"graph": null,
+"steps": [],
+"runs": [],
+"notes": "",
+"pictures": [],
+"output": "",
+"seconds": 0.05
+},
+"GET reviews": [
+{
+"lesson": "s0-01",
+"question": 1,
+"title": "Your first program",
+"q": "Why does text need quotes?",
+"a": "Without quotes, Python thinks the word is the name of something you stored."
+},
+{
+"lesson": "s0-01",
+"question": 0,
+"title": "Your first program",
+"q": "What does the = sign do in Python?",
+"a": "It stores the value on the right under the name on the left."
+}
+],
+"GET reviews/plan": [
+{
+"title": "Your first program",
+"step": 0,
+"days": -27
+},
+{
+"title": "Your first program",
+"step": 0,
+"days": -27
+}
+]
+}

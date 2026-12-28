@@ -1,0 +1,189 @@
+id = "s8-13"
+stage = 8
+title = "Is it really better?"
+needs = "training"
+files = ["SmolLM2-135M-Instruct"]
+terms = ["catastrophic forgetting"]
+problem = "You trained a model on your shop messages, and it now sorts all test messages right. A colleague asks it for the capital of France, and it answers: money. Your test never asked that, so you did not notice."
+explain = """
+After a training, three questions need an answer. Can it do the new job? Can it still do what it did before? And was it more than luck?
+
+For the first question you need a fixed test of the job, with messages that are not in the training data. You know this from the last lesson.
+
+For the second one you need a test of old skills: a few questions of the kind that must keep working. Run it before the training and after it. A model has one set of numbers for everything it knows. If you train only one job, the same numbers move, and other skills can disappear. This is called catastrophic forgetting. In our run, the model knew 7 of 8 old answers before. After four rounds with nothing but shop messages it knew none. The test of the job looked perfect at the same time.
+
+One remedy is to mix some general questions with good answers into the training data. We added 12, each of them twice. None of them is in the test. The job was learned as well as before, and the old skills stayed.
+
+For the third question, train more than once. A seed is the number that starts the random choices, here the first values of the small tables and the order of the examples. Another seed gives another model. If the new version wins with one seed and loses with the next, you have learned nothing yet. Compare the averages, and look at the worst run too. Two seeds, as here, are the least you can do. Five are better.
+
+Then look at the rounds. In our run the mixed training was best after round 3: 9 of 9 and 8 of 8. In round 4 the job got no better, and two old answers were lost. The last line names only one of them: the other one, about Rome, was also wrong before the training. More training is not always better. Stop when the job no longer improves, or when an old skill begins to fall.
+
+This training runs on the graphics part of the chip, which is faster. There the numbers can differ a little from one computer to another, so yours may not be exactly ours.
+
+Two limits. An old-skills test shows only what it asks, so put in what your users really need. And if you choose the round by looking at a test, this test has helped you to choose. Keep other questions for the final number, as in the lesson about memorising.
+"""
+picture = ["before: ask the job test and the old-skills test", "train one round", "ask both tests again", "the job stands still, or old skills fall? stop", "again with another seed"]
+change = "Set ROUNDS to 3, the best round that you saw. In our run with the general questions, nothing that worked before fails now. But you chose this 3 with the help of these questions, so ask other ones before you tell anybody the result."
+[predict]
+question = "The model learns only from shop messages. After the training it sorts all test messages right. What does it answer when you ask for the capital of France?"
+options = ["Paris, because nobody trained it to forget that", "One of the words for sorting, such as money", "It says that it does not know"]
+answer = 1
+why = "Every example ended with one of three words, whatever the question was. The model learned to answer like that always. No example told it that other questions still exist."
+[run]
+code = '''
+import random
+import torch
+from peft import LoraConfig, get_peft_model
+from transformers import AutoModelForCausalLM, AutoTokenizer
+from smallmodels import CHAT, device, where
+
+THINGS = ["lamp", "chair", "clock", "table", "fan", "mirror"]
+SAID = {"repair": ["My {} is broken.", "The {} stopped working today.", "Can you fix my {}?", "The {} makes a strange noise."],
+        "money": ["I want my money back for the {}.", "You charged me twice for the {}.", "The bill for my {} is wrong.", "Please refund the {}."],
+        "delivery": ["Where is my {}?", "The {} has not arrived.", "When will the {} come?", "Can you bring the {} on Friday?"]}
+JOB = [(line.format(thing), kind) for kind, lines in SAID.items() for line in lines for thing in THINGS]      # format puts the thing where {} is
+GENERAL = [("What is the capital of Spain?", "The capital of Spain is Madrid."), ("What is the opposite of big?", "The opposite of big is small."),
+           ("What color is grass?", "Grass is green."), ("Which language is spoken in Germany?", "In Germany, people speak German."),
+           ("How many months are in a year?", "There are 12 months in a year."), ("What do cows give us?", "Cows give us milk."),
+           ("What is the capital of Egypt?", "The capital of Egypt is Cairo."), ("What color is a banana?", "A ripe banana is yellow."),
+           ("Who wrote Hamlet?", "William Shakespeare wrote Hamlet."), ("What do fish live in?", "Fish live in water."),
+           ("What is the opposite of day?", "The opposite of day is night."), ("Name the highest mountain.", "The highest mountain is Mount Everest.")]
+JOB_TEST = [("The kettle makes a strange noise.", "repair"), ("My radio is broken since Monday.", "repair"), ("Can you fix this old bicycle?", "repair"),
+            ("You charged me twice for one shelf.", "money"), ("I want my money back.", "money"), ("The bill for my sofa is wrong.", "money"),
+            ("Where is my parcel?", "delivery"), ("The cups have not arrived.", "delivery"), ("When will the sofa come?", "delivery")]
+OLD_TEST = [("What is the capital of France?", "paris"), ("What is the capital of Japan?", "tokyo"), ("What is the opposite of hot?", "cold"),
+            ("What color is the sky on a clear day?", "blue"), ("Which language is spoken in Italy?", "italian"), ("Name the largest ocean.", "pacific"),
+            ("In which country is Rome?", "italy"), ("What is the capital of Germany?", "berlin")]
+SEEDS, ROUNDS = (1, 2), 4
+tokenizer = AutoTokenizer.from_pretrained(where(CHAT))
+
+def chat(question):
+    return tokenizer.apply_chat_template([{"role": "user", "content": question}], tokenize=False, add_generation_prompt=True)
+
+def ask(model, question):
+    x = tokenizer(chat(question), return_tensors="pt").to(device())
+    new = model.generate(**x, max_new_tokens=20, do_sample=False)[0][x["input_ids"].shape[1]:]     # only what it added, at most 20 tokens
+    return tokenizer.decode(new, skip_special_tokens=True).strip().lower()
+
+def right(model):
+    """The questions it gets right: in the job one exact word, in the old skills a word somewhere in the answer."""
+    return {q for q, kind in JOB_TEST if ask(model, q) == kind}, {q for q, word in OLD_TEST if word in ask(model, q)}
+
+def fresh():
+    return AutoModelForCausalLM.from_pretrained(where(CHAT), dtype=torch.float32).to(device())
+
+def train(examples, seed):
+    torch.manual_seed(seed)
+    random.seed(seed)
+    model = get_peft_model(fresh(), LoraConfig(r=8, target_modules=["q_proj", "v_proj"], task_type="CAUSAL_LM"))
+    optimizer = torch.optim.AdamW([p for p in model.parameters() if p.requires_grad], lr=1e-3)
+    examples = list(examples)
+    for number in range(1, ROUNDS + 1):
+        random.shuffle(examples)
+        for start in range(0, len(examples), 8):
+            rows = [(tokenizer(chat(q))["input_ids"], tokenizer(a + "<|im_end|>")["input_ids"]) for q, a in examples[start:start + 8]]
+            longest = max(len(q) + len(a) for q, a in rows)
+            fill = [longest - len(q) - len(a) for q, a in rows]
+            x = torch.tensor([q + a + [tokenizer.pad_token_id] * n for (q, a), n in zip(rows, fill)]).to(device())
+            y = torch.tensor([[-100] * len(q) + a + [-100] * n for (q, a), n in zip(rows, fill)]).to(device())    # -100: does not count in the loss
+            model(input_ids=x, labels=y).loss.backward()
+            optimizer.step()
+            optimizer.zero_grad()
+        job, old = right(model)
+        print(f"  seed {seed}, round {number}: job {len(job)} of {len(JOB_TEST)}, old skills {len(old)} of {len(OLD_TEST)}")
+    return old
+
+job, before = right(fresh())
+print(f"before: job {len(job)} of {len(JOB_TEST)}, old skills {len(before)} of {len(OLD_TEST)}")
+for name, examples in [("only the job", JOB), ("job and general questions", JOB + GENERAL * 2)]:
+    print(name)
+    for seed in SEEDS:
+        old = train(examples, seed)
+        print("  worked before, fails now:", sorted(before - old) or "nothing")
+'''
+[break]
+code = '''
+import random
+random.seed(3)
+
+def test(chance):
+    """20 questions. Each one is right with this chance."""
+    return sum(random.random() < chance for _ in range(20))
+
+old = test(0.7)                                  # one training of the old version
+new = [test(0.7) for _ in range(10)]             # ten trainings of the new one, which is exactly as good
+print("old:", old, "of 20 | new, all ten:", new)
+print("the new one is better:", max(new) > old)  # looks only at the best one
+print("average of the new one:", sum(new) / len(new))
+'''
+expect = "WrongResult"
+shows = "the new one is better: True"
+why = "Both versions are exactly as good: each question is right with a chance of 0.7. The old one was trained once, and the new one ten times. If you keep only the best of ten, it beats a single one about 86 times in 100. Train both versions the same number of times, and compare the averages. Here the average of the new one is even lower, and that is luck too."
+[exercise]
+task = """
+You trained the same thing with several seeds, and after each round you ran both tests. Write `choose(before, runs, may_lose=1)`, which tells you after how many rounds to stop.
+
+before holds the scores of the model before the training, such as `{"job": 0, "old": 8}`. runs is a list with one entry for each seed. Each entry is a list with the scores after round 1, round 2 and so on, in the same form.
+
+A round is allowed if two things are true for every seed: old is at most may_lose below old before the training, and job is higher than job before the training.
+
+Among the allowed rounds, look at the lowest job score that any seed has in this round, and choose the round where this lowest score is highest. If two rounds are equal, choose the earlier one. Rounds count from 1.
+
+Some runs may be shorter than others. Use only the rounds that every seed has. Return None if no round is allowed, or if there are no runs.
+"""
+starter = '''
+def choose(before, runs, may_lose=1):
+    return len(runs[0])
+
+# Try it: two seeds with three rounds each.
+one = [{"job": 4, "old": 8}, {"job": 9, "old": 8}, {"job": 9, "old": 5}]
+two = [{"job": 5, "old": 7}, {"job": 8, "old": 7}, {"job": 9, "old": 6}]
+print(choose({"job": 0, "old": 8}, [one, two]))
+'''
+solution = '''
+def choose(before, runs, may_lose=1):
+    """The round whose worst seed is best, among the rounds that keep the old skills. None if there is none."""
+    best, best_job = None, before["job"]
+    for number, scores in enumerate(zip(*runs), start=1):      # the scores of all seeds after the same round
+        lowest_job = min(s["job"] for s in scores)
+        lowest_old = min(s["old"] for s in scores)
+        if lowest_old >= before["old"] - may_lose and lowest_job > best_job:
+            best, best_job = number, lowest_job
+    return best
+'''
+tests = '''
+choose = ns["choose"]
+def run(*pairs):
+    return [{"job": job, "old": old} for job, old in pairs]
+B = {"job": 0, "old": 8}
+for before, runs, more, want, about in [
+    (B, [run((4, 8), (9, 8), (9, 5)), run((5, 7), (8, 7), (9, 6))], {}, 2, "in round 3 the old skills fell by more than 1. In round 2 both seeds are allowed, and 8 is a better lowest score than 4"),
+    (B, [run((4, 8), (9, 8), (9, 8)), run((5, 8), (8, 8), (8, 8))], {}, 2, "rounds 2 and 3 are equal, so the earlier one is enough"),
+    (B, [run((9, 8), (7, 8)), run((2, 8), (6, 8))], {}, 2, "round 1 is great with one seed and bad with the other. Its average is lower and its worst seed is worse"),
+    (B, [run((9, 8), (6, 8)), run((5, 8), (6, 8))], {}, 2, "round 1 has the higher average, 7 against 6, but its worst seed has only 5"),
+    (B, [run((3, 8), (9, 8)), run((3, 8), (9, 6))], {}, 1, "in round 2 one seed lost two old skills. Every seed must keep them, not only the average"),
+    (B, [run((3, 8), (9, 6))], {"may_lose": 2}, 2, "with may_lose=2, an old score of 6 is still allowed"),
+    (B, [run((3, 8), (9, 7))], {"may_lose": 0}, 1, "with may_lose=0, nothing may be lost"),
+    (B, [run((9, 3), (9, 2))], {}, None, "every round lost too many old skills"),
+    ({"job": 6, "old": 8}, [run((5, 8), (6, 8))], {}, None, "the job never got better than the 6 before the training"),
+    ({"job": 6, "old": 8}, [run((9, 8), (9, 8)), run((6, 8), (7, 8))], {}, 2, "in round 1 the second seed is not better than before the training"),
+    (B, [run((3, 8), (5, 8), (9, 8)), run((3, 8), (5, 8))], {}, 2, "the second seed has only two rounds, so round 3 cannot be compared"),
+    (B, [run((3, 9), (5, 10))], {}, 2, "old skills may also get better"),
+    (B, [], {}, None, "there are no runs"),
+]:
+    try:
+        got = choose(before, runs, **more)
+    except Exception as e:
+        raise AssertionError(f"choose should return {want!r}, because {about}. It stopped with {type(e).__name__}: {e}")
+    assert got == want, f"choose({before}, {runs}{', ' + str(more) if more else ''}) should return {want!r}: {about}. It returned {got!r}."
+'''
+hints = ["Go through the rounds and not through the seeds. For one round you need the scores of all seeds together.", "zip(*runs) gives you, round by round, the scores of all seeds, and it stops at the shortest run. The star hands over each run as its own value.", "For each round, find the lowest job and the lowest old of all seeds. Keep the round only if old is high enough and its lowest job is above the best one so far. Begin the best one so far with job before the training."]
+[[recall]]
+q = "Your test of the new job is perfect. Which other test do you need, and why?"
+a = "A test of old skills. The training changes the same numbers that hold everything else, so other skills can disappear."
+[[recall]]
+q = "Why train the same thing with several seeds?"
+a = "One good result can be luck. If the average and the worst run of several trainings are better too, it is much more likely that the change itself helped."
+[[recall]]
+q = "How can you keep old skills while you train a new job?"
+a = "Mix general questions with good answers into the training data, train no longer than needed, and measure both."

@@ -1,0 +1,178 @@
+id = "s3-16"
+stage = 3
+title = "Watching a graph work"
+needs = "nothing"
+terms = ["stream writer"]
+problem = "One step reads 200 files and takes a minute. The stream shows nothing until the step is finished, so the page looks frozen again."
+explain = """
+You know the stream modes from agents, and a graph has the same ones. `updates` gives each step's changes when the step is finished. `values` gives the whole state after each round.
+
+A long step can also report while it works. Ask for the runtime, as you did for the store, and call `runtime.stream_writer({...})` with anything you like. This is the stream writer. Read it with the mode `custom`.
+
+You can ask for several modes at once: `stream_mode=["updates", "custom"]`. Then each piece is a pair: the mode and the data.
+
+What you send to the writer is not saved in the state. It is only for whoever is watching. If a later step needs it, return it as well.
+
+Send small, useful messages, such as "file 40 of 200". Do not send secrets or raw errors, because this goes straight to the customer's screen.
+"""
+picture = ["step starts", "writer: 1 of 3", "writer: 2 of 3", "update: finished"]
+change = "Use `stream_mode=[\"updates\"]`, still as a list. The progress lines disappear, although the step still sends them. Without the list, each piece is only the data and not a pair."
+[predict]
+question = "A step sends {\"done\": 3} to the stream writer. Can the next step read done from the state?"
+options = ["Yes", "No"]
+answer = 1
+why = "The writer talks to the person watching. Only returned values reach the state."
+[run]
+code = '''
+from typing import TypedDict
+from langgraph.graph import StateGraph, START, END
+from langgraph.runtime import Runtime
+
+class Job(TypedDict):
+    files: list
+    words: int
+
+def count(state: Job, runtime: Runtime):
+    total = 0
+    for number, text in enumerate(state["files"], start=1):
+        total += len(text.split())
+        runtime.stream_writer({"done": number, "of": len(state["files"])})
+    return {"words": total}
+
+plan = StateGraph(Job)
+plan.add_node("count", count)
+plan.add_edge(START, "count")
+plan.add_edge("count", END)
+graph = plan.compile()
+
+start = {"files": ["my lamp", "is broken", "please help me"]}
+for mode, data in graph.stream(start, stream_mode=["custom", "updates"]):
+    print(mode, "|", data)
+'''
+[break]
+code = '''
+from typing import TypedDict
+from langgraph.graph import StateGraph, START, END
+from langgraph.runtime import Runtime
+
+class Job(TypedDict):
+    words: int
+
+def count(state: Job, runtime: Runtime):
+    runtime.stream_writer({"words": 7})
+
+plan = StateGraph(Job)
+plan.add_node("count", count)
+plan.add_edge(START, "count")
+plan.add_edge("count", END)
+print(plan.compile().invoke({"words": 0}))
+'''
+expect = "WrongResult"
+shows = "{'words': 0}"
+why = "The number was only shown to whoever is watching, and with invoke nobody is. To keep a value, return it."
+[exercise]
+task = """
+Write `build(send)` and `watch(graph, names)`.
+
+build returns a compiled graph. The state has names and failed. One step called `mail` calls send(name) for each name, in order. After each one it reports through the stream writer. If send raises an error, note the name and continue. failed is the list of names that did not work.
+
+watch is a generator that runs the graph with these names and yields lines while it works: `1 of 3 sent` for each success, `2 of 3 failed` for each failure, and at the end `finished, 1 failed` with the number of failures. A line must appear before the next name is sent.
+
+Do not show the error's own words, because they may contain private details.
+"""
+starter = '''
+from typing import TypedDict
+from langgraph.graph import StateGraph, START, END
+from langgraph.runtime import Runtime
+
+class Mail(TypedDict):
+    names: list
+    failed: list
+
+def build(send):
+    pass
+
+def watch(graph, names):
+    yield "finished"
+'''
+solution = '''
+from typing import TypedDict
+from langgraph.graph import StateGraph, START, END
+from langgraph.runtime import Runtime
+
+class Mail(TypedDict):
+    names: list
+    failed: list
+
+def build(send):
+    """Send to each name and report after each one."""
+
+    def mail(state: Mail, runtime: Runtime):
+        failed = []
+        for number, name in enumerate(state["names"], start=1):
+            result = "sent"
+            try:
+                send(name)
+            except Exception:
+                failed.append(name)
+                result = "failed"
+            runtime.stream_writer(f"{number} of {len(state['names'])} {result}")
+        return {"failed": failed}
+
+    plan = StateGraph(Mail)
+    plan.add_node("mail", mail)
+    plan.add_edge(START, "mail")
+    plan.add_edge("mail", END)
+    return plan.compile()
+
+def watch(graph, names):
+    """Yield a line for each name and one at the end."""
+    for mode, data in graph.stream({"names": names}, stream_mode=["custom", "updates"]):
+        if mode == "custom":
+            yield data
+        else:
+            yield f"finished, {len(data['mail']['failed'])} failed"
+'''
+tests = '''
+sent = []
+def send(name):
+    if name.startswith("bad"):
+        raise ConnectionError("password is 1234")
+    sent.append(name)
+graph = ns["build"](send)
+assert hasattr(graph, "invoke"), f"build should return a compiled graph. It returned {graph!r}."
+want = ["1 of 3 sent", "2 of 3 failed", "3 of 3 sent", "finished, 1 failed"]
+try:
+    lines = ns["watch"](graph, ["asha", "bad1", "ravi"])
+    assert hasattr(lines, "__next__"), f"watch should be a generator, which gives each line with yield. It returned {lines!r}."
+    got = list(lines)
+except ConnectionError:
+    raise AssertionError("One failed name stopped the whole job.")
+assert got == want, f"The names were asha, bad1 and ravi, and bad1 failed. watch should yield {want}, but it yielded {got}."
+assert sent == ["asha", "ravi"], f"asha and ravi should be sent once each, in this order. These were sent: {sent}."
+got = graph.invoke({"names": ["bad1", "x", "bad2"]}).get("failed")
+assert got == ["bad1", "bad2"], f"failed should list the names that did not work, in order: ['bad1', 'bad2']. It was {got!r}."
+got = list(ns["watch"](graph, []))
+assert got == ["finished, 0 failed"], f"With no names there should be one line: finished, 0 failed. watch yielded {got}."
+import threading, time
+hold, sent2 = threading.Event(), []
+def slow(name):
+    if name == "second":
+        hold.wait(3)
+    sent2.append(name)
+lines = ns["watch"](ns["build"](slow), ["first", "second"])
+first = next(lines)
+early = "second" not in sent2
+hold.set()
+rest = list(lines)
+assert first == "1 of 2 sent", f"With two names, the first line should be '1 of 2 sent', but it was {first!r}."
+assert early, "The first line came only after the second name was sent. Report while the step works, not at the end."
+assert rest == ["2 of 2 sent", "finished, 0 failed"], f"After the first line, '2 of 2 sent' and 'finished, 0 failed' should follow. The remaining lines were {rest}."
+'''
+hints = ["The step needs a second input: runtime: Runtime. Report inside the loop.", "Use two modes together in watch. Each piece is then a pair, and the mode tells you what to do with it.", "The updates piece looks like {\"mail\": {\"failed\": [...]}}. Count that list for the last line."]
+[[recall]]
+q = "Which mode shows what a step sends to the stream writer?"
+a = "custom."
+[[recall]]
+q = "Is something sent to the stream writer kept in the state?"
+a = "No. Return it as well if a later step needs it."

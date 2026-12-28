@@ -1,0 +1,246 @@
+{
+ "replies": {
+  "[{\"format\": {\"properties\": {\"kind\": {\"enum\": [\"return\", \"delivery\", \"repair\", \"other\"], \"title\": \"Kind\", \"type\": \"string\"}}, \"required\": [\"kind\"], \"title\": \"Ticket\", \"type\": \"object\"}, \"model\": \"qwen3:8b\", \"num_ctx\": 2048, \"reasoning\": false, \"temperature\": 0}, [[\"system\", \"Sort a message to a shop into one kind.\\nreturn: the customer wants to give something back, or wants money back.\\ndelivery: it did not arrive, or not everything arrived.\\nrepair: it is broken and should be mended.\\nother: anything else.\\nExample: \\\"One cup is not in the box.\\\" is delivery. Example: \\\"Take it back and pay me.\\\" is return.\\nReply with JSON.\"], [\"human\", \"My lamp from order 17 never arrived.\"]]]": {
+   "content": "{\n  \"kind\": \"delivery\"\n}",
+   "usage_metadata": {
+    "input_tokens": 115,
+    "output_tokens": 10,
+    "total_tokens": 125
+   },
+   "response_metadata": {
+    "total_duration": 491839042,
+    "load_duration": 1397375,
+    "prompt_eval_duration": 165503000,
+    "eval_duration": 322773000
+   }
+  },
+  "[{\"format\": {\"properties\": {\"kind\": {\"enum\": [\"return\", \"delivery\", \"repair\", \"other\"], \"title\": \"Kind\", \"type\": \"string\"}}, \"required\": [\"kind\"], \"title\": \"Ticket\", \"type\": \"object\"}, \"model\": \"qwen3:8b\", \"num_ctx\": 2048, \"reasoning\": false, \"temperature\": 0}, [[\"system\", \"Sort a message to a shop into one kind.\\nreturn: the customer wants to give something back, or wants money back.\\ndelivery: it did not arrive, or not everything arrived.\\nrepair: it is broken and should be mended.\\nother: anything else.\\nExample: \\\"One cup is not in the box.\\\" is delivery. Example: \\\"Take it back and pay me.\\\" is return.\\nReply with JSON.\"], [\"human\", \"I want my money back. The cup is ugly.\"]]]": {
+   "content": "{\n  \"kind\": \"return\"\n}",
+   "usage_metadata": {
+    "input_tokens": 116,
+    "output_tokens": 10,
+    "total_tokens": 126
+   },
+   "response_metadata": {
+    "total_duration": 447270500,
+    "load_duration": 567708,
+    "prompt_eval_duration": 131570000,
+    "eval_duration": 312383000
+   }
+  },
+  "[{\"format\": {\"properties\": {\"kind\": {\"enum\": [\"return\", \"delivery\", \"repair\", \"other\"], \"title\": \"Kind\", \"type\": \"string\"}}, \"required\": [\"kind\"], \"title\": \"Ticket\", \"type\": \"object\"}, \"model\": \"qwen3:8b\", \"num_ctx\": 2048, \"reasoning\": false, \"temperature\": 0}, [[\"system\", \"Sort a message to a shop into one kind.\\nreturn: the customer wants to give something back, or wants money back.\\ndelivery: it did not arrive, or not everything arrived.\\nrepair: it is broken and should be mended.\\nother: anything else.\\nExample: \\\"One cup is not in the box.\\\" is delivery. Example: \\\"Take it back and pay me.\\\" is return.\\nReply with JSON.\"], [\"human\", \"I do not want a refund. Just send someone to mend the leg.\"]]]": {
+   "content": "{\n  \"kind\": \"repair\"\n}",
+   "usage_metadata": {
+    "input_tokens": 120,
+    "output_tokens": 10,
+    "total_tokens": 130
+   },
+   "response_metadata": {
+    "total_duration": 448244792,
+    "load_duration": 516167,
+    "prompt_eval_duration": 132738000,
+    "eval_duration": 313612000
+   }
+  },
+  "[{\"format\": {\"properties\": {\"kind\": {\"enum\": [\"return\", \"delivery\", \"repair\", \"other\"], \"title\": \"Kind\", \"type\": \"string\"}}, \"required\": [\"kind\"], \"title\": \"Ticket\", \"type\": \"object\"}, \"model\": \"qwen3:8b\", \"num_ctx\": 2048, \"reasoning\": false, \"temperature\": 0}, [[\"system\", \"Sort a message to a shop into one kind.\\nreturn: the customer wants to give something back, or wants money back.\\ndelivery: it did not arrive, or not everything arrived.\\nrepair: it is broken and should be mended.\\nother: anything else.\\nExample: \\\"One cup is not in the box.\\\" is delivery. Example: \\\"Take it back and pay me.\\\" is return.\\nReply with JSON.\"], [\"human\", \"Half of my order is missing.\"]]]": {
+   "content": "{\n  \"kind\": \"delivery\"\n}",
+   "usage_metadata": {
+    "input_tokens": 112,
+    "output_tokens": 10,
+    "total_tokens": 122
+   },
+   "response_metadata": {
+    "total_duration": 441819000,
+    "load_duration": 471500,
+    "prompt_eval_duration": 130901999,
+    "eval_duration": 309072000
+   }
+  },
+  "[{\"format\": {\"properties\": {\"kind\": {\"enum\": [\"return\", \"delivery\", \"repair\", \"other\"], \"title\": \"Kind\", \"type\": \"string\"}}, \"required\": [\"kind\"], \"title\": \"Ticket\", \"type\": \"object\"}, \"model\": \"qwen3:8b\", \"num_ctx\": 2048, \"reasoning\": false, \"temperature\": 0}, [[\"system\", \"Sort a message to a shop into one kind.\\nreturn: the customer wants to give something back, or wants money back.\\ndelivery: it did not arrive, or not everything arrived.\\nrepair: it is broken and should be mended.\\nother: anything else.\\nExample: \\\"One cup is not in the box.\\\" is delivery. Example: \\\"Take it back and pay me.\\\" is return.\\nReply with JSON.\"], [\"human\", \"The box came today, but it was empty.\"]]]": {
+   "content": "{\n  \"kind\": \"delivery\"\n}",
+   "usage_metadata": {
+    "input_tokens": 115,
+    "output_tokens": 10,
+    "total_tokens": 125
+   },
+   "response_metadata": {
+    "total_duration": 444879583,
+    "load_duration": 512833,
+    "prompt_eval_duration": 131411000,
+    "eval_duration": 311443000
+   }
+  },
+  "[{\"format\": {\"properties\": {\"kind\": {\"enum\": [\"return\", \"delivery\", \"repair\", \"other\"], \"title\": \"Kind\", \"type\": \"string\"}}, \"required\": [\"kind\"], \"title\": \"Ticket\", \"type\": \"object\"}, \"model\": \"qwen3:8b\", \"num_ctx\": 2048, \"reasoning\": false, \"temperature\": 0}, [[\"system\", \"Sort a message to a shop into one kind.\\nreturn: the customer wants to give something back, or wants money back.\\ndelivery: it did not arrive, or not everything arrived.\\nrepair: it is broken and should be mended.\\nother: anything else.\\nExample: \\\"One cup is not in the box.\\\" is delivery. Example: \\\"Take it back and pay me.\\\" is return.\\nReply with JSON.\"], [\"human\", \"My order came on time, thank you! Do you also sell mirrors?\"]]]": {
+   "content": "{\n  \"kind\": \"other\"\n}",
+   "usage_metadata": {
+    "input_tokens": 120,
+    "output_tokens": 10,
+    "total_tokens": 130
+   },
+   "response_metadata": {
+    "total_duration": 447589875,
+    "load_duration": 629458,
+    "prompt_eval_duration": 132737000,
+    "eval_duration": 312690000
+   }
+  },
+  "[{\"format\": {\"properties\": {\"kind\": {\"enum\": [\"return\", \"delivery\", \"repair\", \"other\"], \"title\": \"Kind\", \"type\": \"string\"}}, \"required\": [\"kind\"], \"title\": \"Ticket\", \"type\": \"object\"}, \"model\": \"lfm2.5:8b\", \"num_ctx\": 2048, \"reasoning\": false, \"temperature\": 0}, [[\"system\", \"Sort a message to a shop into one kind.\\nreturn: the customer wants to give something back, or wants money back.\\ndelivery: it did not arrive, or not everything arrived.\\nrepair: it is broken and should be mended.\\nother: anything else.\\nExample: \\\"One cup is not in the box.\\\" is delivery. Example: \\\"Take it back and pay me.\\\" is return.\\nReply with JSON.\"], [\"human\", \"My lamp from order 17 never arrived.\"]]]": {
+   "content": "{\n  \"kind\": \"delivery\"\n}",
+   "usage_metadata": {
+    "input_tokens": 109,
+    "output_tokens": 11,
+    "total_tokens": 120
+   },
+   "response_metadata": {
+    "total_duration": 316035667,
+    "load_duration": 1056084,
+    "prompt_eval_duration": 202118000,
+    "eval_duration": 111037000
+   }
+  },
+  "[{\"format\": {\"properties\": {\"kind\": {\"enum\": [\"return\", \"delivery\", \"repair\", \"other\"], \"title\": \"Kind\", \"type\": \"string\"}}, \"required\": [\"kind\"], \"title\": \"Ticket\", \"type\": \"object\"}, \"model\": \"lfm2.5:8b\", \"num_ctx\": 2048, \"reasoning\": false, \"temperature\": 0}, [[\"system\", \"Sort a message to a shop into one kind.\\nreturn: the customer wants to give something back, or wants money back.\\ndelivery: it did not arrive, or not everything arrived.\\nrepair: it is broken and should be mended.\\nother: anything else.\\nExample: \\\"One cup is not in the box.\\\" is delivery. Example: \\\"Take it back and pay me.\\\" is return.\\nReply with JSON.\"], [\"human\", \"I want my money back. The cup is ugly.\"]]]": {
+   "content": "{\n  \"kind\": \"return\"\n}",
+   "usage_metadata": {
+    "input_tokens": 111,
+    "output_tokens": 10,
+    "total_tokens": 121
+   },
+   "response_metadata": {
+    "total_duration": 293033875,
+    "load_duration": 379458,
+    "prompt_eval_duration": 178957000,
+    "eval_duration": 112380000
+   }
+  },
+  "[{\"format\": {\"properties\": {\"kind\": {\"enum\": [\"return\", \"delivery\", \"repair\", \"other\"], \"title\": \"Kind\", \"type\": \"string\"}}, \"required\": [\"kind\"], \"title\": \"Ticket\", \"type\": \"object\"}, \"model\": \"lfm2.5:8b\", \"num_ctx\": 2048, \"reasoning\": false, \"temperature\": 0}, [[\"system\", \"Sort a message to a shop into one kind.\\nreturn: the customer wants to give something back, or wants money back.\\ndelivery: it did not arrive, or not everything arrived.\\nrepair: it is broken and should be mended.\\nother: anything else.\\nExample: \\\"One cup is not in the box.\\\" is delivery. Example: \\\"Take it back and pay me.\\\" is return.\\nReply with JSON.\"], [\"human\", \"I do not want a refund. Just send someone to mend the leg.\"]]]": {
+   "content": "{\n  \"kind\": \"repair\"\n}",
+   "usage_metadata": {
+    "input_tokens": 116,
+    "output_tokens": 11,
+    "total_tokens": 127
+   },
+   "response_metadata": {
+    "total_duration": 277770583,
+    "load_duration": 401625,
+    "prompt_eval_duration": 169201000,
+    "eval_duration": 106628000
+   }
+  },
+  "[{\"format\": {\"properties\": {\"kind\": {\"enum\": [\"return\", \"delivery\", \"repair\", \"other\"], \"title\": \"Kind\", \"type\": \"string\"}}, \"required\": [\"kind\"], \"title\": \"Ticket\", \"type\": \"object\"}, \"model\": \"lfm2.5:8b\", \"num_ctx\": 2048, \"reasoning\": false, \"temperature\": 0}, [[\"system\", \"Sort a message to a shop into one kind.\\nreturn: the customer wants to give something back, or wants money back.\\ndelivery: it did not arrive, or not everything arrived.\\nrepair: it is broken and should be mended.\\nother: anything else.\\nExample: \\\"One cup is not in the box.\\\" is delivery. Example: \\\"Take it back and pay me.\\\" is return.\\nReply with JSON.\"], [\"human\", \"Half of my order is missing.\"]]]": {
+   "content": "{\n  \"kind\": \"delivery\"\n}",
+   "usage_metadata": {
+    "input_tokens": 108,
+    "output_tokens": 11,
+    "total_tokens": 119
+   },
+   "response_metadata": {
+    "total_duration": 270850458,
+    "load_duration": 538042,
+    "prompt_eval_duration": 165297000,
+    "eval_duration": 103563000
+   }
+  },
+  "[{\"format\": {\"properties\": {\"kind\": {\"enum\": [\"return\", \"delivery\", \"repair\", \"other\"], \"title\": \"Kind\", \"type\": \"string\"}}, \"required\": [\"kind\"], \"title\": \"Ticket\", \"type\": \"object\"}, \"model\": \"lfm2.5:8b\", \"num_ctx\": 2048, \"reasoning\": false, \"temperature\": 0}, [[\"system\", \"Sort a message to a shop into one kind.\\nreturn: the customer wants to give something back, or wants money back.\\ndelivery: it did not arrive, or not everything arrived.\\nrepair: it is broken and should be mended.\\nother: anything else.\\nExample: \\\"One cup is not in the box.\\\" is delivery. Example: \\\"Take it back and pay me.\\\" is return.\\nReply with JSON.\"], [\"human\", \"The box came today, but it was empty.\"]]]": {
+   "content": "{\n  \"kind\": \"delivery\"\n}",
+   "usage_metadata": {
+    "input_tokens": 110,
+    "output_tokens": 11,
+    "total_tokens": 121
+   },
+   "response_metadata": {
+    "total_duration": 273142083,
+    "load_duration": 453291,
+    "prompt_eval_duration": 166788000,
+    "eval_duration": 104523000
+   }
+  },
+  "[{\"format\": {\"properties\": {\"kind\": {\"enum\": [\"return\", \"delivery\", \"repair\", \"other\"], \"title\": \"Kind\", \"type\": \"string\"}}, \"required\": [\"kind\"], \"title\": \"Ticket\", \"type\": \"object\"}, \"model\": \"lfm2.5:8b\", \"num_ctx\": 2048, \"reasoning\": false, \"temperature\": 0}, [[\"system\", \"Sort a message to a shop into one kind.\\nreturn: the customer wants to give something back, or wants money back.\\ndelivery: it did not arrive, or not everything arrived.\\nrepair: it is broken and should be mended.\\nother: anything else.\\nExample: \\\"One cup is not in the box.\\\" is delivery. Example: \\\"Take it back and pay me.\\\" is return.\\nReply with JSON.\"], [\"human\", \"My order came on time, thank you! Do you also sell mirrors?\"]]]": {
+   "content": "{\n  \"kind\": \"other\"\n}",
+   "usage_metadata": {
+    "input_tokens": 115,
+    "output_tokens": 10,
+    "total_tokens": 125
+   },
+   "response_metadata": {
+    "total_duration": 371619041,
+    "load_duration": 514291,
+    "prompt_eval_duration": 267524000,
+    "eval_duration": 102010000
+   }
+  },
+  "[{\"model\": \"qwen3:8b\", \"num_ctx\": 4096, \"reasoning\": false, \"temperature\": 0}, [[\"system\", \"Answer in one short sentence.\"], [\"human\", \"Shelf 1 holds blue cups and white plates.\\nShelf 2 holds blue cups and white plates.\\nShelf 3 holds blue cups and white plates.\\nShelf 4 holds blue cups and white plates.\\nShelf 5 holds blue cups and white plates.\\nShelf 6 holds blue cups and white plates.\\nShelf 7 holds blue cups and white plates.\\nShelf 8 holds blue cups and white plates.\\nShelf 9 holds blue cups and white plates.\\nShelf 10 holds blue cups and white plates.\\nShelf 11 holds blue cups and white plates.\\nShelf 12 holds blue cups and white plates.\\nShelf 13 holds blue cups and white plates.\\nShelf 14 holds blue cups and white plates.\\nShelf 15 holds blue cups and white plates.\\nShelf 16 holds blue cups and white plates.\\nShelf 17 holds blue cups and white plates.\\nShelf 18 holds blue cups and white plates.\\nShelf 19 holds blue cups and white plates.\\nShelf 20 holds blue cups and white plates.\\nShelf 21 holds blue cups and white plates.\\nShelf 22 holds blue cups and white plates.\\nShelf 23 holds blue cups and white plates.\\nShelf 24 holds blue cups and white plates.\\nShelf 25 holds blue cups and white plates.\\nShelf 26 holds blue cups and white plates.\\nShelf 27 holds blue cups and white plates.\\nShelf 28 holds blue cups and white plates.\\nShelf 29 holds blue cups and white plates.\\nShelf 30 holds blue cups and white plates.\\nShelf 31 holds blue cups and white plates.\\nShelf 32 holds blue cups and white plates.\\nShelf 33 holds blue cups and white plates.\\nShelf 34 holds blue cups and white plates.\\nShelf 35 holds blue cups and white plates.\\nShelf 36 holds blue cups and white plates.\\nShelf 37 holds blue cups and white plates.\\nShelf 38 holds blue cups and white plates.\\nShelf 39 holds blue cups and white plates.\\nShelf 40 holds blue cups and white plates.\\nShelf 41 holds blue cups and white plates.\\nShelf 42 holds blue cups and white plates.\\nShelf 43 holds blue cups and white plates.\\nShelf 44 holds blue cups and white plates.\\nShelf 45 holds blue cups and white plates.\\nShelf 46 holds blue cups and white plates.\\nShelf 47 holds blue cups and white plates.\\nShelf 48 holds blue cups and white plates.\\nShelf 49 holds blue cups and white plates.\\nShelf 50 holds blue cups and white plates.\\nShelf 51 holds blue cups and white plates.\\nShelf 52 holds blue cups and white plates.\\nShelf 53 holds blue cups and white plates.\\nShelf 54 holds blue cups and white plates.\\nShelf 55 holds blue cups and white plates.\\nShelf 56 holds blue cups and white plates.\\nShelf 57 holds blue cups and white plates.\\nShelf 58 holds blue cups and white plates.\\nShelf 59 holds blue cups and white plates.\\nShelf 60 holds blue cups and white plates.\\nShelf 61 holds blue cups and white plates.\\nShelf 62 holds blue cups and white plates.\\nShelf 63 holds blue cups and white plates.\\nShelf 64 holds blue cups and white plates.\\nShelf 65 holds blue cups and white plates.\\nShelf 66 holds blue cups and white plates.\\nShelf 67 holds blue cups and white plates.\\nShelf 68 holds blue cups and white plates.\\nShelf 69 holds blue cups and white plates.\\nShelf 70 holds blue cups and white plates.\\nShelf 71 holds blue cups and white plates.\\nShelf 72 holds blue cups and white plates.\\nShelf 73 holds blue cups and white plates.\\nShelf 74 holds blue cups and white plates.\\nShelf 75 holds blue cups and white plates.\\nShelf 76 holds blue cups and white plates.\\nShelf 77 holds blue cups and white plates.\\nShelf 78 holds blue cups and white plates.\\nShelf 79 holds blue cups and white plates.\\nShelf 80 holds blue cups and white plates.\\nShelf 81 holds blue cups and white plates.\\nShelf 82 holds blue cups and white plates.\\nShelf 83 holds blue cups and white plates.\\nShelf 84 holds blue cups and white plates.\\nShelf 85 holds blue cups and white plates.\\nShelf 86 holds blue cups and white plates.\\nShelf 87 holds blue cups and white plates.\\nShelf 88 holds blue cups and white plates.\\nShelf 89 holds blue cups and white plates.\\nShelf 90 holds blue cups and white plates.\\nShelf 91 holds blue cups and white plates.\\nShelf 92 holds blue cups and white plates.\\nShelf 93 holds blue cups and white plates.\\nShelf 94 holds blue cups and white plates.\\nShelf 95 holds blue cups and white plates.\\nShelf 96 holds blue cups and white plates.\\nShelf 97 holds blue cups and white plates.\\nShelf 98 holds blue cups and white plates.\\nShelf 99 holds blue cups and white plates.\\nShelf 100 holds blue cups and white plates.\\nShelf 101 holds blue cups and white plates.\\nShelf 102 holds blue cups and white plates.\\nShelf 103 holds blue cups and white plates.\\nShelf 104 holds blue cups and white plates.\\nShelf 105 holds blue cups and white plates.\\nShelf 106 holds blue cups and white plates.\\nShelf 107 holds blue cups and white plates.\\nShelf 108 holds blue cups and white plates.\\nShelf 109 holds blue cups and white plates.\\nShelf 110 holds blue cups and white plates.\\nShelf 111 holds blue cups and white plates.\\nShelf 112 holds blue cups and white plates.\\nShelf 113 holds blue cups and white plates.\\nShelf 114 holds blue cups and white plates.\\nShelf 115 holds blue cups and white plates.\\nShelf 116 holds blue cups and white plates.\\nShelf 117 holds blue cups and white plates.\\nShelf 118 holds blue cups and white plates.\\nShelf 119 holds blue cups and white plates.\\nShelf 120 holds blue cups and white plates.\\n\\nWhich shelf is the first one in this list?\"]]]": {
+   "content": "Shelf 1 is the first one in this list.",
+   "usage_metadata": {
+    "input_tokens": 1489,
+    "output_tokens": 13,
+    "total_tokens": 1502
+   },
+   "response_metadata": {
+    "total_duration": 6967702000,
+    "load_duration": 730250,
+    "prompt_eval_duration": 5539290000,
+    "eval_duration": 422561000
+   }
+  },
+  "[{\"model\": \"qwen3:8b\", \"num_ctx\": 2048, \"reasoning\": false, \"temperature\": 0}, [[\"system\", \"Answer in one short sentence.\"], [\"human\", \"Shelf 1 holds blue cups and white plates.\\nShelf 2 holds blue cups and white plates.\\nShelf 3 holds blue cups and white plates.\\nShelf 4 holds blue cups and white plates.\\nShelf 5 holds blue cups and white plates.\\nShelf 6 holds blue cups and white plates.\\nShelf 7 holds blue cups and white plates.\\nShelf 8 holds blue cups and white plates.\\nShelf 9 holds blue cups and white plates.\\nShelf 10 holds blue cups and white plates.\\nShelf 11 holds blue cups and white plates.\\nShelf 12 holds blue cups and white plates.\\nShelf 13 holds blue cups and white plates.\\nShelf 14 holds blue cups and white plates.\\nShelf 15 holds blue cups and white plates.\\nShelf 16 holds blue cups and white plates.\\nShelf 17 holds blue cups and white plates.\\nShelf 18 holds blue cups and white plates.\\nShelf 19 holds blue cups and white plates.\\nShelf 20 holds blue cups and white plates.\\nShelf 21 holds blue cups and white plates.\\nShelf 22 holds blue cups and white plates.\\nShelf 23 holds blue cups and white plates.\\nShelf 24 holds blue cups and white plates.\\nShelf 25 holds blue cups and white plates.\\nShelf 26 holds blue cups and white plates.\\nShelf 27 holds blue cups and white plates.\\nShelf 28 holds blue cups and white plates.\\nShelf 29 holds blue cups and white plates.\\nShelf 30 holds blue cups and white plates.\\nShelf 31 holds blue cups and white plates.\\nShelf 32 holds blue cups and white plates.\\nShelf 33 holds blue cups and white plates.\\nShelf 34 holds blue cups and white plates.\\nShelf 35 holds blue cups and white plates.\\nShelf 36 holds blue cups and white plates.\\nShelf 37 holds blue cups and white plates.\\nShelf 38 holds blue cups and white plates.\\nShelf 39 holds blue cups and white plates.\\nShelf 40 holds blue cups and white plates.\\nShelf 41 holds blue cups and white plates.\\nShelf 42 holds blue cups and white plates.\\nShelf 43 holds blue cups and white plates.\\nShelf 44 holds blue cups and white plates.\\nShelf 45 holds blue cups and white plates.\\nShelf 46 holds blue cups and white plates.\\nShelf 47 holds blue cups and white plates.\\nShelf 48 holds blue cups and white plates.\\nShelf 49 holds blue cups and white plates.\\nShelf 50 holds blue cups and white plates.\\nShelf 51 holds blue cups and white plates.\\nShelf 52 holds blue cups and white plates.\\nShelf 53 holds blue cups and white plates.\\nShelf 54 holds blue cups and white plates.\\nShelf 55 holds blue cups and white plates.\\nShelf 56 holds blue cups and white plates.\\nShelf 57 holds blue cups and white plates.\\nShelf 58 holds blue cups and white plates.\\nShelf 59 holds blue cups and white plates.\\nShelf 60 holds blue cups and white plates.\\nShelf 61 holds blue cups and white plates.\\nShelf 62 holds blue cups and white plates.\\nShelf 63 holds blue cups and white plates.\\nShelf 64 holds blue cups and white plates.\\nShelf 65 holds blue cups and white plates.\\nShelf 66 holds blue cups and white plates.\\nShelf 67 holds blue cups and white plates.\\nShelf 68 holds blue cups and white plates.\\nShelf 69 holds blue cups and white plates.\\nShelf 70 holds blue cups and white plates.\\nShelf 71 holds blue cups and white plates.\\nShelf 72 holds blue cups and white plates.\\nShelf 73 holds blue cups and white plates.\\nShelf 74 holds blue cups and white plates.\\nShelf 75 holds blue cups and white plates.\\nShelf 76 holds blue cups and white plates.\\nShelf 77 holds blue cups and white plates.\\nShelf 78 holds blue cups and white plates.\\nShelf 79 holds blue cups and white plates.\\nShelf 80 holds blue cups and white plates.\\nShelf 81 holds blue cups and white plates.\\nShelf 82 holds blue cups and white plates.\\nShelf 83 holds blue cups and white plates.\\nShelf 84 holds blue cups and white plates.\\nShelf 85 holds blue cups and white plates.\\nShelf 86 holds blue cups and white plates.\\nShelf 87 holds blue cups and white plates.\\nShelf 88 holds blue cups and white plates.\\nShelf 89 holds blue cups and white plates.\\nShelf 90 holds blue cups and white plates.\\nShelf 91 holds blue cups and white plates.\\nShelf 92 holds blue cups and white plates.\\nShelf 93 holds blue cups and white plates.\\nShelf 94 holds blue cups and white plates.\\nShelf 95 holds blue cups and white plates.\\nShelf 96 holds blue cups and white plates.\\nShelf 97 holds blue cups and white plates.\\nShelf 98 holds blue cups and white plates.\\nShelf 99 holds blue cups and white plates.\\nShelf 100 holds blue cups and white plates.\\nShelf 101 holds blue cups and white plates.\\nShelf 102 holds blue cups and white plates.\\nShelf 103 holds blue cups and white plates.\\nShelf 104 holds blue cups and white plates.\\nShelf 105 holds blue cups and white plates.\\nShelf 106 holds blue cups and white plates.\\nShelf 107 holds blue cups and white plates.\\nShelf 108 holds blue cups and white plates.\\nShelf 109 holds blue cups and white plates.\\nShelf 110 holds blue cups and white plates.\\nShelf 111 holds blue cups and white plates.\\nShelf 112 holds blue cups and white plates.\\nShelf 113 holds blue cups and white plates.\\nShelf 114 holds blue cups and white plates.\\nShelf 115 holds blue cups and white plates.\\nShelf 116 holds blue cups and white plates.\\nShelf 117 holds blue cups and white plates.\\nShelf 118 holds blue cups and white plates.\\nShelf 119 holds blue cups and white plates.\\nShelf 120 holds blue cups and white plates.\\n\\nWhich shelf is the first one in this list?\"]]]": {
+   "content": "Shelf 1 is the first one in this list.",
+   "usage_metadata": {
+    "input_tokens": 1489,
+    "output_tokens": 13,
+    "total_tokens": 1502
+   },
+   "response_metadata": {
+    "total_duration": 8083406041,
+    "load_duration": 2121336791,
+    "prompt_eval_duration": 5535317000,
+    "eval_duration": 422066000
+   }
+  },
+  "[{\"format\": {\"properties\": {\"item\": {\"title\": \"Item\", \"type\": \"string\"}, \"price\": {\"title\": \"Price\", \"type\": \"integer\"}}, \"required\": [\"item\", \"price\"], \"title\": \"Label\", \"type\": \"object\"}, \"model\": \"qwen3-vl:4b\", \"num_ctx\": 4096, \"reasoning\": false, \"temperature\": 0}, [{\"content\": [{\"text\": \"What is on this label? Reply with item and price as JSON.\", \"type\": \"text\"}, {\"base64\": \"iVBORw0KGgoAAAANSUhEUgAAAZgAAABoCAAAAADptbkkAAACs0lEQVR4nO2R0a4dIAgE7///dPvSmFxbDguKd5POvIkEF+frF1jy9dMB4N8gxhTEmIIYUxBjCmJMQYwpiDEFMaYgxhTEmIIYUxBjCmJMQYwpiDEFMaYgxhTEmIIYUxBjCmJMQYwpf4n5+kN5UEB1/n4fze3mPM3/rD8aMLWYukA2t5vzNP+z/mjA1GLqAtncbs7T/M/6owFTi6kLZHO7OU/zP+uPBkwtpi6Qze3mPM3/rD8aMLWYukA2t5vzNP+z/mjA1GLqAtncbs7T/M/6owFTi6kLZHO7OU/zP+uPBlQXUu+jYFm9+/5U/qn+Va8GrfYjBjEtELOdEfP5HjGI+X5GzOd7xCDm+xkxn+9/TEz3fJr3dv69ftq/7qtBby+GGMSM5N/riGnmvZ1/ryOmmfd2/r2OmGbe2/n3OmKaeW/n3+uIaea9nX+v/3diItSc6h7ZO9PnVY8CVhdS77vn7MNOUd+ZPq96FLC6kHrfPWcfdor6zvR51aOA1YXU++45+7BT1Hemz6seBawupN53z9mHnaK+M31e9ShgdSH1vnvOPuwU9Z3p86pHAasLqffdc/Zhp6jvTJ9XPQpYXUi9756zDztFfWf6vOpRwFsLqUGqwV8R5Qk/9LB/1dXGLDhi7vSvutqYBUfMnf5VVxuz4Ii507/qamMWHDF3+lddbcyCI+ZO/6qrjVlwxNzpX3W1MQuOmDv9q642qsHVoLf6p6h+ZHRf7V/16sOvgyJGHPQ6KGLEQa+DIkYc9DooYsRBr4MiRhz0OihixEGvgyJma8x4FfSVmGg/tV/dS+5XByDmcz9ihkAMYhBTATGIQUwFxCCmJwY8QIwpiDEFMaYgxhTEmIIYUxBjCmJMQYwpiDEFMaYgxhTEmIIYUxBjCmJMQYwpiDEFMaYgxhTEmIIYUxBjym/NTX75QMZrXgAAAABJRU5ErkJggg==\", \"mime_type\": \"image/png\", \"type\": \"image\"}], \"role\": \"user\"}]]": {
+   "content": "{\"item\": \"LAMP\", \"price\": 999}",
+   "usage_metadata": {
+    "input_tokens": 1112,
+    "output_tokens": 672,
+    "total_tokens": 1784
+   },
+   "response_metadata": {
+    "total_duration": 17438474750,
+    "load_duration": 996542,
+    "prompt_eval_duration": 123423000,
+    "eval_duration": 17209162000
+   }
+  },
+  "[{\"format\": {\"properties\": {\"item\": {\"title\": \"Item\", \"type\": \"string\"}, \"price\": {\"title\": \"Price\", \"type\": \"integer\"}}, \"required\": [\"item\", \"price\"], \"title\": \"Label\", \"type\": \"object\"}, \"model\": \"qwen3-vl:4b\", \"num_ctx\": 4096, \"reasoning\": false, \"temperature\": 0}, [{\"content\": [{\"text\": \"What is on this label? Reply with item and price as JSON.\", \"type\": \"text\"}, {\"base64\": \"iVBORw0KGgoAAAANSUhEUgAAAZgAAAC4CAAAAAD7i6ULAAAEUUlEQVR4nO2aQY4cMQwD9/+fTi5BA+lEI0q2tAxSdbPNkemu63z9AEu+vrsA/B3EmIIYUxBjCmJMQYwpiDEFMaYgxhTEmIIYUxBjCmJMQYwpiDEFMaYgxhTEmIIYUxBjCmJMQYwpiDHlDzFfvygPCqjOf59Hc7s9T/uv5aMBUw9TH5DN7fY87b+WjwZMPUx9QDa32/O0/1o+GjD1MPUB2dxuz9P+a/lowNTD1Adkc7s9T/uv5aMBUw9TH5DN7fY87b+WjwZMPUx9QDa32/O0/1o+GjD1MPUB2dxuz9P+a/loQPVB6nlULNvv3j/Vfyr/7FeLVvOIQUwLxLzWiPl8jhjE/L5GzOdzxCDm9zViPp9/m5ju+rTv7f7v/dP8c14tevthiEHMSP/3PmKafW/3f+8jptn3dv/3PmKafW/3f+8jptn3dv/3PmKafW/3f+//d2Ii1J7qO7J7ptfPflSw+iD1vLvOPtgp6j3T62c/Klh9kHreXWcf7BT1nun1sx8VrD5IPe+usw92inrP9PrZjwpWH6Sed9fZBztFvWd6/exHBasPUs+76+yDnaLeM71+9qOC1Qep59119sFOUe+ZXj/7UcHqg9Tz7jr7YKeo90yvn/2o4K0HqUWqxbeI+oQf9DD/7KvBrDhi7uSffTWYFUfMnfyzrwaz4oi5k3/21WBWHDF38s++GsyKI+ZO/tlXg1lxxNzJP/tqMCuOmDv5Z18NqsXVorfyU1Q/ZHRezT/71Yu3iyJGHLRdFDHioO2iiBEHbRdFjDhouyhixEHbRREjDtouiphXMGOr6JaY6H1qXn2XnFcHIOZzHjFDIAYxiKmAGMQgpgJiENMTAx4gxhTEmIIYUxBjCmJMQYwpiDEFMaYgxhTEmIIYUxBjCmJMQYwpiDEFMaYgxhTEmIIYUxBjCmJMQYwpiDGl/Ie/KB9eEPyBrzpf/V013+01DWKavaZBTLPXNIhp9poGMc1e0yCm2WsaxDR7TYOYZq9prn3o78pX+5/mt0AMYmby1f6n+S0Qg5iZfLX/aX4LxCBmJl/tf5rfAjGImclX+5/mt0AMYmby1f6n+S0Qg5iZfLX/aX4LxCBmJl/tf5rfAjH/mpiIKB9eEHzo6vypfPa7KD8NYpLfRflpEJP8LspPg5jkd1F+GsQkv4vy0yAm+V2UnwYxye+i/DSISX4X5adJP7T6IPW8+uDp/PY8+d6sCGIQ05p/mt+eJ9+bFUEMYlrzT/Pb8+R7syKIQUxr/ml+e558b1YEMaZiuvvROWLEe9UiiNkFMcvz5HvVIojZBTHL8+R71SKI2QUxy/Pke9UiiNnl+EO/999U56tzo3tu59Wet0GMmNsGMWJuG8SIuW0QI+a2QYyY2wYxYm4bxIi5bb7tYvgMYkxBjCmIMQUxpiDGFMSYghhTEGMKYkxBjCmIMQUxpiDGFMSYghhTEGMKYkxBjCmIMQUxpiDGFMSYghhTfgLRjN4zOHddEQAAAABJRU5ErkJggg==\", \"mime_type\": \"image/png\", \"type\": \"image\"}], \"role\": \"user\"}]]": {
+   "content": "{\"item\": \"LAMP\", \"price\": 900}",
+   "usage_metadata": {
+    "input_tokens": 1080,
+    "output_tokens": 545,
+    "total_tokens": 1625
+   },
+   "response_metadata": {
+    "total_duration": 28630815375,
+    "load_duration": 3629500,
+    "prompt_eval_duration": 123942000,
+    "eval_duration": 28388116000
+   }
+  },
+  "[{\"format\": {\"properties\": {\"item\": {\"title\": \"Item\", \"type\": \"string\"}, \"price\": {\"title\": \"Price\", \"type\": \"integer\"}}, \"required\": [\"item\", \"price\"], \"title\": \"Label\", \"type\": \"object\"}, \"model\": \"qwen3-vl:4b\", \"num_ctx\": 4096, \"reasoning\": false, \"temperature\": 0}, [{\"content\": [{\"text\": \"What is on this label? Reply with item and price as JSON.\", \"type\": \"text\"}, {\"base64\": \"iVBORw0KGgoAAAANSUhEUgAAAZgAAAC4CAAAAAD7i6ULAAAESklEQVR4nO2aQZIbMQwD9/+fTi6pqYo3NEFKpLGp7pssSAKnr/76BZZ8fboA/BvEmIIYUxBjCmJMQYwpiDEFMaYgxhTEmIIYUxBjCmJMQYwpiDEFMaYgxhTEmIIYUxBjCmJMQYwpiDHlm5ivP5QvCqje/7of3dvtedp/LR9dMDWYOkB2b7fnaf+1fHTB1GDqANm93Z6n/dfy0QVTg6kDZPd2e572X8tHF0wNpg6Q3dvtedp/LR9dMDWYOkB2b7fnaf+1fHTB1GDqANm93Z6n/dfy0QVTg6kDZPd2e572X8tHF1QHUvejYtnv3fen+k/ln9+rRat5xCCmBWJe1oh5v48YxPy9Rsz7fcQg5u81Yt7vf0xMd33a93b/bv7rhW/71aLVPGIQ0wIxl9anfW/37+YRM9y/m0fMcP9uHjHD/bt5xAz37+b/GzERak91DvUdNV9dP79HD1YHUve7a/WDdam+o+ar6+f36MHqQOp+d61+sC7Vd9R8df38Hj1YHUjd767VD9al+o6ar66f36MHqwOp+921+sG6VN9R89X183v0YHUgdb+7Vj9Yl+o7ar66fn6PHqwOpO531+oH61J9R81X18/v0YPVgdT97lr9YF2q76j56vr5PXrw1kBqkWrxLbrf43UdCkBMD8Qkg6l9boOYZDC1z20Qkwym9rkNYpLB1D63QUwymNrnNohJBlP73ObHi6kWvZWf4tZ3qM77/D5VKNpHjHhuqlC0jxjx3FShaB8x4rmpQtE+YsRzU4WifcSI56YKRfuIEc9NFYr2ESOei4IZ3YddxUTzTeXT76BegJi7ecSIIAYxiKmAGMQgpgJiENMTAx4gxhTEmIIYUxBjCmJMQYwpiDEFMaYgxhTEmIIYUxBjCmJMQYwpiDEFMaYgxhTEmIIYUxBjCmJMQYwpiDGl/Ie/KB8+EPyBr3q/eq6a7/aaBjHNXtMgptlrGsQ0e02DmGavaRDT7DUNYpq9pkFMs9c01z70p/LV/qf5LRCDmJl8tf9pfgvEIGYmX+1/mt8CMYiZyVf7n+a3QAxiZvLV/qf5LRCDmJl8tf9pfgvEIGYmX+1/mt8CMYiZyVf7n+a3QMxPExMR5cMHgg9dvX8qn52L8tMgJjkX5adBTHIuyk+DmORclJ8GMcm5KD8NYpJzUX4axCTnovw0iEnORflp0g+tDqTuVweezm/fJ7+bFUEMYlr3n+a375PfzYogBjGt+0/z2/fJ72ZFEIOY1v2n+e375HezIogxFdP9PdpHjPiuWgQxuyBm+T75XbUIYnZBzPJ98rtqEcTsgpjl++R31SKI2eX4Q7/+/kr1fvXe6J3bebXnbRAj5rZBjJjbBjFibhvEiLltECPmtkGMmNsGMWJum489DO9BjCmIMQUxpiDGFMSYghhTEGMKYkxBjCmIMQUxpiDGFMSYghhTEGMKYkxBjCmIMQUxpiDGFMSYghhTEGPKb7Q43UKjNtTeAAAAAElFTkSuQmCC\", \"mime_type\": \"image/png\", \"type\": \"image\"}], \"role\": \"user\"}]]": {
+   "content": "{\"item\": \"LAMP\", \"price\": 990}",
+   "usage_metadata": {
+    "input_tokens": 1080,
+    "output_tokens": 283,
+    "total_tokens": 1363
+   },
+   "response_metadata": {
+    "total_duration": 15160234917,
+    "load_duration": 543459,
+    "prompt_eval_duration": 248266000,
+    "eval_duration": 14784228000
+   }
+  }
+ },
+ "memory": {
+  "qwen3:8b": 4755208273,
+  "lfm2.5:8b": 5231534407
+ }
+}

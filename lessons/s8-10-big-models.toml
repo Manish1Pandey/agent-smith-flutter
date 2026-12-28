@@ -1,0 +1,157 @@
+id = "s8-10"
+stage = 8
+title = "What a big model is made of"
+needs = "nothing"
+terms = ["pre-training", "instruction training"]
+problem = "Your tiny GPT has 107,546 numbers and learned in seconds. A famous chat model uses the same kind of blocks. So what is the difference, and which part of it can one person with one computer do?"
+explain = """
+The first difference is size. You can count the numbers of a model with a pencil: each table has rows times columns, and you know which tables a block has. The example does it for three open models whose plans are public. For the small one, the result is exactly the number that the program itself reports.
+
+A number needs memory. With 2 bytes for each, a model with 8 billion numbers needs 16 GB. With half a byte, it needs 4 GB, and some room for the text that it is reading. That is why such a model fits on a laptop at all. `qwen3:8b`, which you use in this course, has 8.2 billion numbers in a file of 5.2 GB.
+
+To train all numbers you need much more. For each one, the usual way keeps four values: the number, its slope, and two that the optimizer remembers. With 4 bytes each, that is 16 bytes, and the texts in the batch need room too.
+
+The second difference is work. In pre-training, a model guesses the next token of a huge amount of text. A rule that researchers use says: 6 calculations for each number and each token. The two larger models in the example read about 15 trillion tokens, which is a 15 with 12 zeros. For such numbers Python writes `1.5e+13`: 1.5, with the point moved 13 places to the right. The program says that one large chip would need nearly 2,900 years for the largest model. Its makers used up to 16,000 of them at the same time. Divide, and it is about 66 days without a break. The makers of SmolLM2 wrote that one run of their largest version, with 1.7 billion numbers, needed about 250,000 dollars of computer time.
+
+The third difference is what comes after. A model that is only pre-trained continues text. Ask it a question, and it may go on with more questions. Instruction training shows it many good examples of a question and its answer. Then it learns from preferences: which of two answers did people like more? Some models also practise tasks whose result a program can check, such as sums and code. They get a reward for a right result, and learn to write long steps before the answer. This is often called reasoning. It makes many hard tasks better, and it does not make every answer true.
+
+So what can you do yourself? Train a tiny model from zero, to understand it. Take a small ready model and teach it one narrow job. Take a large ready model and give it your facts, your tools and good instructions. A model like the famous ones from zero is not possible for one person, and no course can change that.
+
+These are estimates. They show the size of a thing, not the exact bill.
+"""
+picture = ["pre-training: guess the next token of very much text", "instruction training: good examples of question and answer", "preferences: which answer is better?", "sometimes: practice with results that a program can check", "you: one narrow job, or facts and tools around it"]
+change = "In the line of SmolLM2-135M, change `2e12` to `2e9`, so that it reads a thousand times less. 2e9 means a 2 with 9 zeros. This Mac would then need 0.04 years, about two weeks. That is possible. But the model would have seen only a thousandth of the text, and nobody promises that it would be good."
+[predict]
+question = "A model has 8 billion numbers. With half a byte for each it needs 4 GB, and it runs well on a laptop with 16 GB. Can you train all its numbers on this laptop in the usual way?"
+options = ["Yes, 16 GB is four times as much as it needs", "No, that needs about 128 GB"]
+answer = 1
+why = "Training needs about 16 bytes for each number: the number itself, its slope and two values for the optimizer, with 4 bytes each. 8 billion times 16 is 128 GB. To run a model and to train it are two different things."
+[run]
+code = '''
+MODELS = {
+    "SmolLM2-135M": {"tokens": 49_152, "width": 576, "blocks": 30, "heads": 9, "pairs": 3, "wide": 1536, "shared": True, "read": 2e12},
+    "Llama 3 8B": {"tokens": 128_000, "width": 4096, "blocks": 32, "heads": 32, "pairs": 8, "wide": 14_336, "shared": False, "read": 15e12},
+    "Llama 3 405B": {"tokens": 128_000, "width": 16_384, "blocks": 126, "heads": 128, "pairs": 8, "wide": 53_248, "shared": False, "read": 15e12},
+}
+
+def count(m):
+    """All numbers of a model of this family, part by part."""
+    small = m["width"] // m["heads"] * m["pairs"]           # keys and values are smaller when heads share them
+    look = 2 * m["width"] * m["width"] + 2 * m["width"] * small      # query and mix, key and value
+    think = 3 * m["width"] * m["wide"]                      # this family has three tables here
+    norms = 2 * m["width"]
+    return {"words": m["tokens"] * m["width"] * (1 if m["shared"] else 2),      # one table to read, one to write, or one for both
+            "look": m["blocks"] * look, "think": m["blocks"] * think, "norms": m["blocks"] * norms + m["width"]}
+
+def years(calculations, per_second):
+    return calculations / per_second / (365 * 24 * 60 * 60)
+
+MAC = 1.35e12               # calculations per second in a real training on an M2 Pro, measured by us
+CHIP = 400e12               # the same for one large training chip, about what the Llama 3 report gives
+
+for name, m in MODELS.items():
+    parts = count(m)
+    numbers = sum(parts.values())
+    print(f"{name}: {numbers:,} numbers")
+    print("   where they are:", {part: f"{n / numbers:.0%}" for part, n in parts.items()})
+    print(f"   memory to use it: {numbers * 2 / 1e9:.1f} GB with 2 bytes for each number, {numbers * 0.5 / 1e9:.1f} GB with half a byte")
+    print(f"   memory to train all of it: {numbers * 16 / 1e9:.1f} GB")
+    work = 6 * numbers * m["read"]
+    print(f"   pre-training: {work:.1e} calculations. This Mac: {years(work, MAC):,.2f} years. One large chip: {years(work, CHIP):,.1f} years")
+'''
+[break]
+code = '''
+numbers = 1.7e9                # a model with 1.7 billion numbers
+free = 12                      # GB of free memory
+
+file = numbers * 2 / 1e9       # its file has 2 bytes for each number
+print(f"the file has {file:.1f} GB, and {free} GB are free")
+print("I can train all of it:", file < free)
+'''
+expect = "WrongResult"
+shows = "I can train all of it: True"
+why = "The size of the file tells you what you need to use the model. Training all of it takes about 16 bytes for each number, and here that is 27 GB. The program would stop, or the computer would become very slow. There is a way out: train only a few extra numbers and leave the rest as it is. You do that in the lesson after the next one."
+[exercise]
+task = """
+Now plan your own tiny GPT, the one from the last lesson, before you build it.
+
+`parts(letters, width, window, blocks)` returns a dictionary with whole numbers and the labels `read`, `blocks`, `write` and `total`.
+
+`read` is the table for the letters, letters times width, and the table for the places, window times width.
+
+One block has two layer norms with 2 times width each. It has four tables of width times width, each with width biases, for query, key, value and mix. And it has two tables for thinking: one from width to 4 times width, with 4 times width biases, and one back, with width biases. `blocks` counts all blocks together.
+
+`write` is one last layer norm and a table from width to letters, with letters biases. `total` is the sum of all.
+
+`widest(gb, letters, window, blocks, heads)` returns the largest width whose training fits into `gb`. Training takes 16 bytes for each number, and one GB is 1e9 bytes. Exactly full still fits. The width must be a multiple of heads. If not even the smallest one fits, return 0.
+
+We build the real network for several sizes and compare.
+"""
+starter = '''
+def parts(letters, width, window, blocks):
+    return {"read": 0, "blocks": 0, "write": 0, "total": 0}
+
+def widest(gb, letters, window, blocks, heads):
+    return 0
+
+# Try it. The model of the last lesson has 107,546 numbers.
+print(parts(letters=26, width=64, window=64, blocks=2))
+print(widest(gb=0.1, letters=26, window=64, blocks=2, heads=4))
+'''
+solution = '''
+def parts(letters, width, window, blocks):
+    """The numbers in a tiny GPT, part by part."""
+    read = letters * width + window * width
+    norms = 2 * 2 * width
+    look = 4 * (width * width + width)
+    think = width * 4 * width + 4 * width + 4 * width * width + width
+    write = 2 * width + width * letters + letters
+    all_blocks = blocks * (norms + look + think)
+    return {"read": read, "blocks": all_blocks, "write": write, "total": read + all_blocks + write}
+
+def widest(gb, letters, window, blocks, heads):
+    """The largest width whose training fits into the memory."""
+    width = 0
+    while parts(letters, width + heads, window, blocks)["total"] * 16 <= gb * 1e9:
+        width += heads
+    return width
+'''
+tests = '''
+from torch import nn
+parts, widest = ns["parts"], ns["widest"]
+def size(*modules):
+    return sum(p.numel() for m in modules for p in m.parameters())
+def real(letters, width, window, blocks):
+    one = size(nn.LayerNorm(width), nn.LayerNorm(width), nn.MultiheadAttention(width, 1), nn.Linear(width, 4 * width), nn.Linear(4 * width, width))
+    r, w = size(nn.Embedding(letters, width), nn.Embedding(window, width)), size(nn.LayerNorm(width), nn.Linear(width, letters))
+    return {"read": r, "blocks": blocks * one, "write": w, "total": r + blocks * one + w}
+for given in [(26, 64, 64, 2), (26, 64, 6, 2), (80, 32, 128, 1), (500, 48, 256, 6), (10, 8, 16, 0)]:
+    want = real(*given)
+    got = parts(*given)
+    assert isinstance(got, dict) and set(got) == set(want), f"parts should return a dictionary with the labels {sorted(want)}. It returned {got!r}."
+    for label in want:
+        assert got[label] == want[label], f"For letters={given[0]}, width={given[1]}, window={given[2]}, blocks={given[3]}, the real network has {want[label]:,} numbers in {label!r}. parts said {got[label]:,}."
+def need(width, letters, window, blocks):
+    return real(letters, width, window, blocks)["total"] * 16
+for gb, letters, window, blocks, heads in [(0.1, 26, 64, 2, 4), (1, 5000, 256, 6, 8), (0.02, 26, 64, 1, 6), (0.5, 26, 64, 4, 1)]:
+    got = widest(gb, letters, window, blocks, heads)
+    about = f"widest(gb={gb}, letters={letters}, window={window}, blocks={blocks}, heads={heads})"
+    assert type(got) is int and got > 0 and got % heads == 0, f"{about} should be a whole number above 0 and a multiple of {heads}. It was {got!r}."
+    assert need(got, letters, window, blocks) <= gb * 1e9, f"{about} gave {got}, and that does not fit. Its training takes {need(got, letters, window, blocks) / 1e9:.4f} GB."
+    assert need(got + heads, letters, window, blocks) > gb * 1e9, f"{about} gave {got}, but {got + heads} fits too: its training takes {need(got + heads, letters, window, blocks) / 1e9:.4f} GB."
+exact = need(12, 26, 64, 2) / 1e9
+got = widest(exact, 26, 64, 2, 4)
+assert got == 12, f"With exactly as much memory as width 12 needs, the answer should be 12. It was {got!r}."
+got = widest(0.00001, 26, 64, 2, 4)
+assert got == 0, f"When not even the smallest width fits, widest should return 0. It returned {got!r}."
+'''
+hints = ["Write down each table as rows times columns, and add the biases. Do one block first and compare with the last lesson: with width 32, one block has 12,704 numbers.", "The four tables for looking are 4 * (width * width + width). The two for thinking are width * 4 * width + 4 * width, and 4 * width * width + width.", "For widest, begin with width 0. As long as the next width, which is width + heads, still fits, go there. Use `parts(...)[\"total\"] * 16 <= gb * 1e9`."]
+[[recall]]
+q = "Why does a model that runs on a laptop often not train there?"
+a = "Using it takes half a byte to 2 bytes for each number. Training all of it takes about 16, because of the slopes and what the optimizer remembers."
+[[recall]]
+q = "What does a model learn in pre-training, and what in instruction training?"
+a = "First to go on with any text, by guessing the next token. Then to answer, from good examples of questions and answers."
+[[recall]]
+q = "What can one person really train?"
+a = "A tiny model from zero, to understand it, or a small ready model for one narrow job. Not a model like the famous chat models."

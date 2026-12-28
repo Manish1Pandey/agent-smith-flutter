@@ -1,0 +1,123 @@
+id = "s2-07"
+stage = 2
+title = "Showing progress"
+needs = "scripted"
+terms = ["streaming", "generator"]
+problem = "Your agent takes twelve seconds. The customer sees a still page, thinks it is broken, and presses the button again. Now two agents are working."
+explain = """
+`invoke` waits for the end. Streaming gives you pieces as they are ready, so you can show what is happening.
+
+`agent.stream(..., stream_mode="updates")` gives one dictionary after each step. The label is the step's name, such as `model` or `tools`, and inside is what that step added.
+
+With `stream_mode="messages"` you get the model's words as they are produced, when the model supports it. Each piece comes as a pair: the piece of the message, and details about where it came from. Tool results arrive here too, so check the kind of message before you show it to a customer.
+
+Both return a generator. A generator hands out values one at a time, and only when asked, so you read it with a for loop. You can write one yourself: a function that uses `yield` instead of `return` gives a value, pauses, and continues when the next one is wanted.
+
+Streaming does not make the work faster. It makes the waiting easier to understand.
+"""
+picture = ["agent.stream", "model: wants price", "tools: 900", "model: final words"]
+change = "Use stream_mode=\"values\" instead and print len(step[\"messages\"]). Now each piece is the whole conversation so far."
+[predict]
+question = "You call agent.stream(...) but never loop over it. How much work does the agent do?"
+options = ["All of it, in the background", "None yet"]
+answer = 1
+why = "A generator works only when somebody asks it for the next value."
+[run]
+code = '''
+from langchain.agents import create_agent
+from langchain.tools import tool
+from scripted import ScriptedModel, call_tool
+
+@tool
+def price(item: str) -> int:
+    """Price of an item in rupees."""
+    return 900
+
+model = ScriptedModel(replies=[call_tool("price", item="lamp"), "It costs 900 rupees."])
+agent = create_agent(model, tools=[price])
+question = {"messages": [("human", "How much is a lamp?")]}
+
+for step in agent.stream(question, stream_mode="updates"):
+    for name, added in step.items():
+        last = added["messages"][-1]
+        print(name, "|", last.content or last.tool_calls[0]["name"])
+'''
+[break]
+code = '''
+from langchain.agents import create_agent
+from scripted import ScriptedModel
+
+model = ScriptedModel(replies=["Hello"])
+agent = create_agent(model)
+answer = agent.stream({"messages": [("human", "Hi")]}, stream_mode="updates")
+print("the model was called", len(model.seen), "times")
+'''
+expect = "WrongResult"
+shows = "the model was called 0 times"
+why = "stream only prepares the work. Nothing runs until a loop asks for the pieces."
+[exercise]
+task = """
+Write a generator `progress(agent, question)`. While the agent works, it yields lines of text.
+
+For every tool the model asks for, yield `Using price...` with that tool's name, before the tool has run. When the final answer arrives, yield `Answer: ` followed by the words.
+
+If one reply asks for two tools, yield two lines. Do not yield anything for tool results.
+"""
+starter = '''
+def progress(agent, question):
+    result = agent.invoke({"messages": [("human", question)]})
+    yield "Answer: " + result["messages"][-1].content
+'''
+solution = '''
+def progress(agent, question):
+    """Yield a line for each tool and one for the answer."""
+    start = {"messages": [("human", question)]}
+    for step in agent.stream(start, stream_mode="updates"):
+        for name, added in step.items():
+            if name != "model":
+                continue
+            reply = added["messages"][-1]
+            if reply.tool_calls:
+                for request in reply.tool_calls:
+                    yield f"Using {request['name']}..."
+            else:
+                yield f"Answer: {reply.content}"
+'''
+tests = '''
+from langchain.agents import create_agent
+from langchain.messages import AIMessage
+from langchain.tools import tool
+from scripted import ScriptedModel, call_tool
+ran = []
+@tool
+def price(item: str) -> int:
+    """Price."""
+    ran.append(item)
+    return 900
+@tool
+def left(item: str) -> int:
+    """Left."""
+    ran.append("left")
+    return 2
+def build(*replies):
+    return create_agent(ScriptedModel(replies=list(replies)), tools=[price, left])
+job = ns["progress"]
+got = list(job(build("Hello"), "Hi"))
+assert got == ["Answer: Hello"], f"Without tools it should yield one line, ['Answer: Hello']. It yielded {got}."
+lines = iter(job(build(call_tool("price", item="lamp"), "900"), "q"))
+first = next(lines, None)
+assert first == "Using price...", f"The first line should be 'Using price...', but it was {first!r}."
+assert ran == [], "The tool had already run when the line appeared. Use stream, so the line comes first."
+rest = list(lines)
+assert rest == ["Answer: 900"] and ran == ["lamp"], f"After that it should yield only the answer. It yielded {rest}."
+both = AIMessage("Let me look.", tool_calls=[{"name": "price", "args": {"item": "a"}, "id": "1"}, {"name": "left", "args": {"item": "a"}, "id": "2"}])
+got = list(job(build(both, call_tool("price", call_id="3", item="b"), "Done"), "q"))
+assert got == ["Using price...", "Using left...", "Using price...", "Answer: Done"], f"With several tools it yielded {got}."
+'''
+hints = ["Start from the example's two loops, and yield instead of print.", "Only steps named model matter here. Look at the last message they added.", "If reply.tool_calls has something in it, yield one line for each request. Otherwise yield the answer."]
+[[recall]]
+q = "What is the difference between invoke and stream?"
+a = "invoke gives everything at the end. stream gives pieces as they are ready."
+[[recall]]
+q = "Does streaming make an agent faster?"
+a = "No. It lets people see progress while they wait."

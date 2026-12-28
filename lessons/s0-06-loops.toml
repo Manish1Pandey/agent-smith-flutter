@@ -1,0 +1,87 @@
+id = "s0-06"
+stage = 0
+title = "Doing it for every item"
+needs = "nothing"
+terms = ["for loop", "while loop"]
+problem = "You have 200 orders and need the total of the unpaid ones. You cannot write 200 lines, and tomorrow there will be 230."
+explain = """
+A for loop repeats the same lines for each item: `for order in orders:`. Each time round, `order` is the next item.
+
+A common pattern has three parts. Start with an empty result, look at each item, and add to the result. `total += 5` is a short way to write `total = total + 5`.
+
+A while loop repeats as long as a question stays True. It must change something each time, or it never ends. AI agents work in a loop like this, which is why they always need a limit. This one ends after three rounds, because n grows each time: first `n = 0`, then `while n < 3:`, and under it `n += 1`.
+
+When you only want to repeat something 3 times, `for _ in range(3):` is shorter. The name _ says that you do not need the item. `break` leaves any loop at once.
+"""
+picture = ["total = 0", "take next order", "unpaid? add it", "no more orders: show total"]
+change = "Move the print line four spaces to the right, so it is inside the loop. Now it shows the total each time round."
+[predict]
+question = "Which prices are added together?"
+options = ["100 + 250 + 50", "100 + 50", "250"]
+answer = 1
+why = "The order for 250 is already paid, so the if skips it."
+[run]
+code = '''
+orders = [
+    {"price": 100, "paid": False},
+    {"price": 250, "paid": True},
+    {"price": 50, "paid": False},
+]
+total = 0
+for order in orders:
+    if not order["paid"]:   # not turns True into False, and False into True
+        total += order["price"]
+print(total)
+'''
+[break]
+code = '''
+orders = [{"price": 100}, {"cost": 250}]
+total = 0
+for order in orders:
+    total += order["price"]
+print(total)
+'''
+expect = "KeyError"
+why = "The first order works, but the second has the label cost instead of price. One bad item can stop a whole loop."
+[exercise]
+task = "Build a list called late that holds the names of customers whose days is more than 3. Keep the same order."
+starter = '''
+parcels = [
+    {"name": "Asha", "days": 2},
+    {"name": "Ravi", "days": 5},
+    {"name": "Meera", "days": 3},
+    {"name": "John", "days": 9},
+]
+late = []
+'''
+solution = '''
+parcels = [
+    {"name": "Asha", "days": 2},
+    {"name": "Ravi", "days": 5},
+    {"name": "Meera", "days": 3},
+    {"name": "John", "days": 9},
+]
+late = []
+for parcel in parcels:
+    if parcel["days"] > 3:
+        late.append(parcel["name"])
+'''
+tests = '''
+assert "Meera" not in (ns.get("late") or []), "Meera waited exactly 3 days, which is not more than 3."
+assert ns.get("late") == ["Ravi", "John"], f"late should be ['Ravi', 'John'], but it is {ns.get('late')!r}."
+import contextlib, io
+def again(changed):
+    names = {"__name__": "again"}
+    with contextlib.redirect_stdout(io.StringIO()):
+        exec(changed, names)
+    return names
+changed = code.replace('"days": 2', '"days": 7')
+assert changed != code and again(changed).get("late") == ["Asha", "Ravi", "John"], "The answer is right. Now let a loop find it, so it works for any parcels. Leave the list of parcels as it was."
+'''
+hints = ["Start with the empty list, then look at each parcel.", "Inside the loop, use an if to check parcel['days'].", "When the check is True, use late.append(parcel['name'])."]
+[[recall]]
+q = "What are the three parts of the common loop pattern?"
+a = "Start with an empty result, look at each item, add to the result."
+[[recall]]
+q = "Why can a while loop run forever?"
+a = "Because nothing inside it ever makes its question False."

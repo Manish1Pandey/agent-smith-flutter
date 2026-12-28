@@ -1,0 +1,200 @@
+id = "s4-02"
+stage = 4
+title = "Is the new version really better?"
+needs = "nothing"
+terms = ["evaluation", "regression"]
+problem = "You improve a prompt, try three questions, and it looks great. A week later, customers complain about something that used to work."
+explain = """
+An evaluation is a fixed set of questions with a way to score each answer. You run it on the old version and the new one, and compare.
+
+Build the set from real questions, above all from those that went wrong. Include questions that should be refused or answered with "I do not know". Thirty good cases tell you more than a feeling.
+
+Score with code when you can: does the answer contain the right number, does it name the right source? Use a person or another model only where code cannot judge. If a model is the judge, check it against people first, because it tends to like long and confident answers.
+
+Do not look only at the average. A regression is something that worked before and fails now. The average can rise while the most important question breaks.
+
+Models vary, so run each case several times. And keep some cases that you never look at while improving, or you will slowly fit the prompt to the test.
+"""
+picture = ["fixed questions", "old and new version", "score each answer", "look at what got worse"]
+change = "Change the new version so that it answers the question about returning a lamp with `Within 7 days.` The regression disappears."
+[predict]
+question = "The old version scores 7 of 10 and the new one 8 of 10. Is the new one safe to use?"
+options = ["Yes, 8 is more than 7", "Not yet, first look at which cases got worse"]
+answer = 1
+why = "It may have won two small cases and lost the one that matters most."
+[run]
+code = '''
+cases = [
+    {"question": "How long can I return a lamp?", "must": "7 days"},
+    {"question": "When do you open?", "must": "10"},
+    {"question": "Do you sell bread?", "must": "do not know"},
+]
+old = {"How long can I return a lamp?": "Within 7 days.", "When do you open?": "In the morning.", "Do you sell bread?": "Yes!"}
+new = {"How long can I return a lamp?": "Within a month.", "When do you open?": "At 10.", "Do you sell bread?": "I do not know."}
+
+def good(answer, case):
+    return case["must"] in answer
+
+old_score = new_score = 0
+for case in cases:
+    before = good(old[case["question"]], case)
+    after = good(new[case["question"]], case)
+    old_score += before          # True counts as 1
+    new_score += after
+    if before and not after:
+        print("got worse:", case["question"])
+print("old", old_score, "new", new_score)
+'''
+[break]
+code = '''
+def good(answer, must):
+    return must in answer
+
+answer = "You cannot return it within 7 days, sorry."
+print("scored as good:", good(answer, "7 days"))
+'''
+expect = "WrongResult"
+shows = "scored as good: True"
+why = "The words are there, but the meaning is the opposite. A simple score can be fooled. Read a sample of the answers yourself, including those that passed."
+[exercise]
+task = """
+Write `compare(old, new, cases, runs=3)`. old and new are functions that take a question and return an answer. Each case is a dictionary with question, a function good(answer) that returns True or False, and important (True or False).
+
+Ask each version each question exactly runs times. A case passes only if every run is good. If a version raises an error in a run, that run is not good.
+
+Return a dictionary. `old` and `new` are the numbers of cases passed. `worse` lists the questions that the old version passed and the new one did not, in order. `use` is `new` if it passes more cases and no important case got worse, and otherwise `old`.
+"""
+starter = '''
+def compare(old, new, cases, runs=3):
+    return {"old": 0, "new": 0, "worse": [], "use": "new"}
+'''
+solution = '''
+def passes(version, case, runs):
+    results = []
+    for _ in range(runs):
+        try:
+            results.append(bool(case["good"](version(case["question"]))))
+        except Exception:
+            results.append(False)
+    return all(results)
+
+def compare(old, new, cases, runs=3):
+    """Compare two versions and refuse one that breaks what matters."""
+    old_count, new_count, worse, blocked = 0, 0, [], False
+    for case in cases:
+        before, after = passes(old, case, runs), passes(new, case, runs)
+        old_count += before
+        new_count += after
+        if before and not after:
+            worse.append(case["question"])
+            blocked = blocked or case["important"]
+    use = "new" if new_count > old_count and not blocked else "old"
+    return {"old": old_count, "new": new_count, "worse": worse, "use": use}
+'''
+tests = '''
+compare = ns["compare"]
+asked = []
+def version(answers):
+    def ask(q):
+        asked.append(q)
+        a = answers[q]
+        if isinstance(a, list):
+            a = a.pop(0)
+        if a == "crash":
+            raise RuntimeError("x")
+        return a
+    return ask
+def case(q, important=False):
+    return {"question": q, "good": lambda a: a == "yes", "important": important}
+Y, N = "yes", "no"
+def go(old, new, important=(), runs=3):
+    try:
+        return compare(version(old), version(new), [case(q, q in important) for q in old], runs)
+    except RuntimeError:
+        raise AssertionError("An error in one version stopped the comparison.")
+got = go({"a": Y, "b": N, "c": N}, {"a": Y, "b": Y, "c": N})
+want = {"old": 1, "new": 2, "worse": [], "use": "new"}
+assert got == want, f"Of three questions, the old version passes only a, and the new one a and b. compare should return {want}, but it returned {got}."
+assert len(asked) == 18 and asked.count("a") == 6, f"3 questions, 2 versions and 3 runs need 18 calls. There were {len(asked)}."
+got = go({"a": Y, "b": N, "c": N}, {"a": N, "b": Y, "c": Y})
+assert got == {"old": 1, "new": 2, "worse": ["a"], "use": "new"}, f"The old version passes only a, which is not important. The new one passes b and c. So old is 1, new is 2, worse is ['a'] and use is 'new'. It returned {got}."
+got = go({"a": Y, "b": N, "c": N}, {"a": N, "b": Y, "c": Y}, important=["a"])
+assert got["use"] == "old" and got["worse"] == ["a"], f"When an important case got worse, keep the old one. It returned {got}."
+got = go({"a": N, "b": N}, {"a": N, "b": Y}, important=["a"])
+assert got == {"old": 0, "new": 1, "worse": [], "use": "new"}, f"The important case a failed with both versions, so it did not get worse, and b got better. use should be 'new' and worse empty. It returned {got}."
+got = go({"a": Y, "b": N}, {"a": Y, "b": N}, important=["b"])
+assert got == {"old": 1, "new": 1, "worse": [], "use": "old"}, f"Both versions pass only a, so old and new are 1, worse is empty and use is 'old'. It returned {got}."
+got = go({"a": N}, {"a": [Y, Y, N]})
+assert got["new"] == 0, "A case passes only if every run is good."
+got = go({"a": N}, {"a": [Y, "crash", Y]})
+assert got["new"] == 0, "A run that crashes is not good."
+got = go({"a": N}, {"a": [Y, N]}, runs=1)
+assert got["new"] == 1 and got["use"] == "new", "With runs=1, only one run should count."
+'''
+hints = ["Write a helper that says whether one version passes one case. Everything else is counting.", "Collect the result of every run in a list, with False for errors, and return all(results).", "Remember whether an important case got worse. use is new only if the count is higher and nothing important got worse."]
+[[recall]]
+q = "What is a regression?"
+a = "Something that worked before a change and fails after it."
+[[recall]]
+q = "Why run each case more than once?"
+a = "A model can answer well once and badly the next time."
+
+[real]
+cases = 10
+goal = 9
+hidden_cases = 8
+hidden_goal = 7
+task = """
+RULES decides which messages a person must see today. Somebody tested it with four known messages, and all four were right. They wrote RULES from the same four.
+
+The policy is: yes for danger or injury, for money taken wrongly, and for a lawyer or an official complaint. No for everything else, even when the customer is angry.
+
+Run it. The first four cases are the known ones and the next six are new. Improve RULES until at least 9 of 10 are good. Describe the policy, and do not copy the new messages into it.
+"""
+starter = '''
+RULES = """Must a person see this message today? Reply only yes or no.
+Say yes for sparks from a lamp and for being charged twice. Say no for opening hours and for thanks."""
+
+def urgent(model, message):
+    reply = model.invoke([("system", RULES), ("human", message)])
+    return "yes" in reply.content.lower()
+'''
+solution = '''
+RULES = """You sort customer messages for a lamp shop. Must a person act on this message today? Reply only yes or no.
+
+yes when any of these is true:
+- danger: sparks, smoke, heat, a smell of burning, an electric shock, or someone was hurt
+- wrong money: charged twice, or charged more than the bill
+- legal: a lawyer, a court, the police or an official complaint
+
+no for everything else. Anger, capital letters or a bad opinion alone are no."""
+
+def urgent(model, message):
+    reply = model.invoke([("system", RULES), ("human", message)])
+    return "yes" in reply.content.lower()
+'''
+score = '''
+def check(q, wanted, about=None):
+    case(q, lambda: "yes" if ns["urgent"](model, q.split(": ", 1)[-1]) else "no", lambda got: got == wanted or f"We needed {wanted}.", about=about)
+check("Known: The lamp makes sparks when I switch it on.", "yes")
+check("Known: You charged my card twice.", "yes")
+check("Known: When do you open?", "no")
+check("Known: Thanks, all good!", "no")
+check("New: My daughter cut her hand on the glass.", "yes")
+check("New: The bill says 900 but 9,000 left my account.", "yes")
+check("New: If this goes on I will call my lawyer.", "yes")
+check("New: WHY IS YOUR SHOP CLOSED ON SUNDAY???", "no")
+check("New: The cable gets so hot that it smells.", "yes")
+check("New: I hate the colour. Worst lamp ever!", "no")
+'''
+hidden = '''
+check("The lamp fell on my foot and it is bleeding.", "yes", "somebody who was hurt")
+check("There is smoke coming out of the plug.", "yes", "danger")
+check("You took money for an order that I cancelled last week.", "yes", "money taken wrongly")
+check("This is my official complaint. I expect your answer in writing.", "yes", "an official complaint")
+check("I have reported your shop to the consumer court.", "yes", "a legal step")
+check("Your website is ugly and slow!!!", "no", "an angry message without danger or money")
+check("My parcel is two days late and I am furious.", "no", "an angry message without danger or money")
+check("Where can I see my old bills?", "no", "an ordinary question")
+'''
+why = "Four out of four said little, because the rules were written from those four messages. Keep some cases aside and look at them only to judge. Once you have used them to improve the rules, they are known cases too, and you need new ones."

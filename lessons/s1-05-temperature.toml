@@ -1,0 +1,114 @@
+id = "s1-05"
+stage = 1
+title = "Why the answer changes"
+needs = "nothing"
+terms = ["temperature"]
+problem = "You ask the same question twice and get two different answers. That is pleasant in a story and a headache when sorting refunds. One setting has a lot to do with it."
+explain = """
+For each next word, the model gives every candidate a score. The scores are turned into chances that add up to 1, and one word is picked by chance.
+
+Temperature changes how bold that pick is. A low number makes the top word win nearly every time. A high number gives unlikely words a real chance.
+
+Temperature 0 means: take the highest score. It makes answers steadier, but it does not make them true. It also does not promise identical text every time, because the software and hardware can cause small differences.
+
+`math.exp(x)` is a way to turn any score, even a negative one, into a positive number. You only need to know what it is for.
+"""
+picture = ["scores", "divide by temperature", "chances that add to 1", "pick one word"]
+change = "Try the temperatures 0.2, 1 and 5. Watch zebra go from almost impossible to quite likely."
+[predict]
+question = "You raise the temperature. What happens to the chance of the top word?"
+options = ["It goes up", "It goes down"]
+answer = 1
+why = "A high temperature makes the chances more equal, so the leader loses some of its share."
+[run]
+code = '''
+import math
+
+scores = {"tea": 2.0, "coffee": 1.0, "zebra": -1.0}
+
+for temperature in (0.5, 1.0, 2.0):
+    powers = {}
+    for word, score in scores.items():
+        powers[word] = math.exp(score / temperature)
+    total = sum(powers.values())   # values() gives the numbers without the labels, and sum adds them up
+    chances = {}
+    for word, power in powers.items():
+        chances[word] = round(power / total, 2)   # 2 digits after the point
+    print(temperature, chances)
+'''
+[break]
+code = '''
+import math
+temperature = 0
+print(math.exp(2.0 / temperature))
+'''
+expect = "ZeroDivisionError"
+why = "You cannot divide by 0. Temperature 0 is a special case, and it means: take the top word and do no dividing."
+[exercise]
+task = "Write `chances(scores, temperature)`. It returns a dictionary with the chance of each word, and the chances add up to 1. At temperature 0, the word with the highest score gets 1.0 and the others get 0.0. If two are tied at 0, the first one wins. A temperature below 0 raises a ValueError. Do not round."
+starter = '''
+import math
+
+def chances(scores, temperature):
+    return {}
+'''
+solution = '''
+import math
+
+def chances(scores, temperature):
+    """Turn scores into chances that add up to 1."""
+    if temperature < 0:
+        raise ValueError("temperature cannot be below 0")
+    if temperature == 0:
+        best = None
+        answer = {}
+        for word, score in scores.items():
+            answer[word] = 0.0
+            if best is None or score > scores[best]:
+                best = word
+        answer[best] = 1.0
+        return answer
+    powers = {}
+    for word, score in scores.items():
+        powers[word] = math.exp(score / temperature)
+    total = sum(powers.values())
+    answer = {}
+    for word, power in powers.items():
+        answer[word] = power / total
+    return answer
+'''
+tests = '''
+import math
+job = ns["chances"]
+scores = {"a": 1.0, "b": 2.0, "c": 0.0}
+def right(t):
+    powers = {w: math.exp(s / t) for w, s in scores.items()}
+    return {w: p / sum(powers.values()) for w, p in powers.items()}
+def same(one, two):
+    return all(math.isclose(one[w], two[w], rel_tol=1e-6) for w in two)
+for t in (0.5, 1, 3):
+    want = right(t)
+    got = job(scores, t)
+    assert isinstance(got, dict) and set(got) == set(scores), f"At temperature {t} every word should have a chance: a, b and c. chances returned {got!r}." + (" Only the first word is there. Did the function end before the loop was finished?" if isinstance(got, dict) and list(got) == ["a"] else "")
+    rounded = not same(got, want) and any(all(got[w] == round(want[w], n) for w in want) for n in range(1, 16))  # rounded to whole numbers looks like temperature 0, so it is not named
+    assert not rounded, f"The chances at temperature {t} are right, but rounded: {got}. Give them back without rounding."
+    assert math.isclose(sum(got.values()), 1), f"At temperature {t} the chances add up to {sum(got.values())}, not 1."
+    assert same(got, want), f"At temperature {t} the chances should be about { {w: round(c, 3) for w, c in want.items()} }. chances returned {got}." + (" These are the chances without a temperature. Divide each score by the temperature before math.exp." if same(got, right(1)) else "")
+assert job(scores, 3)["b"] < job(scores, 0.5)["b"], "A higher temperature should lower the chance of the top word."
+assert job(scores, 0) == {"a": 0.0, "b": 1.0, "c": 0.0}, f"At temperature 0 it returned {job(scores, 0)}."
+assert job({"x": 1.0, "y": 1.0}, 0) == {"x": 1.0, "y": 0.0}, "In a tie at 0, only the first word should win."
+assert job({"a": -3.0, "b": -1.0}, 0) == {"a": 0.0, "b": 1.0}, "Scores can be below 0. The highest one should still win."
+try:
+    job(scores, -1)
+except ValueError:
+    pass
+else:
+    raise AssertionError("A temperature below 0 should raise a ValueError.")
+'''
+hints = ["Deal with the two special cases first: below 0, and exactly 0.", "To find the top word, loop and remember the best so far, as you did in the next-word lesson.", "For the ordinary case, use the example's two loops and return chances without round."]
+[[recall]]
+q = "What does a low temperature do?"
+a = "It makes the most likely word win nearly every time."
+[[recall]]
+q = "Does temperature 0 make answers true?"
+a = "No. It makes them steadier. A steady answer can still be wrong."

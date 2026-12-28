@@ -1,0 +1,187 @@
+id = "s4-11"
+stage = 4
+title = "Finding the fault"
+needs = "nothing"
+terms = ["root cause", "reproduce"]
+problem = "The agent gave a wrong total. Someone changes the prompt, then the temperature, then the model. Two days later the total is still wrong, and now nobody knows which changes to keep."
+explain = """
+Work in a fixed order instead of guessing.
+
+First, reproduce it: find an input that shows the fault every time. If a model is involved, copy its replies into a script, so that they stop changing.
+
+Second, find the first wrong thing. Follow the state from step to step, and stop at the first value that is not right. What comes after it is only a result. The first wrong step is near the root cause.
+
+Third, say what you believe before you test it: "discount returns text, so the sum joins instead of adding". Then change one thing. If you were wrong, undo it.
+
+Fourth, keep a test for it. The fault should fail the test before your fix and pass after it.
+
+Blame the model last. Most faults sit in ordinary code: a missing reducer, a wrong label, a tool that returned something unexpected. Look at what the model really received before you change its instructions.
+"""
+picture = ["make it repeat", "find the first wrong value", "one idea, one change", "keep a test"]
+change = "Correct the step that you found and run again. Do not touch the others."
+[predict]
+question = "Three steps run: read, discount, add_up. The state is right after read and wrong after discount and add_up. Where do you look?"
+options = ["add_up, because the total is wrong", "discount, the first wrong step"]
+answer = 1
+why = "add_up only worked with what it was given. Correct the first wrong step, and the rest often follows."
+[run]
+code = '''
+from typing import TypedDict
+from langgraph.graph import StateGraph, START, END
+
+class Bill(TypedDict):
+    price: int
+    discount: int
+    total: int
+
+def read(state: Bill):
+    return {"price": 900}
+
+def discount(state: Bill):
+    return {"discount": state["price"] * 10}         # meant: 10 percent
+
+def add_up(state: Bill):
+    return {"total": state["price"] - state["discount"]}
+
+plan = StateGraph(Bill)
+plan.add_node("read", read)
+plan.add_node("discount", discount)
+plan.add_node("add_up", add_up)
+plan.add_edge(START, "read")
+plan.add_edge("read", "discount")
+plan.add_edge("discount", "add_up")
+plan.add_edge("add_up", END)
+
+graph = plan.compile()
+for step in graph.stream({}, stream_mode="updates"):
+    print(step)
+'''
+[break]
+code = '''
+def total(prices):
+    try:
+        answer = 0
+        for price in prices:
+            answer += price
+        return answer
+    except Exception:
+        return 0
+
+print("total:", total([900, "150", 50]))
+'''
+expect = "WrongResult"
+shows = "total: 0"
+why = "The real problem is the text \"150\", but the except hides it and returns a believable 0. A swallowed error turns a five-minute fault into a two-day search."
+[exercise]
+task = """
+Write `first_bad(graph, start, rules)`. It finds the first step after which the state is wrong.
+
+rules is a dictionary from descriptions to functions. Each takes the state and returns True when all is well. If a rule raises an error, for example because a label is not there yet, it does not count against the state.
+
+Run the graph once. If a rule is already broken by the state at the start, return `("start", description)`. Otherwise return the name of the first step after which a rule is broken, with that rule's description. If a step raises an error, return its name and the kind of error, such as `("pay", "KeyError")`. If all is well, return None.
+
+When several rules break at once, take the first in rules. The graphs have one step in each round.
+
+With `stream_mode=["tasks", "values"]` you receive pairs of a mode and data. `values` gives the whole state, at the start and after each round. `tasks` gives a dictionary with the step's name, once when it begins and once when it has finished.
+"""
+starter = '''
+def first_bad(graph, start, rules):
+    graph.invoke(start)
+    return None
+'''
+solution = '''
+def broken(state, rules):
+    for description, rule in rules.items():
+        try:
+            fine = rule(state)
+        except Exception:
+            continue
+        if not fine:
+            return description
+    return None
+
+def first_bad(graph, start, rules):
+    """Follow the state and return the first step that spoils it."""
+    step = "start"
+    try:
+        for mode, data in graph.stream(start, stream_mode=["tasks", "values"]):
+            if mode == "tasks":
+                step = data["name"]
+                continue
+            description = broken(data, rules)
+            if description is not None:
+                return step, description
+    except Exception as error:
+        return step, type(error).__name__
+    return None
+'''
+tests = '''
+from typing import TypedDict
+from langgraph.graph import StateGraph, START, END
+class S(TypedDict):
+    a: int
+    b: int
+    c: int
+def make(**steps):
+    ran = []
+    p, last = StateGraph(S), START
+    for name, f in steps.items():
+        def step(state, name=name, f=f):
+            ran.append(name)
+            return f(state)
+        p.add_node(name, step); p.add_edge(last, name); last = name
+    p.add_edge(last, END)
+    return p.compile(), ran
+rules = {"a is positive": lambda s: s["a"] > 0, "b is double a": lambda s: s["b"] == 2 * s["a"], "c is small": lambda s: s["c"] < 100}
+def quiet(rule):
+    def safe(state):
+        try:
+            return rule(state)
+        except Exception:
+            return True
+    return safe
+def go(start, rules=rules, **steps):
+    graph, ran = make(**steps)
+    try:
+        got = ns["first_bad"](graph, start, rules)
+    except KeyError as e:
+        raise AssertionError(f"first_bad stopped with KeyError: {e}. Errors in a rule are ignored, and errors in a step are reported.")
+    assert len(ran) == len(set(ran)), f"The graph should run only once. The steps were {ran}."
+    return tuple(got) if isinstance(got, list) else got
+def from_a_rule(got, start, **steps):
+    """True when an error of a rule was returned: with rules that never raise an error, the answer is another one."""
+    raised = set()
+    def noting(rule):
+        def noted(state):
+            try:
+                return rule(state)
+            except Exception as e:
+                raised.add(type(e).__name__)
+                raise
+        return noted
+    go(start, {k: noting(r) for k, r in rules.items()}, **steps)
+    return got[-1] in raised and go(start, {k: quiet(r) for k, r in rules.items()}, **steps) != got
+double, small = lambda s: {"b": s["a"] * 2}, lambda s: {"c": s["b"] + 1}
+for name, start, steps, want in [
+    ("everything is well", {"a": 1}, dict(double=double, add=small), None),
+    ("the start is wrong", {"a": -1}, dict(double=double), ("start", "a is positive")),
+    ("the first step is wrong", {"a": 5}, dict(double=lambda s: {"b": 11}, add=small), ("double", "b is double a")),
+    ("the last step is wrong", {"a": 5}, dict(double=double, add=lambda s: {"c": 500}), ("add", "c is small")),
+    ("a wrong value is corrected later", {"a": 5}, dict(bad=lambda s: {"b": 0}, good=double), ("bad", "b is double a")),
+    ("two rules break at once", {"a": 5}, dict(both=lambda s: {"c": 500, "a": -5}), ("both", "a is positive")),
+    ("one rule cannot be checked yet and a later rule is broken", {"a": 5}, dict(early=lambda s: {"c": 500}), ("early", "c is small")),
+    ("a step raises an error", {"a": 5}, dict(double=double, boom=lambda s: {"c": s["zzz"]}), ("boom", "KeyError")),
+    ("the first step raises an error", {"a": 5}, dict(boom=lambda s: {"c": 1 // 0}), ("boom", "ZeroDivisionError")),
+]:
+    got, hint = go(start, **steps), ""
+    if isinstance(got, tuple) and got and isinstance(got[-1], str) and got != want and (want is None or want[1] in rules) and from_a_rule(got, start, **steps):
+        hint = f" The {got[-1]} came from a rule, not from a step. An error in a rule should not count."
+    assert got == want, f"When {name}, first_bad should return {want}, but it returned {got}.{hint}"
+'''
+hints = ["Write a helper that takes a state and returns the first broken rule or None.", "Remember the name from the newest tasks piece. When a values piece arrives, that is the step it belongs to. Before any step, the name is start.", "Put try around the whole loop. If a step fails, the remembered name tells you which one it was."]
+[[recall]]
+q = "Which wrong value do you look for?"
+a = "The first one. Later ones are often only results of it."
+[[recall]]
+q = "Why change only one thing at a time?"
+a = "Otherwise you do not know which change helped, or which made it worse."

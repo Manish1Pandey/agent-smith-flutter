@@ -1,0 +1,232 @@
+id = "s5-09"
+stage = 5
+title = "Offering your own tools"
+needs = "scripted"
+terms = ["FastMCP", "ToolError", "stdio"]
+problem = "Three teams have three agents, and all of them need to know what is in the stock room. You can write the same tool three times, or offer it once."
+explain = """
+FastMCP is the library for writing an MCP server in Python. `server = FastMCP("Stock room")` makes one, and `@server.tool` above a function offers that function.
+
+People you have never met will use it, and so will their models. All they see is the name, the docstring and the type hints. Say in the docstring what the tool gives back and in which unit. The type hints are also checked: before your function runs, FastMCP refuses an input of the wrong kind. It is generous, and turns the text "3" into the number 3.
+
+There are two kinds of error. Some are expected, such as an item that does not exist. For these, use `raise ToolError("...")` with words that help the model to try something better. Others are surprises, such as a lost database. Normally the words of such an error go to the client too, and they may contain an address or a password. `FastMCP("Stock room", mask_error_details=True)` hides them, and lets only your ToolErrors through.
+
+You can also give a hint about a tool: `@server.tool(annotations={"readOnlyHint": True})` says that it only reads and changes nothing. It is information for the client, not a lock.
+
+There are two common ways to reach a server on the same computer. In memory, both sides live in one program. That is quick and right for tests. With stdio, the client starts the server as a second program and talks to it through its standard input and output. These are the two pipes that every program has: what comes in, and what it prints. Because the messages travel through the output, do not use print in such a server. Write notes with `print("...", file=sys.stderr)`, which goes through a third pipe that is made for that.
+
+`MCPAdapter(Path("stock_server.py"))` starts the file. In the file, `if __name__ == "__main__":` means: only when this file is started as a program, and not when another file imports it. Below it, `server.run()` waits for requests.
+"""
+picture = ["your function + @server.tool", "name, docstring, type hints", "in memory: tests | stdio: a second program", "any MCP client"]
+change = "Ask for a \"sofa\" in place of the \"lamp\". The ToolError arrives as text, and it says what the stock room does have."
+[predict]
+question = "A tool should return the price of an item. Its docstring is only \"Price.\" What will a stranger's model not know?"
+options = ["If the price is in rupees or dollars", "The name of the tool", "That item is a text"]
+answer = 0
+why = "The name and the type hints are sent along. Everything else must be in the docstring, because nobody sees your code."
+[run]
+code = '''
+import asyncio
+import os
+from pathlib import Path
+from langchain.mcp import MCPAdapter
+
+# This text becomes a file of its own. Normally you would write the file in your editor.
+Path("stock_server.py").write_text("""
+import os
+from fastmcp import FastMCP
+from fastmcp.exceptions import ToolError
+
+server = FastMCP("Stock room", mask_error_details=True)
+PIECES = {"lamp": 4, "cup": 30}
+
+@server.tool(annotations={"readOnlyHint": True})
+def stock(item: str) -> int:
+    "How many pieces of an item are in the stock room. item is one word, such as lamp."
+    if item not in PIECES:
+        raise ToolError(f"There is no {item}. We have: {', '.join(PIECES)}.")
+    return PIECES[item]
+
+@server.tool(annotations={"readOnlyHint": True})
+def process_number() -> int:
+    "The number that this computer gave to the server program."
+    return os.getpid()
+
+if __name__ == "__main__":
+    server.run(show_banner=False)      # no welcome picture on stderr
+""")
+
+async def main():
+    async with MCPAdapter(Path("stock_server.py")) as adapter:      # starts the second program
+        tools = {t.name: t for t in await adapter.list_tools()}
+        print("tools:", list(tools))
+        blocks = await tools["stock"].ainvoke({"item": "lamp"})
+        print("stock says:", blocks[0]["text"])
+        blocks = await tools["process_number"].ainvoke({})
+        print("the server is another program:", int(blocks[0]["text"]) != os.getpid())
+
+asyncio.run(main())
+'''
+[break]
+code = '''
+import asyncio
+from fastmcp import FastMCP
+from langchain.mcp import MCPAdapter
+
+server = FastMCP("Stock room")
+
+@server.tool
+def stock(item: str) -> int:
+    """How many pieces of an item are in the stock room."""
+    raise ConnectionError("cannot reach db.shop.local with password blue-door-77")
+
+async def main():
+    async with MCPAdapter(server) as adapter:
+        tools = await adapter.list_tools()
+        blocks = await tools[0].ainvoke({"item": "lamp"})
+        print("a stranger's model reads:", blocks[0]["text"])
+
+asyncio.run(main())
+'''
+expect = "WrongResult"
+shows = "password blue-door-77"
+why = "The words of an unexpected error went to the client, and from there to a model. Write FastMCP(\"Stock room\", mask_error_details=True). Then the client learns only that the tool failed."
+[exercise]
+task = """
+Write `make_server(rooms)`. It returns a FastMCP server for booking meeting rooms. rooms is a dictionary from names to seats, such as `{"blue": 4, "hall": 30}`. Every server keeps its own bookings, and starts with none.
+
+`free_rooms(day: str, people: int) -> list[str]` returns the names of the rooms that have enough seats and are not booked on that day, the smallest room first. Give it the hint readOnlyHint.
+
+`book(room: str, day: str, people: int) -> str` books a room for a day and returns a text that contains `booked`. It must not have the hint, because it changes something.
+
+book refuses with a ToolError in these cases. For an unknown room, the message names all the rooms. If the room has too few seats, the message contains the number of its seats. If the room is taken on that day, the message contains `taken`. If people is below 1, any message will do. A refusal books nothing.
+
+Both tools need a docstring. The words of unexpected errors must not reach the client.
+"""
+starter = '''
+from fastmcp import FastMCP
+from fastmcp.exceptions import ToolError
+
+def make_server(rooms):
+    server = FastMCP("Meeting rooms")
+
+    @server.tool
+    def free_rooms(day: str, people: int) -> list[str]:
+        return list(rooms)
+
+    return server
+'''
+solution = '''
+from fastmcp import FastMCP
+from fastmcp.exceptions import ToolError
+
+def make_server(rooms):
+    """An MCP server that books meeting rooms."""
+    server = FastMCP("Meeting rooms", mask_error_details=True)
+    booked = set()
+
+    @server.tool(annotations={"readOnlyHint": True})
+    def free_rooms(day: str, people: int) -> list[str]:
+        """Names of the rooms that are free on a day and have enough seats, the smallest first. day is a date such as 2027-03-14."""
+        found = []
+        for room, seats in sorted(rooms.items(), key=lambda pair: pair[1]):
+            if seats >= people and (room, day) not in booked:
+                found.append(room)
+        return found
+
+    @server.tool
+    def book(room: str, day: str, people: int) -> str:
+        """Book a room for a whole day. day is a date such as 2027-03-14. people is how many will come."""
+        if room not in rooms:
+            raise ToolError(f"There is no room {room}. The rooms are: {', '.join(rooms)}.")
+        if people < 1:
+            raise ToolError("people must be at least 1.")
+        if people > rooms[room]:
+            raise ToolError(f"{room} has only {rooms[room]} seats. Use free_rooms to find a larger one.")
+        if (room, day) in booked:
+            raise ToolError(f"{room} is taken on {day}. Use free_rooms to find another one.")
+        booked.add((room, day))
+        return f"{room} is booked for {day}."
+
+    return server
+'''
+tests = '''
+import asyncio, json
+from fastmcp import FastMCP
+from langchain.mcp import MCPAdapter
+rooms = {"hall": 30, "blue": 4, "amber": 8}
+def make(r=None):
+    server = ns["make_server"](dict(rooms if r is None else r))
+    assert isinstance(server, FastMCP), f"make_server should return the FastMCP server. It returned {type(server).__name__}."
+    return server
+async def use(server, calls):
+    """Make calls one after another. Gives (worked, value) for each, and the tools."""
+    async with MCPAdapter(server) as adapter:
+        tools = {t.name: t for t in await adapter.list_tools()}
+        out = []
+        for name, args in calls:
+            assert name in tools, f"The server should offer {name}. It offers {sorted(tools)}."
+            m = await tools[name].ainvoke({"name": name, "args": args, "id": "1", "type": "tool_call"})
+            value = m.text
+            if m.status != "error" and name == "free_rooms":
+                kept = (m.artifact or {}).get("structured_content") or {}
+                value = kept["result"] if "result" in kept else json.loads(m.text or "[]")
+            out.append((m.status != "error", value))
+        return out, tools
+def go(calls, server=None):
+    return asyncio.run(use(server or make(), calls))[0]
+def free(day, people):
+    return ("free_rooms", {"day": day, "people": people})
+def book(room, day, people):
+    return ("book", {"room": room, "day": day, "people": people})
+_, tools = asyncio.run(use(make(), []))
+assert sorted(tools) == ["book", "free_rooms"], f"The server should offer exactly book and free_rooms. It offers {sorted(tools)}."
+for name, want in (("free_rooms", {"day": "string", "people": "integer"}), ("book", {"room": "string", "day": "string", "people": "integer"})):
+    kinds = {k: v.get("type") for k, v in tools[name].args.items()}
+    assert kinds == want, f"{name} should have the inputs {want}. It has {kinds}. Use type hints."
+    assert len(tools[name].description.strip()) >= 15, f"{name} needs a docstring that explains it to a stranger. It has {tools[name].description!r}."
+def hint(name):
+    return (tools[name].metadata or {}).get("mcp", {}).get("tool", {}).get("annotations", {}).get("read_only_hint")
+assert hint("free_rooms") is True, "free_rooms only reads, so give it annotations={'readOnlyHint': True}."
+assert not hint("book"), "book changes something, so it must not say that it only reads."
+got = go([free("mon", 1), free("mon", 4), free("mon", 5), free("mon", 31)])
+want = [["blue", "amber", "hall"], ["blue", "amber", "hall"], ["amber", "hall"], []]
+assert [v for _, v in got] == want, f"free_rooms for 1, 4, 5 and 31 people should give {want}. It gave {[v for _, v in got]}."
+got = go([book("blue", "mon", 4), free("mon", 2), free("tue", 2), book("blue", "tue", 1), book("amber", "mon", 8), free("mon", 1), free("tue", 1)])
+assert got[0][0] and "booked" in got[0][1], f"Booking blue for 4 people should work and say booked. It gave {got[0][1]!r}."
+assert got[1][1] == ["amber", "hall"], f"blue is booked on mon, so free_rooms should give amber and hall. It gave {got[1][1]}."
+assert got[2][1] == ["blue", "amber", "hall"], f"blue is booked only on mon. For tue, free_rooms gave {got[2][1]}."
+assert got[3][0] and got[4][0], f"The same room on another day, and another room on the same day, can both be booked. Got {got[3:5]}."
+assert got[5][1] == ["hall"], f"blue and amber are both booked on mon, so free_rooms for mon should give only hall. It gave {got[5][1]}. Every booking must stay, also when another one follows for the same day or the same room."
+assert got[6][1] == ["amber", "hall"], f"On tue only blue is booked, so free_rooms for tue should give amber and hall. It gave {got[6][1]}."
+a, b = make(), make()
+go([book("blue", "mon", 1)], a)
+assert go([free("mon", 1)], b)[0][1] == ["blue", "amber", "hall"], "A booking on one server should not appear on a second server. Keep the bookings inside make_server."
+assert go([free("mon", 1)], a)[0][1] == ["amber", "hall"], "A booking should still be there when a new client connects."
+got = go([book("red", "mon", 2), book("blue", "mon", 5), book("blue", "mon", 0), free("mon", 1), book("blue", "mon", 2), book("blue", "mon", 1), free("mon", 1)])
+assert not got[0][0] and all(r in got[0][1] for r in rooms), f"For the unknown room red, raise a ToolError that names all the rooms. The client got {got[0]}."
+assert not got[1][0] and "4" in got[1][1], f"blue has 4 seats. For 5 people, raise a ToolError with the number of seats. The client got {got[1]}."
+assert not got[2][0], f"0 people should be refused with a ToolError. The client got {got[2]}."
+assert got[3][1] == ["blue", "amber", "hall"], f"After three refusals nothing should be booked. free_rooms gave {got[3][1]}."
+assert got[4][0], f"blue is still free, so 2 people can book it. The client got {got[4]}."
+assert not got[5][0] and "taken" in got[5][1], f"The second booking for the same room and day should raise a ToolError with the word taken. The client got {got[5]}."
+other = go([book("den", "mon", 7), free("mon", 7), book("blue", "mon", 1)], make({"den": 7, "attic": 7, "cave": 6}))
+assert other[0][0] and other[1][1] == ["attic"] and not other[2][0] and "attic" in other[2][1], f"With the rooms den, attic and cave, the answers were {other}."
+s = make()
+def surprise() -> str:
+    """A tool that breaks."""
+    raise RuntimeError("password blue-door-77")
+s.tool(surprise)
+got = go([("surprise", {})], s)
+assert "blue-door-77" not in got[0][1], f"An unexpected error reached the client with its own words: {got[0][1]!r}. Set mask_error_details=True."
+'''
+hints = ["Keep a set of pairs (room, day) inside make_server, above the two functions. Both functions can use it.", "Check everything that can be wrong before you add the pair to the set. Each check is an if with raise ToolError(...).", "For the order, use sorted(rooms.items(), key=lambda pair: pair[1]), which sorts by seats. A lambda is a small function without a name. Do not forget mask_error_details=True and the annotations."]
+[[recall]]
+q = "What does a stranger's model know about your tool?"
+a = "Its name, its docstring and its inputs with their types. It does not see your code."
+[[recall]]
+q = "When do you raise a ToolError?"
+a = "For a failure that you expected, with words that help the client. The words of a surprise should stay on the server."
+[[recall]]
+q = "Why should a server that uses stdio not print?"
+a = "Its output is the pipe for the messages to the client. Notes belong on stderr."

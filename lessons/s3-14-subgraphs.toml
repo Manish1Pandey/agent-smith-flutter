@@ -1,0 +1,191 @@
+id = "s3-14"
+stage = 3
+title = "A graph inside a graph"
+needs = "nothing"
+terms = ["subgraph", "parent graph"]
+problem = "Your graph now has 25 steps, and nobody dares to touch it. The part that checks an address is needed in two other graphs as well."
+explain = """
+A compiled graph can be a step in another graph. The inner one is a subgraph, and the outer one is the parent graph. You can build and test the inner one alone.
+
+There are two ways to connect them. If both use the same labels, add it directly: `plan.add_node("address", address_graph)`. Labels with the same name are passed in and out.
+
+If the labels differ, write a small node that calls it: `answer = address_graph.invoke({...})`. You translate on the way in and on the way out. This keeps the two independent, so prefer it when different people own them.
+
+A label that exists only inside is not passed out. That is good for private details, and a trap when you expected to receive it.
+
+You do not need to give the inner graph its own checkpointer for a pause to work. The parent's is used when the subgraph is added as a step.
+"""
+picture = ["parent: order", "step: address graph", "parent: ship"]
+change = 'Add `city: str` to Order, and let work_out_fee return `"city": found["city"]` as well. Now the caller sees the city too.'
+[predict]
+question = "The subgraph sets a label called checked. The parent has no such label. What does the parent see?"
+options = ["checked appears in the result", "Nothing, the value stays inside"]
+answer = 1
+why = "Only labels that both know are passed."
+[run]
+code = '''
+from typing import TypedDict
+from langgraph.graph import StateGraph, START, END
+
+class Address(TypedDict):            # the inner graph's own words
+    raw: str
+    city: str
+
+def tidy(state: Address):
+    return {"city": state["raw"].split(",")[-1].strip().title()}
+
+inner = StateGraph(Address)
+inner.add_node("tidy", tidy)
+inner.add_edge(START, "tidy")
+inner.add_edge("tidy", END)
+address_graph = inner.compile()
+print("tested alone:", address_graph.invoke({"raw": "MG Road, pune"}))
+
+class Order(TypedDict):              # the parent's words
+    deliver_to: str
+    fee: int
+
+def work_out_fee(state: Order):
+    found = address_graph.invoke({"raw": state["deliver_to"]})    # translate in
+    return {"fee": 40 if found["city"] == "Pune" else 90}         # translate out
+
+plan = StateGraph(Order)
+plan.add_node("work_out_fee", work_out_fee)
+plan.add_edge(START, "work_out_fee")
+plan.add_edge("work_out_fee", END)
+graph = plan.compile()
+print(graph.invoke({"deliver_to": "MG Road, pune"}))
+'''
+[break]
+code = '''
+from typing import TypedDict
+from langgraph.graph import StateGraph, START, END
+
+class Inner(TypedDict):
+    text: str
+    word_count: int
+
+inner = StateGraph(Inner)
+inner.add_node("count", lambda state: {"word_count": len(state["text"].split())})
+inner.add_edge(START, "count")
+inner.add_edge("count", END)
+
+class Outer(TypedDict):
+    text: str
+    words: int
+
+plan = StateGraph(Outer)
+plan.add_node("count", inner.compile())
+plan.add_edge(START, "count")
+plan.add_edge("count", END)
+print(plan.compile().invoke({"text": "my lamp is broken", "words": 0}))
+'''
+expect = "WrongResult"
+shows = "'words': 0"
+why = "The inner graph wrote word_count, but the parent calls it words. The names differ, so the value stayed inside and nobody was warned."
+[exercise]
+task = """
+risk_graph is given. It takes money and history (a list of whole numbers), and it sets level to `low` or `high`. You may not change it.
+
+Build a graph called graph for the shop. Its state has customer, amount and decision. PAST is a dictionary from customers to their earlier refunds.
+
+Step `check` uses risk_graph and decides: `pay` when the level is low, `ask manager` when it is high. A customer who is not in PAST has an empty history. If risk_graph raises an error, the decision is `ask manager`.
+
+The result must contain only customer, amount and decision.
+"""
+starter = '''
+from typing import TypedDict
+from langgraph.graph import StateGraph, START, END
+
+class Risk(TypedDict):
+    money: int
+    history: list
+    level: str
+
+def judge(state: Risk):
+    if state["money"] < 0:
+        raise ValueError("money cannot be negative")
+    total = state["money"] + sum(state["history"])
+    return {"level": "high" if total > 1000 else "low"}
+
+inner = StateGraph(Risk)
+inner.add_node("judge", judge)
+inner.add_edge(START, "judge")
+inner.add_edge("judge", END)
+risk_graph = inner.compile()
+
+PAST = {"asha": [300, 400], "ravi": [50]}
+
+# build the shop's graph below
+'''
+solution = '''
+from typing import TypedDict
+from langgraph.graph import StateGraph, START, END
+
+class Risk(TypedDict):
+    money: int
+    history: list
+    level: str
+
+def judge(state: Risk):
+    if state["money"] < 0:
+        raise ValueError("money cannot be negative")
+    total = state["money"] + sum(state["history"])
+    return {"level": "high" if total > 1000 else "low"}
+
+inner = StateGraph(Risk)
+inner.add_node("judge", judge)
+inner.add_edge(START, "judge")
+inner.add_edge("judge", END)
+risk_graph = inner.compile()
+
+PAST = {"asha": [300, 400], "ravi": [50]}
+
+class Refund(TypedDict):
+    customer: str
+    amount: int
+    decision: str
+
+def check(state: Refund):
+    try:
+        found = risk_graph.invoke({"money": state["amount"], "history": PAST.get(state["customer"], [])})
+    except Exception:
+        return {"decision": "ask manager"}
+    return {"decision": "pay" if found["level"] == "low" else "ask manager"}
+
+plan = StateGraph(Refund)
+plan.add_node("check", check)
+plan.add_edge(START, "check")
+plan.add_edge("check", END)
+graph = plan.compile()
+'''
+tests = '''
+graph = ns.get("graph")
+assert graph is not None, "There is no compiled graph called graph yet."
+assert hasattr(graph, "invoke"), "graph is there, but it is not compiled yet, so it cannot run."
+for customer, amount, want in [("asha", 300, "pay"), ("asha", 301, "ask manager"), ("ravi", 950, "pay"), ("ravi", 951, "ask manager"), ("new", 1000, "pay"), ("new", 1001, "ask manager"), ("ravi", -5, "ask manager")]:
+    try:
+        got = graph.invoke({"customer": customer, "amount": amount})
+    except Exception as e:
+        raise AssertionError(f"For {customer} and {amount} the graph stopped with {type(e).__name__}.")
+    extra = set(got) - {"customer", "amount", "decision"}
+    assert not extra, f"The result should contain only customer, amount and decision, but it also has {sorted(extra)}."
+    assert got == {"customer": customer, "amount": amount, "decision": want}, f"For {customer} and {amount} the decision should be {want!r}. The result was {got}."
+ns["PAST"]["new"] = [900]
+assert graph.invoke({"customer": "new", "amount": 200})["decision"] == "ask manager", "A change in PAST should count at once."
+seen = []
+class Spy:
+    def invoke(self, input, *a, **k):
+        seen.append(input)
+        return {**input, "level": "low"}
+ns["risk_graph"] = Spy()
+got = graph.invoke({"customer": "asha", "amount": 9999})
+assert seen == [{"money": 9999, "history": [300, 400]}] and got["decision"] == "pay", f"The decision should come from risk_graph, given money and history. It was given {seen}."
+'''
+hints = ["The labels differ, so use a node that calls risk_graph and translates.", "On the way in: amount becomes money, and history comes from PAST.get(customer, []).", "Only the call goes inside try. After it, turn level into your decision."]
+[[recall]]
+q = "When do you call a subgraph from inside a node?"
+a = "When its labels differ from the parent's, or when you want the two to stay independent."
+[[recall]]
+q = "Which values come out of a subgraph that was added as a step?"
+a = "Only those whose label the parent also has."

@@ -1,0 +1,71 @@
+id = "s0-02"
+stage = 0
+title = "Working with text"
+needs = "nothing"
+terms = ["f-string"]
+problem = "A shop sends the same message to every customer, with a different name and amount each time. Typing each one by hand is slow, and one day you will send Asha the bill for Ravi."
+explain = """
+Text in Python is written inside quotes: `"hello"`. You can ask text to change itself by adding a dot and an action. `name.strip()` removes spaces from both ends, and `name.lower()` makes every letter small.
+
+These actions give you new text. They do not change the original, so store the result if you want to keep it.
+
+An f-string is text with gaps to fill. Put the letter f before the first quote, then put a name inside curly brackets: `f"Hello {name}"`. You will use this to write instructions for AI models later.
+"""
+picture = ["name = Asha", "f\"Hello {name}\"", "Hello Asha"]
+change = "Remove the letter f before the quote and run it again. The curly brackets are now printed as they are."
+[predict]
+question = "The name has spaces around it. What will the message show?"
+options = ["Hello   asha  , you owe 45", "Hello asha, you owe 45", "Hello {clean}, you owe {amount}"]
+answer = 1
+why = "strip() removed the outside spaces before the name was placed into the message."
+[run]
+code = '''
+name = "  asha  "
+amount = 45
+clean = name.strip()
+print(f"Hello {clean}, you owe {amount}")
+'''
+[break]
+code = '''
+amount = 45
+print("You owe " + amount)
+'''
+expect = "TypeError"
+why = "The + sign joins text to text, or adds number to number. It will not mix them. An f-string turns the number into text for you."
+[exercise]
+task = "Clean up city so it has no outside spaces and only small letters. Then store the text `Delivery to pune costs 60` in a variable called message, using city and fee."
+starter = '''
+city = "  PUNE "
+fee = 60
+message = ""
+'''
+solution = '''
+city = "  PUNE "
+fee = 60
+city = city.strip().lower()
+message = f"Delivery to {city} costs {fee}"
+'''
+tests = '''
+assert ns.get("city") == "pune", f"city should be 'pune', but it is {ns.get('city')!r}."
+assert ns.get("message") == "Delivery to pune costs 60", f"message is {ns.get('message')!r}."
+import re
+import contextlib, io
+def again(changed):
+    names = {"__name__": "again"}
+    with contextlib.redirect_stdout(io.StringIO()):
+        exec(changed, names)
+    return names
+changed, found = re.subn(r"(?m)^fee\s*=.*$", "fee = 75", code, count=1)
+try:
+    message = again(changed).get("message")
+except TypeError:
+    raise AssertionError("The message is right. Now leave fee as the number 60, without quotes, and build the message with an f-string.")
+assert found and message == "Delivery to pune costs 75", "The message is right. Now build it from city and fee, so it also changes when the fee changes."
+'''
+hints = ["There are two jobs: clean the city, then build the message.", "You can join two actions: city.strip().lower(). Store the result back in city.", "The message starts with an f before the quote, and has {city} and {fee} inside."]
+[[recall]]
+q = "What does the f before a quote do?"
+a = "It fills each pair of curly brackets with the value of what is inside."
+[[recall]]
+q = "Does name.strip() change name?"
+a = "No. It gives back new text. Store it if you want to keep it."

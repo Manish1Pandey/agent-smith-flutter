@@ -1,0 +1,230 @@
+id = "s4-10"
+stage = 4
+title = "Changing a graph that is in use"
+needs = "nothing"
+terms = ["migration", "backward compatible"]
+problem = "You rename a step from ask to ask_manager, and all tests pass. In the morning, forty refunds that were waiting at ask have disappeared. There is no error anywhere."
+explain = """
+Saved threads outlive your code. A run that paused yesterday continues tomorrow with whatever code is there then.
+
+The checkpoint remembers the name of the step that is waiting. If the new graph has no step with that name, LangGraph finds nothing to run. The run looks finished, but its work was never done. It is lost without a sound: resuming it returns the old state, and no error is raised.
+
+The same goes for labels. If you add one, old threads do not have it, so `state["currency"]` raises a KeyError. Use `state.get("currency", "INR")`. If you remove or rename one, the old value is no longer visible.
+
+A change is backward compatible when old threads still work. Adding a step after the waiting one is usually fine. Renaming or removing a step where somebody may wait is not.
+
+The safe way is a migration in stages. Keep the old step, and let only new runs use the new one. Wait until nobody is waiting at the old step. Then remove it. Test with a thread that was saved by the old version.
+"""
+picture = ["old version pauses at ask", "new version keeps ask", "new runs: ask_manager", "nobody waits: remove ask"]
+change = "In build, above return, add `if step_name != \"ask\":` and under it, four spaces further in, `plan.add_node(\"ask\", ask)`. Now the new version has both steps, and the waiting run is found again."
+[predict]
+question = "A thread waits at ask. The new graph has only ask_manager. You resume. What happens?"
+options = ["An error says the step is missing", "Nothing runs, and no error appears"]
+answer = 1
+why = "This was tested on the version installed here. That silence is what makes it dangerous."
+[run]
+code = '''
+from typing import TypedDict
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.graph import StateGraph, START, END
+from langgraph.types import Command, interrupt
+
+class Refund(TypedDict):
+    amount: int
+    result: str
+
+def ask(state: Refund):
+    return {"result": interrupt("Approve?")}
+
+def build(step_name, saver):
+    plan = StateGraph(Refund)
+    plan.add_node(step_name, ask)
+    plan.add_edge(START, step_name)
+    plan.add_edge(step_name, END)
+    return plan.compile(checkpointer=saver)
+
+saver = InMemorySaver()
+settings = {"configurable": {"thread_id": "refund-7"}}
+build("ask", saver).invoke({"amount": 900}, settings)
+print("old version waits at:", build("ask", saver).get_state(settings).next)
+
+new = build("ask_manager", saver)
+print("new version waits at:", new.get_state(settings).next)
+print("after resume:", new.invoke(Command(resume="approved"), settings))
+'''
+[break]
+code = '''
+from typing import TypedDict
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.graph import StateGraph, START, END
+from langgraph.types import Command, interrupt
+
+class Old(TypedDict):
+    amount: int
+
+class New(TypedDict):
+    amount: int
+    currency: str        # added in the new version
+
+def build(schema, saver):
+    plan = StateGraph(schema)
+    plan.add_node("ask", lambda state: interrupt("Approve?") and None)
+    plan.add_node("pay", lambda state: print(state["amount"], state["currency"]) if schema is New else None)
+    plan.add_edge(START, "ask")
+    plan.add_edge("ask", "pay")
+    plan.add_edge("pay", END)
+    return plan.compile(checkpointer=saver)
+
+saver = InMemorySaver()
+settings = {"configurable": {"thread_id": "1"}}
+build(Old, saver).invoke({"amount": 900}, settings)
+build(New, saver).invoke(Command(resume="yes"), settings)
+'''
+expect = "KeyError"
+why = "The thread was saved before currency existed. New runs work, so tests with fresh threads never find this."
+[exercise]
+task = """
+The old version is given as build_old, and threads are waiting in it. Write `build_new(pay, saver)`.
+
+In the new version, new runs pause at a step called `ask_manager`. The question is a dictionary with amount and currency. The caller of a new run gives both.
+
+Old threads that wait at `ask` must continue. Their amount is in rupees, so their currency is `INR`. They may have been paused before you knew of this change, and their answer comes as before.
+
+In both cases, exactly `approve` calls `pay(amount, currency)` once and sets result to `paid`. Any other answer sets result to `refused`. The result must contain amount, currency and result, also for old threads.
+
+Also write `waiting_old(graph, threads)`. It returns those thread_ids that are still waiting at ask, in the given order, so that you know when the old step can go.
+"""
+starter = '''
+from typing import TypedDict
+from langgraph.graph import StateGraph, START, END
+from langgraph.types import interrupt
+
+class Old(TypedDict):
+    amount: int
+    approved: bool
+    result: str
+
+def build_old(pay, saver):
+    def ask(state: Old):
+        return {"approved": interrupt({"amount": state["amount"]}) == "approve"}
+
+    def finish(state: Old):
+        if state["approved"]:
+            pay(state["amount"], "INR")
+            return {"result": "paid"}
+        return {"result": "refused"}
+
+    plan = StateGraph(Old)
+    plan.add_node("ask", ask)
+    plan.add_node("finish", finish)
+    plan.add_edge(START, "ask")
+    plan.add_edge("ask", "finish")
+    plan.add_edge("finish", END)
+    return plan.compile(checkpointer=saver)
+
+def build_new(pay, saver):
+    return build_old(pay, saver)
+
+def waiting_old(graph, threads):
+    return []
+'''
+solution = '''
+from typing import TypedDict
+from langgraph.graph import StateGraph, START, END
+from langgraph.types import interrupt
+
+class Old(TypedDict):
+    amount: int
+    approved: bool
+    result: str
+
+def build_old(pay, saver):
+    def ask(state: Old):
+        return {"approved": interrupt({"amount": state["amount"]}) == "approve"}
+
+    def finish(state: Old):
+        if state["approved"]:
+            pay(state["amount"], "INR")
+            return {"result": "paid"}
+        return {"result": "refused"}
+
+    plan = StateGraph(Old)
+    plan.add_node("ask", ask)
+    plan.add_node("finish", finish)
+    plan.add_edge(START, "ask")
+    plan.add_edge("ask", "finish")
+    plan.add_edge("finish", END)
+    return plan.compile(checkpointer=saver)
+
+class New(Old):
+    currency: str
+
+def build_new(pay, saver):
+    """New runs use ask_manager; threads waiting at ask still finish."""
+
+    def ask(state: New):          # only for threads saved by the old version
+        return {"approved": interrupt({"amount": state["amount"]}) == "approve", "currency": "INR"}
+
+    def ask_manager(state: New):
+        question = {"amount": state["amount"], "currency": state["currency"]}
+        return {"approved": interrupt(question) == "approve"}
+
+    def finish(state: New):
+        if state["approved"]:
+            pay(state["amount"], state["currency"])
+            return {"result": "paid"}
+        return {"result": "refused"}
+
+    plan = StateGraph(New)
+    plan.add_node("ask", ask)
+    plan.add_node("ask_manager", ask_manager)
+    plan.add_node("finish", finish)
+    plan.add_edge(START, "ask_manager")
+    plan.add_edge("ask", "finish")
+    plan.add_edge("ask_manager", "finish")
+    plan.add_edge("finish", END)
+    return plan.compile(checkpointer=saver)
+
+def waiting_old(graph, threads):
+    """Threads that still need the old step."""
+    return [t for t in threads if "ask" in graph.get_state({"configurable": {"thread_id": t}}).next]
+'''
+tests = '''
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.types import Command
+paid, saver = [], InMemorySaver()
+def pay(amount, currency):
+    paid.append((amount, currency))
+def s(n):
+    return {"configurable": {"thread_id": n}}
+old = ns["build_old"](pay, saver)
+for name in ("o1", "o2", "o3"):
+    old.invoke({"amount": 900}, s(name))
+new = ns["build_new"](pay, saver)
+got = new.invoke({"amount": 50, "currency": "USD"}, s("n1"))
+assert "__interrupt__" in got and got["__interrupt__"][0].value == {"amount": 50, "currency": "USD"}, f"A new run should ask with amount and currency. Got {got}."
+assert new.get_state(s("n1")).next == ("ask_manager",), f"A new run should wait at ask_manager. It waits at {new.get_state(s('n1')).next}."
+at = new.get_state(s("o1")).next
+assert at == ("ask",), f"The old version left thread o1 waiting at ask, so the new graph should find it there too. In the new graph the next step of o1 is {at}."
+wait = ns["waiting_old"]
+got = wait(new, ["o3", "n1", "o1", "none", "o2"])
+assert got == ["o3", "o1", "o2"], f"waiting_old should return o3, o1 and o2. It returned {got}."
+got = new.invoke(Command(resume="approve"), s("o1"))
+assert paid == [(900, "INR")] and got.get("result") == "paid", f"An old thread should finish and pay in INR. pay was called with {paid}, and the result was {got}."
+assert (got.get("amount"), got.get("currency")) == (900, "INR"), f"The result of an old thread should contain amount and currency. It was {got}."
+got = new.invoke(Command(resume="no"), s("o2"))
+assert got.get("result") == "refused" and got.get("currency") == "INR" and len(paid) == 1, f"An old thread that is answered with no should get the result refused and the currency INR, and pay should not be called for it. It gave {got}, and pay was called {len(paid)} times in all, with the one before."
+got = new.invoke(Command(resume="approve"), s("n1"))
+assert paid[1:] == [(50, "USD")] and got.get("result") == "paid" and got.get("currency") == "USD", f"A new run should pay in its own currency. pay was called with {paid[1:]}."
+new.invoke({"amount": 1, "currency": "EUR"}, s("n2"))
+got = new.invoke(Command(resume="Approve"), s("n2"))
+assert got.get("result") == "refused" and len(paid) == 2, f"The answer was Approve with a capital letter. Only exactly approve should pay, so the result should be refused. It was {got.get('result')!r}."
+assert wait(new, ["o1", "o2", "o3", "n2"]) == ["o3"], f"Only o3 is still waiting. waiting_old returned {wait(new, ['o1', 'o2', 'o3', 'n2'])}."
+'''
+hints = ["The new graph needs both steps. Only the first arrow decides where new runs go.", "Nothing leads from START to ask any more, but it keeps its arrow to finish. It also has to fill in the currency for old threads.", "In waiting_old, look at get_state(...).next for each thread and check whether ask is in it."]
+[[recall]]
+q = "What happens to a paused run when its step is renamed?"
+a = "It is silently lost: nothing is left to run, and no error appears."
+[[recall]]
+q = "How do you remove a step safely?"
+a = "Keep it while old runs wait there, send new runs elsewhere, and remove it when nobody is waiting."

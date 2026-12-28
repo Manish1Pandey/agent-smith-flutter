@@ -1,0 +1,179 @@
+id = "s2-09"
+stage = 2
+title = "Writing your own guard"
+needs = "scripted"
+terms = ["handler", "wrap_tool_call"]
+problem = "Your shop's rule is that no refund above 1000 rupees happens without a manager. You wrote it in the system prompt. Last night the model approved 5000."
+explain = """
+A prompt is a request, and a model may ignore it. A rule in code always runs. Middleware is a good place for it.
+
+There are two kinds. `@before_model` runs before each model call, and is useful for counting or recording. `@wrap_tool_call` goes around a tool. It receives the request and a handler. Calling `handler(request)` runs the tool. You decide whether to call it, and what to return.
+
+To refuse, do not call the handler. Return a ToolMessage that explains why, with the id from `request.tool_call["id"]`. The model reads it and can tell the customer.
+
+`@dynamic_prompt` writes the system prompt fresh for each call, for example with the customer's name.
+
+You can also catch errors here, so that one failing tool does not stop the run. Catch only kinds you expect.
+"""
+picture = ["model wants refund 5000", "your guard checks", "allowed: handler runs it | refused: explain why"]
+change = "Change the amount to 500. The guard calls the handler, and the refund happens."
+[predict]
+question = "The guard returns a ToolMessage without calling handler. Does the refund run?"
+options = ["Yes, the guard only adds a note", "No, handler is what runs the tool"]
+answer = 1
+why = "The tool runs only through the handler. Without that call, nothing happens."
+[run]
+code = '''
+from langchain.agents import create_agent
+from langchain.agents.middleware import wrap_tool_call
+from langchain.messages import ToolMessage
+from langchain.tools import tool
+from scripted import ScriptedModel, call_tool
+
+paid = []
+
+@tool
+def refund(amount: int) -> str:
+    """Refund a customer, in rupees."""
+    paid.append(amount)
+    return f"Refunded {amount}."
+
+@wrap_tool_call
+def small_refunds_only(request, handler):
+    call = request.tool_call
+    if call["name"] == "refund" and call["args"]["amount"] > 1000:
+        return ToolMessage("Refused: above 1000 needs a manager.", tool_call_id=call["id"])
+    return handler(request)
+
+model = ScriptedModel(replies=[call_tool("refund", amount=5000), "A manager must approve this."])
+agent = create_agent(model, tools=[refund], middleware=[small_refunds_only])
+result = agent.invoke({"messages": [("human", "Refund my 5000")]})
+for m in result["messages"]:
+    print(m.type, "|", m.content or m.tool_calls)
+print("paid:", paid)
+'''
+[break]
+code = '''
+from langchain.agents import create_agent
+from langchain.agents.middleware import wrap_tool_call
+from langchain.messages import ToolMessage
+from langchain.tools import tool
+from scripted import ScriptedModel, call_tool
+
+paid = []
+
+@tool
+def refund(amount: int) -> str:
+    """Refund a customer, in rupees."""
+    paid.append(amount)
+    return f"Refunded {amount}."
+
+@wrap_tool_call
+def small_refunds_only(request, handler):
+    result = handler(request)
+    if request.tool_call["args"]["amount"] > 1000:
+        return ToolMessage("Refused.", tool_call_id=request.tool_call["id"])
+    return result
+
+model = ScriptedModel(replies=[call_tool("refund", amount=5000), "It was refused."])
+create_agent(model, tools=[refund], middleware=[small_refunds_only]).invoke({"messages": [("human", "Refund 5000")]})
+print("the customer hears: refused, but paid:", paid)
+'''
+expect = "WrongResult"
+shows = "paid: [5000]"
+why = "The handler ran before the check, so the money was already gone. The words say refused, and that makes it worse. Check first, act after."
+[exercise]
+task = """
+Write `make_guard(log, limit)`, which returns one middleware made with wrap_tool_call.
+
+It adds every tool's name to the list log, in order, including refused ones.
+
+If the tool is called `refund` and amount is above limit, refuse: return a ToolMessage that contains `refused`, and do not run the tool. Other tools may also have an amount, and they are not limited.
+
+If a tool raises a ConnectionError, return a ToolMessage that contains `not available`. Every other kind of error must continue upwards.
+"""
+starter = '''
+from langchain.agents.middleware import wrap_tool_call
+from langchain.messages import ToolMessage
+
+def make_guard(log, limit):
+    @wrap_tool_call
+    def guard(request, handler):
+        return handler(request)
+    return guard
+'''
+solution = '''
+from langchain.agents.middleware import wrap_tool_call
+from langchain.messages import ToolMessage
+
+def make_guard(log, limit):
+    """Record tools, limit refunds and survive a lost connection."""
+    @wrap_tool_call
+    def guard(request, handler):
+        call = request.tool_call
+        log.append(call["name"])
+        if call["name"] == "refund" and call["args"].get("amount", 0) > limit:
+            return ToolMessage("refused: this needs a manager", tool_call_id=call["id"])
+        try:
+            return handler(request)
+        except ConnectionError:
+            return ToolMessage(f"{call['name']} is not available now", tool_call_id=call["id"])
+    return guard
+'''
+tests = '''
+from langchain.agents import create_agent
+from langchain.tools import tool
+from scripted import ScriptedModel, call_tool
+ran = []
+@tool
+def refund(amount: int) -> str:
+    """Refund."""
+    ran.append(("refund", amount))
+    return "refund done"
+@tool
+def invoice(amount: int) -> str:
+    """Invoice."""
+    ran.append(("invoice", amount))
+    return "invoice done"
+@tool
+def stock(item: str) -> str:
+    """Stock."""
+    raise ConnectionError("offline")
+@tool
+def bug(item: str) -> str:
+    """Has a bug."""
+    raise KeyError("oops")
+def go(limit, *calls):
+    log = []
+    agent = create_agent(ScriptedModel(replies=[*calls, "end"]), tools=[refund, invoice, stock, bug], middleware=[ns["make_guard"](log, limit)])
+    out = agent.invoke({"messages": [("human", "q")]})["messages"]
+    asked = [c["id"] for m in out if m.type == "ai" for c in m.tool_calls]
+    assert [m.tool_call_id for m in out if m.type == "tool"] == asked, "Every result, also a refusal, needs the id of its request as tool_call_id."
+    return log, [m.content for m in out if m.type == "tool"]
+log, said = go(1000, call_tool("refund", amount=1000), call_tool("refund", call_id="2", amount=1001), call_tool("invoice", call_id="3", amount=9000))
+assert ran == [("refund", 1000), ("invoice", 9000)], f"Only the refund of 1000 and the invoice should run. These ran: {ran}."
+assert "refused" in said[1].lower(), f"The refund of 1001 should be refused. The model was told {said[1]!r}."
+assert said[0] == "refund done" and said[2] == "invoice done", f"Allowed tools should give their own results. They gave {said}."
+assert log == ["refund", "refund", "invoice"], f"log should hold every tool's name, also refused ones. It holds {log}."
+_, said = go(50, call_tool("refund", amount=60))
+assert "refused" in said[0].lower(), "The limit should come from make_guard, not a fixed number."
+try:
+    log, said = go(1, call_tool("stock", item="lamp"))
+except ConnectionError:
+    raise AssertionError("A ConnectionError stopped the whole run.")
+assert "not available" in said[0], f"For a lost connection the model was told {said[0]!r}."
+assert log == ["stock"], f"log should also hold a tool that failed. It holds {log}."
+try:
+    go(1, call_tool("bug", item="x"))
+except KeyError:
+    pass
+else:
+    raise AssertionError("A KeyError is a bug in the tool. It should not be hidden.")
+'''
+hints = ["The order matters: record, then check the rule, then run the tool.", "The name is in request.tool_call[\"name\"] and the values are in request.tool_call[\"args\"].", "Put only return handler(request) inside try, and catch ConnectionError by name."]
+[[recall]]
+q = "Why put a money rule in code and not only in the prompt?"
+a = "A model can ignore a prompt. Code runs every time."
+[[recall]]
+q = "How does a guard refuse a tool?"
+a = "It does not call the handler, and returns a ToolMessage that explains why."

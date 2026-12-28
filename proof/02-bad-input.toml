@@ -1,0 +1,207 @@
+id = "bad-input"
+name = "Keep working when some input is broken"
+lessons = ["s0-02", "s0-08", "s0-09"]
+
+[a]
+task = '''
+A file has one price on each line, such as `tea, 20`. Some lines are broken.
+
+Write `read_prices(lines)`. lines is a list of texts. Return a tuple of two things: a dictionary with each name and its price as a whole number, and a list of the broken lines exactly as they came, in order.
+
+Remove spaces around the name and the number. A line is broken when it does not have exactly one comma, when the name is empty, or when the price is not a whole number.
+'''
+starter = '''
+def read_prices(lines):
+    return {}, []
+'''
+solution = '''
+def read_prices(lines):
+    prices, broken = {}, []
+    for line in lines:
+        try:
+            name, number = line.split(",")
+            if not name.strip():
+                raise ValueError("no name")
+            prices[name.strip()] = int(number)
+        except ValueError:
+            broken.append(line)
+    return prices, broken
+'''
+tests = '''
+f = ns["read_prices"]
+for given, want in [
+    (["tea, 20", " cake ,35 "], ({"tea": 20, "cake": 35}, [])),
+    (["tea, 20", "cake", "milk, ten", "a, b, 3", " , 5", "oil, 2.5", "rice, 60"], ({"tea": 20, "rice": 60}, ["cake", "milk, ten", "a, b, 3", " , 5", "oil, 2.5"])),
+    ([], ({}, [])),
+]:
+    got = f(list(given))
+    assert got == want, f"{given} should give {want}. It gave {got}."
+    assert all(type(n) is int for n in got[0].values()), f"Every price should be a whole number. {given} gave {got[0]}."
+'''
+wrong = [
+'''
+def read_prices(lines):
+    prices, broken = {}, []
+    for line in lines:
+        try:
+            name, number = line.split(",")
+            prices[name.strip()] = int(number)
+        except ValueError:
+            broken.append(line)
+    return prices, broken
+''',
+'''
+def read_prices(lines):
+    prices, broken = {}, []
+    for line in lines:
+        try:
+            name, number = line.split(",")
+            if not name.strip():
+                raise ValueError("no name")
+            prices[name.strip()] = int(number)
+        except ValueError:
+            break
+    return prices, broken
+''',
+'''
+def read_prices(lines):
+    prices, broken = {}, []
+    for line in lines:
+        try:
+            name, number = line.split(",")
+            if not name.strip():
+                raise ValueError("no name")
+            prices[name] = int(number)
+        except ValueError:
+            broken.append(line)
+    return prices, broken
+''',
+'''
+def read_prices(lines):
+    prices, broken = {}, []
+    for line in lines:
+        try:
+            name, number = line.split(",")
+            if not name.strip():
+                raise ValueError("no name")
+            prices[name.strip()] = int(float(number))
+        except ValueError:
+            broken.append(line)
+    return prices, broken
+''',
+'''
+def read_prices(lines):
+    prices, broken = {}, []
+    for line in lines:
+        try:
+            name, number = line.split(",")
+            if not name.strip():
+                raise ValueError("no name")
+            prices[name.strip()] = float(number)
+        except ValueError:
+            broken.append(line)
+    return prices, broken
+''',
+]
+
+[b]
+task = '''
+A form gives one age on each line, such as `mira: 31`. Some lines are broken.
+
+Write `read_ages(lines)`. lines is a list of texts. Return a tuple of two things: a dictionary with each name and that person's age as a whole number, and a list of the broken lines exactly as they came, in order.
+
+Remove spaces around the name and the number. A line is broken when it does not have exactly one colon, when the name is empty, or when the age is not a whole number.
+'''
+starter = '''
+def read_ages(lines):
+    return {}, []
+'''
+solution = '''
+def read_ages(lines):
+    ages, broken = {}, []
+    for line in lines:
+        try:
+            name, number = line.split(":")
+            if not name.strip():
+                raise ValueError("no name")
+            ages[name.strip()] = int(number)
+        except ValueError:
+            broken.append(line)
+    return ages, broken
+'''
+tests = '''
+f = ns["read_ages"]
+for given, want in [
+    (["mira: 31", " jon :42 "], ({"mira": 31, "jon": 42}, [])),
+    (["mira: 31", "jon", "sara: ten", "a: b: 3", " : 5", "nina: 2.5", "luis: 60"], ({"mira": 31, "luis": 60}, ["jon", "sara: ten", "a: b: 3", " : 5", "nina: 2.5"])),
+    ([], ({}, [])),
+]:
+    got = f(list(given))
+    assert got == want, f"{given} should give {want}. It gave {got}."
+    assert all(type(n) is int for n in got[0].values()), f"Every age should be a whole number. {given} gave {got[0]}."
+'''
+wrong = [
+'''
+def read_ages(lines):
+    ages, broken = {}, []
+    for line in lines:
+        try:
+            name, number = line.split(":")
+            ages[name.strip()] = int(number)
+        except ValueError:
+            broken.append(line)
+    return ages, broken
+''',
+'''
+def read_ages(lines):
+    ages, broken = {}, []
+    for line in lines:
+        try:
+            name, number = line.split(":")
+            if not name.strip():
+                raise ValueError("no name")
+            ages[name.strip()] = int(number)
+        except ValueError:
+            break
+    return ages, broken
+''',
+'''
+def read_ages(lines):
+    ages, broken = {}, []
+    for line in lines:
+        try:
+            name, number = line.split(":")
+            if not name.strip():
+                raise ValueError("no name")
+            ages[name] = int(number)
+        except ValueError:
+            broken.append(line)
+    return ages, broken
+''',
+'''
+def read_ages(lines):
+    ages, broken = {}, []
+    for line in lines:
+        try:
+            name, number = line.split(":")
+            if not name.strip():
+                raise ValueError("no name")
+            ages[name.strip()] = int(float(number))
+        except ValueError:
+            broken.append(line)
+    return ages, broken
+''',
+'''
+def read_ages(lines):
+    ages, broken = {}, []
+    for line in lines:
+        try:
+            name, number = line.split(":")
+            if not name.strip():
+                raise ValueError("no name")
+            ages[name.strip()] = float(number)
+        except ValueError:
+            broken.append(line)
+    return ages, broken
+''',
+]

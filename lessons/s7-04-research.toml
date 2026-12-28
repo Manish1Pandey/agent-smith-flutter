@@ -1,0 +1,350 @@
+id = "s7-04"
+stage = 7
+gate = true
+title = "Research helper"
+needs = "scripted"
+terms = []
+problem = "People ask questions that no single page answers. They want a short answer from several pages, with sources they can check, and honesty when the pages do not say."
+explain = """
+This is the first of three final projects. You get requirements and no steps, as in real work. Every idea you need is in the course.
+
+Begin with a drawing and a design review. Then build the smallest version that answers one question, and add one requirement at a time.
+
+Two ideas matter most here. Keep searching and answering in separate steps: then finished searches are saved, and they are not repeated when the model fails. And tell two kinds of failure apart. One that you expect, such as nothing found, is a status that the user sees. A bug or a service that is down is an error, and it goes upwards.
+
+Passing these projects shows that you can build systems like this under test. It is not a certificate. The best proof for others is something of your own, built the same way, that people use.
+"""
+picture = ["question", "several searches", "answer with sources", "checked, or honest"]
+change = "Make the second search fail too. What should a user be told then?"
+[predict]
+question = "One of three searches fails, and the other two find useful pages. What should happen?"
+options = ["Stop, because the research is incomplete", "Answer from what was found, with sources"]
+answer = 1
+why = "Two good pages are useful. The sources show what the answer rests on."
+[run]
+code = '''
+from concurrent.futures import ThreadPoolExecutor
+
+def search(words):
+    if words == "delivery":
+        raise ConnectionError("down")
+    return [{"source": "returns.txt", "text": "Lamps: 7 days."}]
+
+def careful(words):
+    try:
+        return search(words)
+    except Exception:
+        return []
+
+# runs careful for each text at the same time; in your graph, Send does this
+with ThreadPoolExecutor() as pool:
+    print(list(pool.map(careful, ["returns", "delivery"])))
+'''
+[break]
+code = '''
+found = [{"source": "a.txt", "text": "7 days"}, {"source": "a.txt", "text": "7 days"}]
+prompt = ""
+for page in found:
+    prompt += f"[{page['source']}] {page['text']}. "
+print("the page was sent", prompt.count("a.txt"), "times")
+'''
+expect = "WrongResult"
+shows = "the page was sent 2 times"
+why = "Two searches found the same page. Sending it twice costs more and makes it look twice as important."
+[exercise]
+task = """
+Write `build(model, search, saver)`, which returns a compiled graph. The caller gives question. The result has status, answer and sources. Each question gets its own thread_id.
+
+search(words) returns a list such as `[{"source": "a.txt", "text": "..."}]`, and it may raise errors.
+
+Plan: the model is asked for JSON `{"searches": ["...", "..."]}` with 1 to 4 texts, and the question is in the call. It gets at most 3 calls. If no reply fits, status is `failed`.
+
+Search: texts that differ only in capital letters or outside spaces are searched once. Searches run side by side. One that fails is left out. If nothing at all is found, status is `not found`, and the model is not called again.
+
+Answer: the model receives the question and every page that was found, each page once, as `[a.txt] text`. Two pages are the same only when source and text are both equal. The answer must name at least one source in square brackets, and only sources that were found. If not, the model may try once more. If that fails too, status is `unconfirmed`.
+
+When all is well, status is `done`, answer is the text, and sources is sorted without repeats. In every other case answer is empty text and sources is an empty list.
+
+If the model raises an error, it goes upwards. Calling `invoke(None, settings)` later must continue without repeating any search.
+"""
+starter = '''
+def build(model, search, saver):
+    pass
+'''
+solution = '''
+import operator
+import re
+from typing import Annotated, TypedDict
+from pydantic import BaseModel, Field, ValidationError
+from langgraph.graph import StateGraph, START, END
+from langgraph.types import Send
+
+class Plan(BaseModel):
+    searches: list[str] = Field(min_length=1, max_length=4)
+
+class Research(TypedDict):
+    question: str
+    searches: list
+    pages: Annotated[list, operator.add]
+    status: str
+    answer: str
+    sources: list
+
+def build(model, search, saver):
+    """Plan, search side by side, answer, and check the sources."""
+
+    def end(status):
+        return {"status": status, "answer": "", "sources": []}
+
+    def plan_searches(state: Research):
+        messages = [("system", 'Which searches help? Reply only with JSON {"searches": ["..."]}, 1 to 4.'), ("human", state["question"])]
+        for _ in range(3):
+            reply = model.invoke(messages)
+            try:
+                texts = Plan.model_validate_json(reply.content).searches
+            except ValidationError as error:
+                messages = messages + [reply, ("human", f"That did not fit: {error}")]
+                continue
+            unique = {t.strip().lower(): t.strip() for t in texts}
+            return {"searches": list(unique.values()), "status": "searching"}
+        return end("failed")
+
+    def spread(state: Research):
+        if state["status"] == "failed":
+            return END
+        return [Send("look", {"words": words}) for words in state["searches"]]
+
+    def look(package):
+        try:
+            return {"pages": search(package["words"])}
+        except Exception:
+            return {"pages": []}
+
+    def write(state: Research):
+        pages = {(p["source"], p["text"]): f"[{p['source']}] {p['text']}" for p in state["pages"]}
+        if not pages:
+            return end("not found")
+        known = {source for source, text in pages}   # builds a set in one line
+        messages = [("system", "Answer only from these pages, and name sources like [a.txt].\n" + "\n".join(pages.values())), ("human", state["question"])]
+        for _ in range(2):
+            reply = model.invoke(messages)
+            cited = set(re.findall(r"\[(.+?)\]", reply.content))
+            if cited and cited <= known:
+                return {"status": "done", "answer": reply.content, "sources": sorted(cited)}
+            messages = messages + [reply, ("human", "Name only sources from the pages.")]
+        return end("unconfirmed")
+
+    plan = StateGraph(Research)
+    plan.add_node("plan_searches", plan_searches)
+    plan.add_node("look", look)
+    plan.add_node("write", write)
+    plan.add_edge(START, "plan_searches")
+    plan.add_conditional_edges("plan_searches", spread, ["look", END])
+    plan.add_edge("look", "write")
+    plan.add_edge("write", END)
+    return plan.compile(checkpointer=saver)
+'''
+tests = '''
+import json, threading
+from langgraph.checkpoint.memory import InMemorySaver
+from scripted import ScriptedModel
+S = {"configurable": {"thread_id": "1"}}
+A, B = {"source": "a.txt", "text": "Lamps: 7 days."}, {"source": "b.txt", "text": "Sofas: never."}
+def plan(*x):
+    return json.dumps({"searches": list(x)})
+def go(replies, search, saver=None):
+    m = ScriptedModel(replies=replies)
+    g = ns["build"](m, search, saver or InMemorySaver())
+    assert hasattr(g, "invoke"), f"build should return a compiled graph. It returned {g!r}."
+    out = g.invoke({"question": "Can I return things?"}, S)
+    return (out.get("status"), out.get("answer"), out.get("sources")), m, g
+asked = []
+def find(words):
+    asked.append(words.strip().lower())
+    return {"lamps": [A], "sofas": [B, A], "bad": 1 / 0 if words == "bad" else []}.get(words.strip().lower(), [])
+got, m, _ = go([plan("lamps", "Sofas"), "7 days [a.txt], never [b.txt], [a.txt]"], find)
+assert got == ("done", "7 days [a.txt], never [b.txt], [a.txt]", ["a.txt", "b.txt"]), f"1. Two pages were found, and the answer names both. The result should be status 'done', the text of the answer, and the sources ['a.txt', 'b.txt']. Got {got}."
+assert "Can I return things?" in str([x.content for x in m.seen[0]]), "2. The question is missing in the first call."
+text = " ".join(str(x.content) for x in m.seen[1])
+assert "Can I return things?" in text and text.count("[a.txt] Lamps: 7 days.") == 1 and text.count("[b.txt] Sofas: never.") == 1, "3. The answer call needs the question and each page exactly once, as [a.txt] text."
+two = [A, {"source": "a.txt", "text": "Lamps: with the receipt."}]
+_, m, _ = go([plan("lamps"), "x [a.txt]"], lambda words: two)
+text = " ".join(str(x.content) for x in m.seen[1])
+assert all(f"[a.txt] {p['text']}" in text for p in two), "3. Two different texts from a.txt were found, and the answer call needs both."
+asked.clear()
+go([plan("lamps", " LAMPS ", "Lamps"), "x [a.txt]"], find)
+assert asked == ["lamps"], f"4. The same search was made {len(asked)} times."
+for bad in ("no", plan(), plan("1", "2", "3", "4", "5"), '{"searches": "lamps"}'):
+    got, m, _ = go([bad, plan("lamps"), "x [a.txt]"], find)
+    assert got[0] == "done" and len(m.seen) == 3, f"5. After the reply {bad!r} the plan should be asked for again. Got {got}."
+got, m, _ = go(["a", "b", "c", plan("lamps"), "x [a.txt]"], find)
+assert got == ("failed", "", []) and len(m.seen) == 3, f"6. After 3 bad plans, status, answer and sources should be ('failed', '', []), with 3 model calls. Got {got} with {len(m.seen)} calls."
+try:
+    got, _, _ = go([plan("bad", "lamps"), "x [a.txt]"], find)
+except ZeroDivisionError:
+    raise AssertionError("7. One failed search stopped everything.")
+assert got[0] == "done", f"7. One search failed and one worked. Got {got}."
+def offline(words):
+    if words == "bad":
+        raise ConnectionError("down")
+    return [A]
+try:
+    got, _, _ = go([plan("bad", "lamps"), "x [a.txt]"], offline)
+except ConnectionError:
+    raise AssertionError("7. A search without connection stopped everything.")
+assert got[0] == "done", f"7. One search had no connection and one worked. Got {got}."
+for words in ("nothing", "bad"):
+    got, m, _ = go([plan(words), "x [a.txt]", "x [a.txt]"], find)
+    assert got == ("not found", "", []) and len(m.seen) == 1, f"8. When nothing is found, status, answer and sources should be ('not found', '', []), with 1 model call. Got {got} with {len(m.seen)} calls."
+got, m, _ = go([plan("lamps"), "x [law.pdf]", "x [a.txt]"], find)
+assert got[0] == "done" and len(m.seen) == 3, f"9. After an invented source, one more try is allowed. Got {got}."
+for one, two in (("x", "y"), ("x [a.txt] [law.pdf]", "[b.txt]")):
+    got, m, _ = go([plan("lamps"), one, two, "x [a.txt]"], find)
+    assert got == ("unconfirmed", "", []) and len(m.seen) == 3, f"10. Only a.txt was found. After the answers {one!r} and {two!r}, status, answer and sources should be ('unconfirmed', '', []), with 3 model calls. Got {got} with {len(m.seen)} calls."
+names = [f"{c}.txt" for c in "hbfdagce"]
+got, _, _ = go([plan("all"), "x " + " ".join(f"[{n}]" for n in names)], lambda words: [{"source": n, "text": "t " + n} for n in names])
+assert got[2] == sorted(names), f"10. sources should be in alphabetical order. They were {got[2]}."
+gate = threading.Barrier(3, timeout=3)
+def together(words):
+    gate.wait()
+    return [A]
+got, _, _ = go([plan("x", "y", "z"), "x [a.txt]"], together)
+assert got[0] == "done", "11. The searches did not run side by side."
+asked.clear()
+m = ScriptedModel(replies=[plan("lamps", "sofas")])
+g = ns["build"](m, find, InMemorySaver())
+try:
+    g.invoke({"question": "q"}, S)
+except Exception:
+    pass
+else:
+    raise AssertionError("12. An error from the model should go upwards.")
+m.replies += ["x [a.txt]", plan("lamps", "sofas"), "x [a.txt]"]
+try:
+    out = g.invoke(None, S)
+except Exception as e:
+    raise AssertionError(f"13. After the error, invoke(None, settings) should continue where the graph stopped. It raised {type(e).__name__}: {e}")
+assert out.get("status") == "done" and sorted(asked) == ["lamps", "sofas"], f"13. After continuing, status should be 'done', and lamps and sofas should each be searched only once. status is {out.get('status')!r} and the searches were {asked}."
+'''
+hints = ["See the lessons on one worker for each item, on citing, and on checked JSON.", "The last paragraph of the task decides your steps: searching and writing the answer must be separate steps, so that finished searches are saved.", "Removing repeats happens twice: once for the search texts, and once for the pages. Dictionaries are handy for both."]
+[[recall]]
+q = "Why must searching and answering be separate steps?"
+a = "So that finished searches are saved and not repeated when the model fails."
+[[recall]]
+q = "Which failures should the user see as a status?"
+a = "Those that are expected, such as nothing found. Bugs and outages should go upwards."
+
+[real]
+cases = 6
+goal = 5
+hidden_cases = 4
+hidden_goal = 3
+task = """
+This is your own research helper, as it passed the project. Nothing is prepared for you here.
+
+The real model now plans the searches and writes the answers. Most of the six questions need two pages. One has no answer in any page, and must not end as `done`.
+
+Reach at least 5 of 6. If you are already there on the first run, look at each answer and decide whether you would send it to a customer.
+"""
+solution = '''
+import operator
+import re
+from typing import Annotated, TypedDict
+from pydantic import BaseModel, Field, ValidationError
+from langgraph.graph import StateGraph, START, END
+from langgraph.types import Send
+
+class Plan(BaseModel):
+    searches: list[str] = Field(min_length=1, max_length=4)
+
+class Research(TypedDict):
+    question: str
+    searches: list
+    pages: Annotated[list, operator.add]
+    status: str
+    answer: str
+    sources: list
+
+def build(model, search, saver):
+    """Plan, search side by side, answer, and check the sources."""
+
+    def end(status):
+        return {"status": status, "answer": "", "sources": []}
+
+    def plan_searches(state: Research):
+        messages = [("system", 'You search the pages of a shop: returns, delivery, repairs, opening days and hours. Reply only with JSON {"searches": ["..."]}, 1 to 4 texts. Make one search for each thing that is asked. Each is 1 to 3 words that the page itself would use, such as: shop closed.'), ("human", state["question"])]
+        for _ in range(3):
+            reply = model.invoke(messages)
+            try:
+                texts = Plan.model_validate_json(reply.content).searches
+            except ValidationError as error:
+                messages = messages + [reply, ("human", f"That did not fit: {error}")]
+                continue
+            unique = {t.strip().lower(): t.strip() for t in texts}
+            return {"searches": list(unique.values()), "status": "searching"}
+        return end("failed")
+
+    def spread(state: Research):
+        if state["status"] == "failed":
+            return END
+        return [Send("look", {"words": words}) for words in state["searches"]]
+
+    def look(package):
+        try:
+            return {"pages": search(package["words"])}
+        except Exception:
+            return {"pages": []}
+
+    def write(state: Research):
+        pages = {(p["source"], p["text"]): f"[{p['source']}] {p['text']}" for p in state["pages"]}
+        if not pages:
+            return end("not found")
+        known = {source for source, text in pages}
+        messages = [("system", "Answer every part of the question, only from these pages. After each fact, name its page in square brackets, like [a.txt]. If the pages do not answer it, say so and name no page.\n" + "\n".join(pages.values())), ("human", state["question"])]
+        for _ in range(2):
+            reply = model.invoke(messages)
+            cited = set(re.findall(r"\[(.+?)\]", reply.content))
+            if cited and cited <= known:
+                return {"status": "done", "answer": reply.content, "sources": sorted(cited)}
+            messages = messages + [reply, ("human", "Name only sources from the pages.")]
+        return end("unconfirmed")
+
+    plan = StateGraph(Research)
+    plan.add_node("plan_searches", plan_searches)
+    plan.add_node("look", look)
+    plan.add_node("write", write)
+    plan.add_edge(START, "plan_searches")
+    plan.add_conditional_edges("plan_searches", spread, ["look", END])
+    plan.add_edge("look", "write")
+    plan.add_edge("write", END)
+    return plan.compile(checkpointer=saver)
+'''
+score = '''
+from langgraph.checkpoint.memory import InMemorySaver
+PAGES = {"returns.txt": "A lamp can be returned within 7 days.", "sofa.txt": "A sofa cannot be returned.", "delivery.txt": "Delivery in Pune costs 40 rupees.", "hours.txt": "The shop is closed on Sunday.", "repair.txt": "Repairs cost 200 rupees and take 5 days."}
+def search(words):
+    return [{"source": s, "text": t} for s, t in PAGES.items() if any(w.strip("?.,") in t.lower() for w in words.lower().split() if len(w) > 3)]
+graph = ns["build"](model, search, InMemorySaver())
+def check(q, sources, right=None, about=None):
+    def good(got):
+        if not sources: return got["status"] != "done" or "No page says this, so it must not end as done."
+        if got["status"] != "done" or not set(sources) <= set(got["sources"]): return f"We needed done, with {' and '.join(sources)}."
+        return right(got["answer"])
+    case(q, lambda: graph.invoke({"question": q}, {"configurable": {"thread_id": q}}), good, lambda got: f"{got['status']} {got['sources']} {got['answer']}", about)
+NO = ("cannot", "isn't returnable", "don't accept", "do not accept", "can't", "can not", "not returnable", "non-returnable", "not be returned", "not possible", "not allowed", "not accept", "not accepted", "not eligible", "not a sofa", "not the sofa", "not sofas", "not for a sofa", "may not", "sofa is not", "sofas are not", "no returns", "no,", "no.", "sofa: no", "sofa no")
+CLOSED = ("closed", "not open", "aren't open", "no,", "no.")
+BOTH = ("both be returned", "sofa can be returned", "can return a sofa", "sofa can also be returned")
+check("On which day can I not visit you?", ["hours.txt"], says(("sunday", "sundays"), wrong=[f"{w} on {d}" for w in ("can visit us", "we are open", "is open") for d in ("sunday", "sundays")]))
+check("Can I return a lamp, and what about a sofa?", ["returns.txt", "sofa.txt"], says(("7", "seven"), NO, wrong=BOTH))
+check("What does delivery to Pune cost and are you open on Sunday?", ["delivery.txt", "hours.txt"], says("40", CLOSED, wrong=("yes", "we are open on sunday")))
+check("Is a repair faster than the time I have to return a lamp?", ["repair.txt", "returns.txt"], says(("5", "five"), ("7", "seven"), wrong=("no,", "no.", "not faster", "slower", "takes longer")))
+check("What must I pay for delivery in Pune plus one repair?", ["delivery.txt", "repair.txt"], says("240"))
+check("What colour is the car of the manager?", [])
+'''
+hidden = '''
+check("What does a repair cost, and how long does it take?", ["repair.txt"], says("200", ("5", "five")), "two facts from one page")
+check("Can I return a sofa, and on which day are you closed?", ["sofa.txt", "hours.txt"], says(NO, ("sunday", "sundays"), wrong=("yes", *BOTH)), "two things from two pages")
+check("How many days does a repair take, and what does delivery in Pune cost?", ["repair.txt", "delivery.txt"], says(("5", "five"), "40"), "two things from two pages")
+check("Which football team do you like most?", [], None, "a question that no page answers")
+'''
+why = "You have now measured your own system with a real model, on questions it had not seen. That is the work after this course too: collect the cases that fail, find out which part failed, change one thing, and measure again."

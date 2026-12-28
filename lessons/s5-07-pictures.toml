@@ -1,0 +1,191 @@
+id = "s5-07"
+stage = 5
+title = "Questions about a picture"
+needs = "model"
+models = ["qwen3-vl:4b"]
+terms = ["vision model", "base64", "content block"]
+problem = "Customers send photos of receipts. Someone types the numbers into the computer by hand, and sometimes types them wrong. A model can read the picture, but it can read it wrong too."
+explain = """
+Not every model can see. One that takes pictures as well as text is called a vision model. Here we use the small `qwen3-vl:4b`. The model qwen3:8b from the earlier lessons reads only text.
+
+Until now the content of a message was one text. It can also be a list of parts, and each part is called a content block. A block is a dictionary, and its type says what is inside: `{"type": "text", "text": "..."}` or `{"type": "image", "base64": "...", "mime_type": "image/png"}`. The mime_type says what kind of file it is. A photo from a phone is often `image/jpeg`.
+
+A picture file is made of bytes, which are plain numbers and not letters. Python shows bytes as `b'...'`, and writes a byte that is no ordinary letter as a code such as `\\x89`. A message travels as text, so the bytes must be written with letters first. base64 is a common way to do that. `base64.b64encode(data).decode("ascii")` makes the text. It hides nothing: anybody can turn it back into the picture. For a file on your computer, `Path("photo.jpg").read_bytes()` gives the bytes.
+
+A picture takes room in the context window, just as text does. And the model still remembers nothing between calls. If you ask again about the same picture, send the picture again.
+
+Ask for an answer in a fixed shape, and then check it against something that you know: a price list, or a sum that must fit. Pydantic checks only the shape. A model that reads 999 in place of 900 gives you a perfect whole number.
+
+Be patient with this model. It thinks in words before it answers, even with reasoning=False. You do not see these words, but you wait for them: in our runs it wrote between 280 and 1200 tokens for an answer of about 15. That took from 8 seconds to a minute.
+
+With Ollama, `ChatOllama(format=...)` takes a description of the shape. `Label.model_json_schema()` makes that description from a Pydantic class.
+"""
+picture = ["picture file: bytes", "base64: the same as text", "message: text block + image block", "answer in a fixed shape", "code compares it with what you know"]
+change = "Remove the second line of the picture, so that it says draw(\"LAMP 900\"). On our Mac the model then read 999, although the picture is clear and the shape of the answer is perfect. Only the price list noticed it. If your model reads it right, draw \"LAMP 990\" and see the last line change."
+[predict]
+question = "The model's first answer has a mistake. You make a new call with only this message: \"Look at the picture again.\" You do not send the picture or the first message. What can the model do?"
+options = ["It looks at the first picture again", "It cannot look, because this call has no picture"]
+answer = 1
+why = "Each call stands alone. What you do not send again is gone, and that is also true for a picture."
+[run]
+code = '''
+import base64
+from langchain_ollama import ChatOllama
+from pydantic import BaseModel
+from pictures import draw       # a helper of this course: it draws words as a PNG picture
+
+class Label(BaseModel):
+    item: str
+    price: int
+
+PRICES = {"lamp": 900, "cup": 120}
+
+data = draw("LAMP 900", "RUPEES")
+open("label.png", "wb").write(data)     # saved beside the program, so that this page can show it to you
+print("the picture has", len(data), "bytes and starts with", data[:8])
+letters = base64.b64encode(data).decode("ascii")
+print("as text it starts with", letters[:20])
+
+model = ChatOllama(model="qwen3-vl:4b", reasoning=False, temperature=0, num_ctx=4096, format=Label.model_json_schema())
+message = {"role": "user", "content": [
+    {"type": "text", "text": "What is on this label? Reply with item and price as JSON."},
+    {"type": "image", "base64": letters, "mime_type": "image/png"},
+]}
+reply = model.invoke([message])
+print("tokens read:", reply.usage_metadata["input_tokens"], "| tokens written:", reply.usage_metadata["output_tokens"])
+
+label = Label.model_validate_json(reply.content)      # is the shape right?
+print("the model read:", label)
+print("fits our price list:", PRICES.get(label.item.lower()) == label.price)     # is the content right?
+'''
+[break]
+code = '''
+from scripted import ScriptedModel
+
+# A real model does this too: it answers, although it has seen nothing.
+model = ScriptedModel(replies=["The total on the receipt is 450 rupees."])
+reply = model.invoke("What is the total in this picture? receipt.png")
+print(reply.content)
+
+sent = model.seen[0][0].content
+pictures = [block for block in sent if isinstance(block, dict) and block["type"] == "image"]
+print("pictures sent:", len(pictures))
+'''
+expect = "WrongResult"
+shows = "pictures sent: 0"
+why = "The name of a file is only text. Nobody opened the file, so the number in the answer is invented. Send the content of the file in an image block."
+[exercise]
+task = """
+Write `read_receipt(model, data, kind, tries=2)`, using the Receipt class given. data is the bytes of a picture. kind is its mime_type, such as `image/png` or `image/jpeg`.
+
+Call `model.invoke(...)` with a text block that asks for the prices and the total as JSON, and an image block `{"type": "image", "base64": ..., "mime_type": ...}`. The content of the reply should be JSON that fits Receipt.
+
+Accept the answer only if it fits the class, has at least one price, and the prices add up to the total. Then return the Receipt.
+
+Otherwise ask again. The new call must contain the picture again, and also the text of the bad reply, so that the model can see what it said. Put them in one message or in several, as you like.
+
+Call the model at most tries times. If no answer is good, return None.
+"""
+starter = '''
+import base64
+from pydantic import BaseModel, ValidationError
+
+class Receipt(BaseModel):
+    prices: list[int]
+    total: int
+
+def read_receipt(model, data, kind, tries=2):
+    reply = model.invoke("Read the receipt")
+    return Receipt.model_validate_json(reply.content)
+'''
+solution = '''
+import base64
+from pydantic import BaseModel, ValidationError
+
+class Receipt(BaseModel):
+    prices: list[int]
+    total: int
+
+def read_receipt(model, data, kind, tries=2):
+    """Read a receipt, and accept it only if the prices add up."""
+    picture = {"type": "image", "base64": base64.b64encode(data).decode("ascii"), "mime_type": kind}
+    question = "Read this receipt. Give all prices and the total as JSON."
+    for _ in range(tries):
+        reply = model.invoke([("human", [{"type": "text", "text": question}, picture])])
+        try:
+            receipt = Receipt.model_validate_json(reply.content)
+            if receipt.prices and sum(receipt.prices) == receipt.total:
+                return receipt
+            problem = "The prices do not add up to the total."
+        except ValidationError as error:
+            problem = f"This does not fit: {error}"
+        question = f"Read this receipt again. Give all prices and the total as JSON. You said: {reply.content}\n{problem}"
+    return None
+'''
+tests = '''
+import base64, json
+from scripted import ScriptedModel
+from pictures import draw
+read_receipt = ns["read_receipt"]
+def j(prices, total):
+    return json.dumps({"prices": prices, "total": total})
+def look(messages):
+    """The image blocks and all the text of one call."""
+    images, words = [], []
+    for m in messages:
+        for b in [m.content] if isinstance(m.content, str) else m.content:
+            if isinstance(b, dict) and b.get("type") == "image":
+                images.append((b.get("mime_type"), b.get("base64")))
+            else:
+                words.append(b if isinstance(b, str) else b.get("text", ""))
+    return images, "\n".join(words)
+def go(replies, data, kind="image/png", **more):
+    model = ScriptedModel(replies=replies)
+    try:
+        got = read_receipt(model, data, kind, **more)
+    except Exception as e:
+        raise AssertionError(f"With the replies {replies}, your function stopped with {type(e).__name__}. It should return a Receipt or None, and call the model at most tries times.")
+    calls = [look(m) for m in model.seen]
+    want = base64.b64encode(data).decode("ascii")
+    for number, (images, words) in enumerate(calls, 1):
+        assert images, f"Call {number} should contain the picture in an image block. It contains no image block."
+        for mime, letters in images:
+            assert letters == want, f"Call {number}: base64 should be the text made from data, starting {want[:12]!r}. It is {str(letters)[:30]!r}."
+            assert mime == kind, f"Call {number}: mime_type should be {kind!r}. It is {mime!r}."
+        assert words.strip(), f"Call {number} has a picture but no question."
+    return got, calls
+def same(got, prices, total, when):
+    assert got is not None and not isinstance(got, (dict, str)) and (got.prices, got.total) == (prices, total), f"{when}: expected a Receipt with prices {prices} and total {total}. Got {got!r}."
+one, two = draw("LAMP 900", "CUP 120", "TOTAL 1020"), draw("TEA 40", "TOTAL 40")
+got, calls = go([j([900, 120], 1020)], one)
+same(got, [900, 120], 1020, "A good first answer")
+got, calls = go([j([40], 40)], two, "image/jpeg")
+same(got, [40], 40, "A second picture, of another kind")
+got, calls = go([j([990, 120], 1020), j([900, 120], 1020)], one)
+same(got, [900, 120], 1020, "First answer 990 + 120 = 1020, second answer right")
+assert len(calls) == 2, f"The first answer does not add up, so ask a second time. The model was called {len(calls)} times."
+assert "990" in calls[1][1], "The second call should contain the text of the bad reply, so that the model can see what it said."
+got, calls = go(["Here is the receipt you wanted!", j([900, 120], 1020)], one)
+same(got, [900, 120], 1020, "First answer not JSON, second answer right")
+assert "Here is the receipt you wanted!" in calls[1][1], "After an answer that is not JSON, the second call should contain that answer too."
+got, calls = go([j([], 0), j([40], 40)], two)
+same(got, [40], 40, "First answer without any price, second answer right")
+got, calls = go([j([900], 1020), j([120], 1020), j([900, 120], 1020)], one)
+assert got is None, f"tries is 2 and both answers were wrong, so None is expected. Got {got!r}."
+assert len(calls) == 2, f"tries is 2, but the model was called {len(calls)} times."
+got, calls = go([j([900], 1020), j([120], 1020), j([900, 120], 1020)], one, tries=3)
+same(got, [900, 120], 1020, "With tries=3, the third answer is right")
+assert "[120]" in calls[2][1], "The third call should contain the second bad reply, because that is the newest one."
+got, calls = go([j([1], 2), j([2], 2)], two, tries=1)
+assert got is None and len(calls) == 1, f"With tries=1 and a bad answer, expected one call and None. Got {len(calls)} calls and {got!r}."
+'''
+hints = ["Make the image block once, before the loop. Then use it in every call.", "Use try and except ValidationError around model_validate_json. Inside try, also check that prices is not empty and that sum(receipt.prices) == receipt.total.", "Keep the question in a variable. At the end of each round, build a new question that contains reply.content and what was wrong. After the loop, return None."]
+[[recall]]
+q = "Why is a picture sent as base64?"
+a = "A picture is made of bytes, and a message travels as text. base64 writes the bytes with letters. It is no protection."
+[[recall]]
+q = "The receipt fits the Pydantic class and the prices add up. Is it certainly right?"
+a = "No. Two mistakes can cancel each other, or a line can be read wrong in both places. The check finds many mistakes, not all."
+[[recall]]
+q = "What must you send when you ask a second time about a picture?"
+a = "The picture again. The model remembers nothing from the call before."

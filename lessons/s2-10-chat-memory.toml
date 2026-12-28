@@ -1,0 +1,143 @@
+id = "s2-10"
+stage = 2
+title = "Remembering each customer"
+needs = "scripted"
+terms = ["checkpointer", "thread_id"]
+problem = "Two customers write at the same moment. Each needs their own conversation. If you mix them up, Ravi reads about Asha's order."
+explain = """
+You know that the model forgets and the program must send the whole conversation. A checkpointer does the storing for you. It saves the agent's messages after each step and loads them at the next call.
+
+`InMemorySaver()` keeps them in the computer's memory. They are lost when the program stops, so use it for learning and tests. Later you will use one that saves to a file.
+
+A thread_id says which conversation this is. You pass it in the settings: `{"configurable": {"thread_id": "asha"}}`. The same id continues a conversation, and a new id starts an empty one.
+
+Now you send only the new message. The saved ones are added for you.
+
+A thread_id is not a password. LangChain does not check who sends it. Anyone who can send "asha" gets Asha's conversation. So your program must first find out who is asking, for example with a login, and then choose the id itself. Never let the user choose it.
+"""
+picture = ["new message + thread_id", "load saved messages", "agent works", "save again"]
+change = "Use \"asha\" in the last call too. The model then receives five messages instead of one."
+[predict]
+question = "Ravi's first message uses a new thread_id. How many messages does the model receive?"
+options = ["1", "3, including Asha's"]
+answer = 0
+why = "Each thread_id has its own saved messages, and Ravi's is still empty."
+[run]
+code = '''
+from langchain.agents import create_agent
+from langgraph.checkpoint.memory import InMemorySaver
+from scripted import ScriptedModel
+
+model = ScriptedModel(replies=["Hello Asha", "You are Asha", "Hello"])
+agent = create_agent(model, checkpointer=InMemorySaver())
+
+def send(who, text):
+    settings = {"configurable": {"thread_id": who}}
+    result = agent.invoke({"messages": [("human", text)]}, settings)
+    received = len(model.seen[-1])
+    print(f"{who}: {result['messages'][-1].content} (the model received {received})")
+
+send("asha", "I am Asha")
+send("asha", "Who am I?")
+send("ravi", "Hi")
+'''
+[break]
+code = '''
+from langchain.agents import create_agent
+from scripted import ScriptedModel
+
+model = ScriptedModel(replies=["Hello Asha", "I do not know"])
+agent = create_agent(model)
+settings = {"configurable": {"thread_id": "asha"}}
+agent.invoke({"messages": [("human", "I am Asha")]}, settings)
+agent.invoke({"messages": [("human", "Who am I?")]}, settings)
+print("second call received", len(model.seen[1]), "message")
+'''
+expect = "WrongResult"
+shows = "second call received 1 message"
+why = "There is a thread_id but no checkpointer, so nothing was saved. LangChain does not warn you. You need both."
+[exercise]
+task = """
+Write a class Desk. `Desk(model)` holds one agent for all customers.
+
+`ask(customer, text)` returns the reply's words, and each customer has a separate conversation. `count(customer)` returns how many messages are saved for that customer, and 0 for someone new. Counting must not call the model.
+
+Customer names with different capital letters or outside spaces are the same person. An empty name raises a ValueError in both jobs.
+
+To read what is saved, use `agent.get_state(settings).values`. It is a dictionary, and it is empty when nothing is saved.
+"""
+starter = '''
+from langchain.agents import create_agent
+from langgraph.checkpoint.memory import InMemorySaver
+
+class Desk:
+    def __init__(self, model):
+        self.agent = create_agent(model)
+
+    def ask(self, customer, text):
+        result = self.agent.invoke({"messages": [("human", text)]})
+        return result["messages"][-1].content
+
+    def count(self, customer):
+        return 0
+'''
+solution = '''
+from langchain.agents import create_agent
+from langgraph.checkpoint.memory import InMemorySaver
+
+class Desk:
+    """One agent with a separate conversation for each customer."""
+
+    def __init__(self, model):
+        self.agent = create_agent(model, checkpointer=InMemorySaver())
+
+    def settings(self, customer):
+        name = customer.strip().lower()
+        if not name:
+            raise ValueError("customer cannot be empty")
+        return {"configurable": {"thread_id": name}}
+
+    def ask(self, customer, text):
+        result = self.agent.invoke({"messages": [("human", text)]}, self.settings(customer))
+        return result["messages"][-1].content
+
+    def count(self, customer):
+        saved = self.agent.get_state(self.settings(customer)).values
+        return len(saved.get("messages", []))
+'''
+tests = '''
+from scripted import ScriptedModel
+model = ScriptedModel(replies=["one", "two", "three", "four", "five"])
+desk = ns["Desk"](model)
+got = desk.count("Asha")
+assert got == 0, f"A new customer should have 0 messages, but count returned {got!r}."
+got = desk.ask("Asha", "first")
+assert got == "one", f"ask should return the reply's words, 'one'. It returned {got!r}."
+desk.ask("Asha", "second")
+got = [m.content for m in model.seen[1]]
+assert got == ["first", "one", "second"], f"Asha asked a second time. The model should receive ['first', 'one', 'second']. The model received {got}."
+desk.ask(" ASHA ", "third")
+got = [m.content for m in model.seen[2]]
+assert got == ["first", "one", "second", "two", "third"], f"Asha asked again, now with the name ' ASHA '. The model should receive ['first', 'one', 'second', 'two', 'third']. The model received {got}."
+desk.ask("Ravi", "mine")
+got = [m.content for m in model.seen[3]]
+assert got == ["mine"], f"Ravi's first call should contain only his message. The model received {got}."
+assert (desk.count("asha"), desk.count("Ravi")) == (6, 2), f"The counts for asha and Ravi should be 6 and 2. They are {desk.count('asha')} and {desk.count('Ravi')}."
+assert len(model.seen) == 4, "count called the model."
+for words, job in (('ask("  ", "x")', lambda: desk.ask("  ", "x")), ('count("")', lambda: desk.count(""))):
+    try:
+        job()
+    except ValueError:
+        continue
+    except Exception as e:
+        raise AssertionError(f"{words} should raise a ValueError, because the name is empty. It raised {type(e).__name__}.")
+    raise AssertionError(f"{words} should raise a ValueError, because the name is empty.")
+assert ns["Desk"](ScriptedModel(replies=[])).count("asha") == 0, "Two desks share their memory."
+'''
+hints = ["Both jobs need the same settings, so write one helper that makes them.", "The agent needs a checkpointer when it is created, and the settings go in as the second value of invoke.", "For count, take .values from get_state, then .get(\"messages\", []), then len."]
+[[recall]]
+q = "What two things does an agent need to remember a conversation?"
+a = "A checkpointer to save it, and a thread_id to say which one it is."
+[[recall]]
+q = "Is a thread_id a password?"
+a = "No. LangChain does not check who sends it. Your program must first find out who is asking, and then choose the id itself."

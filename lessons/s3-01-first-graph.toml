@@ -1,0 +1,141 @@
+id = "s3-01"
+stage = 3
+title = "Your first graph"
+needs = "nothing"
+terms = ["StateGraph", "node", "edge"]
+problem = "A shop receives a customer message. First someone tidies it up, then someone decides if it is urgent. If both jobs are in one big function, you cannot see which part went wrong. LangGraph splits the work into steps you can watch."
+explain = """
+Picture a form passed from desk to desk. Each desk reads it, fills in its own part, and passes it on.
+
+The form is the state: one dictionary shared by every step. Each desk is a node: an ordinary Python function that receives the state and returns only the parts it changed. An edge is the arrow that says which desk is next.
+
+`StateGraph(Form)` starts the plan. `START` and `END` mark where work enters and leaves. `compile()` checks the plan and makes it runnable. `invoke(...)` hands in a form and gives back the finished one.
+
+There is no AI here at all. LangGraph controls the order of work; a model is just something a node may use.
+"""
+picture = ["START", "tidy: cleans the text", "judge: sets urgent", "END"]
+change = "Change the message so it does not contain the word broken. Watch urgent change in the steps below the output."
+[predict]
+question = "The judge step returns only urgent. What happens to text?"
+options = ["It is deleted", "It stays as it was", "Python gives an error"]
+answer = 1
+why = "A node returns only its changes. LangGraph merges them into the state and leaves the rest alone."
+[run]
+code = '''
+from typing import TypedDict
+from langgraph.graph import StateGraph, START, END
+
+class Form(TypedDict):
+    text: str
+    urgent: bool
+
+def tidy(state: Form):
+    return {"text": state["text"].strip().lower()}
+
+def judge(state: Form):
+    return {"urgent": "broken" in state["text"]}
+
+plan = StateGraph(Form)
+plan.add_node("tidy", tidy)
+plan.add_node("judge", judge)
+plan.add_edge(START, "tidy")
+plan.add_edge("tidy", "judge")
+plan.add_edge("judge", END)
+graph = plan.compile()
+
+print(graph.invoke({"text": "  My kettle is BROKEN  "}))
+'''
+[break]
+code = '''
+from typing import TypedDict
+from langgraph.graph import StateGraph, START, END
+
+class Form(TypedDict):
+    text: str
+
+def tidy(state: Form):
+    return {"text": state["text"].strip()}
+
+plan = StateGraph(Form)
+plan.add_node("tidy", tidy)
+plan.add_edge(START, "tidi")
+graph = plan.compile()
+'''
+expect = "ValueError"
+why = "The arrow points to tidi, but the desk is called tidy. compile() checks the plan before any work starts, so you find out early."
+[exercise]
+task = "Add a third step called reply that runs after judge. It must set answer to 'We will call you today' when urgent is True, and 'We will email you' when it is not. Name the compiled graph graph."
+starter = '''
+from typing import TypedDict
+from langgraph.graph import StateGraph, START, END
+
+class Form(TypedDict):
+    text: str
+    urgent: bool
+    answer: str
+
+def tidy(state: Form):
+    return {"text": state["text"].strip().lower()}
+
+def judge(state: Form):
+    return {"urgent": "broken" in state["text"]}
+
+# write the reply function here
+
+plan = StateGraph(Form)
+plan.add_node("tidy", tidy)
+plan.add_node("judge", judge)
+plan.add_edge(START, "tidy")
+plan.add_edge("tidy", "judge")
+plan.add_edge("judge", END)   # this arrow must change
+graph = plan.compile()
+'''
+solution = '''
+from typing import TypedDict
+from langgraph.graph import StateGraph, START, END
+
+class Form(TypedDict):
+    text: str
+    urgent: bool
+    answer: str
+
+def tidy(state: Form):
+    return {"text": state["text"].strip().lower()}
+
+def judge(state: Form):
+    return {"urgent": "broken" in state["text"]}
+
+def reply(state: Form):
+    if state["urgent"]:
+        return {"answer": "We will call you today"}
+    return {"answer": "We will email you"}
+
+plan = StateGraph(Form)
+plan.add_node("tidy", tidy)
+plan.add_node("judge", judge)
+plan.add_node("reply", reply)
+plan.add_edge(START, "tidy")
+plan.add_edge("tidy", "judge")
+plan.add_edge("judge", "reply")
+plan.add_edge("reply", END)
+graph = plan.compile()
+'''
+tests = '''
+graph = ns.get("graph")
+assert graph is not None, "There is no compiled graph called graph."
+assert "reply" in graph.get_graph().nodes, "The graph has no step called reply yet."
+urgent = graph.invoke({"text": " BROKEN lamp "})
+assert urgent.get("answer") == "We will call you today", f"For an urgent message, answer was {urgent.get('answer')!r}."
+calm = graph.invoke({"text": "thank you"})
+assert calm.get("answer") == "We will email you", f"For a calm message, answer was {calm.get('answer')!r}."
+arrows = {(e.source, e.target) for e in graph.get_graph().edges}  # the drawing hides an arrow to END beside another one, builder.edges does not
+assert ("judge", "reply") in arrows, "judge should lead to reply."
+assert ("judge", "__end__") not in arrows | graph.builder.edges, "judge still has an arrow straight to END."
+'''
+hints = ["You need three things: a function, a line that adds it, and changed arrows.", "reply reads state['urgent'] and returns a dictionary with one label, answer.", "The arrows end with judge to reply, then reply to END."]
+[[recall]]
+q = "What should a node return?"
+a = "Only the parts of the state it changed."
+[[recall]]
+q = "What does compile() do?"
+a = "It checks the plan for mistakes, such as arrows to missing steps, and makes it runnable."

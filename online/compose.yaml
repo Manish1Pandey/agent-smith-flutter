@@ -1,0 +1,40 @@
+# The app and its database on this computer.  Start: docker compose up --build --detach   Stop: docker compose down
+name: agent-online
+
+services:
+  app:
+    build: .
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://agent:${DB_PASSWORD:?Run python make_env.py first}@db:5432/agent
+    ports:
+      - "127.0.0.1:8000:8000"   # only this computer can reach it
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
+    restart: unless-stopped
+    mem_limit: 512m             # as small as the small servers you can rent
+
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: agent
+      POSTGRES_DB: agent
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Run python make_env.py first}
+    volumes:
+      - kept:/var/lib/postgresql/data   # this place survives when the container is replaced
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U agent -d agent"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    restart: unless-stopped
+
+volumes:
+  kept:

@@ -1,0 +1,2994 @@
+# Videos by other people, chosen by title, description and chapters. Nobody watched them to the end. Check them with: uv run python -m tools.video_check
+checked = "December 2026"
+
+[[lesson.s0-01]]
+id = "LKFrQXaoSMQ"
+title = "Python variables for beginners ❎"
+channel = "Bro Code"
+seconds = 810
+uploaded = "2022-10-03"
+language = "English"
+start = 0
+why = "A well-known teacher shows what a variable is and which kinds of value it can hold."
+warning = "Watch the first 1:15, then 4:04 to 5:51 for whole numbers. The part between them joins text and uses f-strings, which come in the next lesson. True/False values, at 8:45, come later too."
+
+[[lesson.s0-01]]
+id = "ahEzdQe45Bk"
+title = "Lec-4: Variables in Python 🐍 with Execution | Python Programming"
+channel = "Gate Smashers"
+seconds = 433
+uploaded = "2023-09-15"
+language = "Hindi"
+start = 0
+why = "A short Hindi explanation of variables and the rules for naming them, then run on screen."
+warning = ""
+
+[[lesson.s0-02]]
+id = "k9TUPpGqYTo"
+title = "Python Tutorial for Beginners 2: Strings - Working with Textual Data"
+channel = "Corey Schafer"
+seconds = 1271
+uploaded = "2017-05-17"
+language = "English"
+start = 487
+why = "A trusted teacher goes further into text actions and shows how f-strings compare with older ways of filling gaps."
+warning = "Its outline does not name strip. It also shows an older way of filling gaps in text before it reaches f-strings."
+
+[[lesson.s0-02]]
+id = "9qqIn9OnPTg"
+title = "Lec-19: Python String Built-in Functions | Python 🐍 for Beginners"
+channel = "Gate Smashers"
+seconds = 861
+uploaded = "2022-08-26"
+language = "Hindi"
+start = 0
+why = "A Hindi walk through the common actions you can ask text to do, with examples."
+warning = "Its outline does not mention f-strings or strip."
+
+[[lesson.s0-03]]
+id = "DZwmZ8Usvnk"
+title = "Python Tutorial for Beginners 6: Conditionals and Booleans - If, Else, and Elif Statements"
+channel = "Corey Schafer"
+seconds = 988
+uploaded = "2017-05-17"
+language = "English"
+start = 0
+why = "It shows if, the comparison signs, else and elif one after another, with code for each."
+warning = "You can stop at 6:11. Joining questions with and/or comes in a later lesson, and the parts on object identity and false values go beyond this course stage."
+
+[[lesson.s0-03]]
+id = "9xiFcK3MRYA"
+title = "Lec-24: If else, elif in Python 🐍 | Nested If | Python for Beginners"
+channel = "Gate Smashers"
+seconds = 566
+uploaded = "2023-01-23"
+language = "Hindi"
+start = 0
+why = "A Hindi explanation of if, elif and else, with the code run on screen."
+warning = "The last part, from 6:46, puts an if inside another if. That is not in the lesson."
+
+[[lesson.s0-04]]
+id = "W8KRzm-HUcc"
+title = "Python Tutorial for Beginners 4: Lists, Tuples, and Sets"
+channel = "Corey Schafer"
+seconds = 1744
+uploaded = "2017-05-17"
+language = "English"
+start = 0
+why = "It makes a list, reads values from it and changes it, with every step typed out."
+warning = "Watch the first 9 minutes for this lesson. Tuples and sets, from about 20 minutes, are not used here."
+
+[[lesson.s0-04]]
+id = "KAXvMbD1Zac"
+title = "Python Lists: Indexing & Slicing"
+channel = "Real Python"
+seconds = 416
+uploaded = "2019-08-29"
+language = "English"
+start = 0
+why = "It practises the hardest part of this lesson: positions, counting from the end, and taking a slice such as the last two."
+warning = "You can stop at 3:59. The later parts, on slicing text, steps and reversing, are extra. Its outline does not mention adding to a list with append."
+
+[[lesson.s0-04]]
+id = "Icw4cLTtKh4"
+title = "Lec-20: Python Lists & Accessing from List with examples | Python for Beginners"
+channel = "Gate Smashers"
+seconds = 665
+uploaded = "2022-08-17"
+language = "Hindi"
+start = 0
+why = "A Hindi explanation of why we use lists and how to read a value by its position."
+warning = "Its outline does not mention append or taking the last two values."
+
+[[lesson.s0-05]]
+id = "daefaLgNkw0"
+title = "Python Tutorial for Beginners 5: Dictionaries - Working with Key-Value Pairs"
+channel = "Corey Schafer"
+seconds = 599
+uploaded = "2017-05-17"
+language = "English"
+start = 0
+why = "In ten minutes it shows how to read a value by its label, deal with a missing label, and add or change one."
+warning = "The outline does not show the ** way of copying a dictionary. The last part uses loops, which are the next lesson."
+
+[[lesson.s0-05]]
+id = "rpsYzPv1HiQ"
+title = "Python Dictionaries (Visually Explained) | #Python Course 37"
+channel = "Data with Baraa"
+seconds = 1643
+uploaded = "2025-12-12"
+language = "English"
+start = 0
+why = "It uses pictures to show how labels and values work, then gives a challenge and real uses."
+warning = "It is number 37 in a longer course, so it may use ideas you have not met yet."
+
+[[lesson.s0-05]]
+id = "brnsFCa7npc"
+title = "Lec-23: Dictionary in Python 🐍 with Exs | Why accessing from Dictionary is fast | Python 4 Beginners"
+channel = "Gate Smashers"
+seconds = 440
+uploaded = "2022-12-09"
+language = "Hindi"
+start = 0
+why = "A short Hindi explanation of what a dictionary is and why finding a value by its label is fast."
+warning = "Its outline does not mention get or copying a dictionary."
+
+[[lesson.s0-06]]
+id = "6iF8Xb7Z3wQ"
+title = "Python Tutorial for Beginners 7: Loops and Iterations - For/While Loops"
+channel = "Corey Schafer"
+seconds = 614
+uploaded = "2017-05-17"
+language = "English"
+start = 0
+why = "It covers for, break, range and while, and shows what happens when a loop never ends."
+warning = "The part about a loop inside a loop (3:46 to 5:06) is not in the lesson."
+
+[[lesson.s0-06]]
+id = "_Li18QM_9U4"
+title = "Lec-25: For Loop vs While Loop🔁 in Python | Various Loops in Python 🐍 | Python for Beginners"
+channel = "Gate Smashers"
+seconds = 524
+uploaded = "2023-02-28"
+language = "Hindi"
+start = 0
+why = "A Hindi comparison of the two kinds of loop, with an example of each."
+warning = "Its outline does not mention break."
+
+[[lesson.s0-07]]
+id = "9Os0o3wzS_I"
+title = "Python Tutorial for Beginners 8: Functions"
+channel = "Corey Schafer"
+seconds = 1307
+uploaded = "2017-05-17"
+language = "English"
+start = 0
+why = "It starts from the same problem as the lesson, repeated code, and shows how a function takes something in and returns an answer."
+warning = "You can stop at 10:17. The args and kwargs part is more advanced than this lesson."
+
+[[lesson.s0-07]]
+id = "19PXDJCU3oc"
+title = "print vs return in Python | What is the Difference?| Python Tutorials for Beginners #lec76"
+channel = "Jenny's Lectures CS IT"
+seconds = 650
+uploaded = "2023-07-03"
+language = "English"
+start = 0
+why = "It clears up the most common confusion in this lesson: showing a value is not the same as handing it back."
+warning = ""
+
+[[lesson.s0-07]]
+id = "jpqi_HRdpGA"
+title = "Lec-42: Function in Python | How Function works | Python for beginners"
+channel = "Gate Smashers"
+seconds = 494
+uploaded = "2023-04-08"
+language = "Hindi"
+start = 0
+why = "A Hindi explanation of what a function is and why we use one, with two examples."
+warning = "Its outline does not say whether it compares return with print."
+
+[[lesson.s0-08]]
+id = "NIWwJbo-9_8"
+title = "Python Tutorial: Using Try/Except Blocks for Error Handling"
+channel = "Corey Schafer"
+seconds = 634
+uploaded = "2015-11-13"
+language = "English"
+start = 0
+why = "It shows how to catch only the problem you expect, and how to raise one yourself."
+warning = "It is from 2015, so the screen may look different. The else and finally parts are extra."
+
+[[lesson.s0-08]]
+id = "s7mca5A3uoI"
+title = "Python Exception Handling Complete Tutorial in Hindi | try, except, else, finally, raise"
+channel = "Datascience ki Baatein"
+seconds = 2922
+uploaded = "2026-06-25"
+language = "Hindi"
+start = 129
+why = "A full Hindi lesson with a separate part on ValueError and another on raising an error yourself."
+warning = "It is 48 minutes long. For this lesson, watch the start, ValueError at 11:56 and raise at 41:28. It also shows how to catch every error at once, which this lesson tells you to avoid."
+
+[[lesson.s0-09]]
+id = "9N6a-VLBa2I"
+title = "Python Tutorial: Working with JSON Data using the json Module"
+channel = "Corey Schafer"
+seconds = 1233
+uploaded = "2017-11-20"
+language = "English"
+start = 0
+why = "It turns JSON text into Python values and back, and then does the same with files."
+warning = "Its outline does not mention Path, so it may save files in a different way from the lesson. The last part, from 11:52, uses live data from the internet and can be skipped."
+
+[[lesson.s0-09]]
+id = "yxa-DJuuTBI"
+title = "Python Tutorial: Pathlib - The Modern Way to Handle File Paths"
+channel = "Corey Schafer"
+seconds = 2091
+uploaded = "2024-09-23"
+language = "English"
+start = 215
+why = "It explains the Path tool that this lesson uses to find, open and check files."
+warning = "You need only three parts: 3:35 to 7:07 for the basics, 8:10 to 10:49 for checking that a file exists, and 22:23 to 24:31 for opening files. Its outline does not mention JSON, and the video has a sponsor."
+
+[[lesson.s0-09]]
+id = "XIiwgc2uhhk"
+title = "Lec-43: File Handling in Python | Python for Beginners"
+channel = "Gate Smashers"
+seconds = 632
+uploaded = "2023-04-15"
+language = "Hindi"
+start = 0
+why = "A Hindi introduction to why programs save to files and how reading and writing work."
+warning = "It teaches opening a file with modes, not the Path way used in the lesson, and its outline does not mention JSON."
+
+[[lesson.s0-10]]
+id = "ZDa-Z5JzLYM"
+title = "Python OOP Tutorial 1: Classes and Instances"
+channel = "Corey Schafer"
+seconds = 924
+uploaded = "2016-06-20"
+language = "English"
+start = 0
+why = "It first builds a class the hard way, so you see why __init__ and self exist."
+warning = ""
+
+[[lesson.s0-10]]
+id = "rLyYb7BFgQI"
+title = "Learn Python OOP in under 20 Minutes"
+channel = "Indently"
+seconds = 1111
+uploaded = "2024-08-30"
+language = "English"
+start = 56
+why = "A second explanation of classes, self and methods that goes one step further at the end."
+warning = "You can stop at 11:26. The dunder methods part is beyond this lesson."
+
+[[lesson.s0-10]]
+id = "DBWde9iWBLw"
+title = "Lec-56: Classes & Objects in Python 🐍 | Object Oriented Programming in Python 🐍"
+channel = "Gate Smashers"
+seconds = 548
+uploaded = "2023-10-07"
+language = "Hindi"
+start = 0
+why = "A Hindi explanation of a class as a plan, and of making a real object from it."
+warning = "Its outline does not name __init__ or self."
+
+[[lesson.s0-11]]
+id = "fM4O9bModsE"
+title = "Python Tutorial: Type Hinting vs Type Checking vs Data Validation - What’s the Difference?"
+channel = "Corey Schafer"
+seconds = 1096
+uploaded = "2025-05-29"
+language = "English"
+start = 0
+why = "It answers the main question of this lesson: what a hint only describes, and what Pydantic really checks."
+warning = "You can skip 4:00 to 8:00. That part is about mypy, a separate checking tool that the lesson does not use. The outline does not mention TypedDict."
+
+[[lesson.s0-11]]
+id = "XSkBFFOtQro"
+title = "\"TypedDict\" In Python Is Actually AWESOME!"
+channel = "Indently"
+seconds = 452
+uploaded = "2023-07-03"
+language = "English"
+start = 28
+why = "It shows how to describe the labels of a dictionary with TypedDict, which LangGraph uses later."
+warning = "Only the first two minutes are needed. A later part, at 6:36, is about something marked as deprecated in Python 3.11."
+
+[[lesson.s0-11]]
+id = "LMwerwBuHL4"
+title = "Ep6# Type Hints, Pydantic & Structured Output | Python for AI Agent Engineers (2026)"
+channel = "NitMonk"
+seconds = 928
+uploaded = "2026-08-07"
+language = "Hindi"
+start = 135
+why = "A Hindi lesson that goes from type hints to Pydantic and then shows why AI programs need both."
+warning = "Its description invites viewers to a WhatsApp group, which you do not need. The outline does not mention TypedDict. The last part, from 14:28, is about answers from AI models, which come in a later stage."
+
+[[lesson.s0-12]]
+id = "K56nNuBEd0c"
+title = "AsyncIO, await, and async - Concurrency in Python"
+channel = "Socratica"
+seconds = 552
+uploaded = "2023-11-06"
+language = "English"
+start = 0
+why = "In nine minutes it writes a slow version first, then the async version, and compares the results."
+warning = "The outline does not name gather. It uses the word coroutine for what the lesson calls a job that can pause."
+
+[[lesson.s0-12]]
+id = "oAkLSJNr5zY"
+title = "Python Tutorial: AsyncIO - Complete Guide to Asynchronous Programming with Animations"
+channel = "Corey Schafer"
+seconds = 6161
+uploaded = "2025-08-20"
+language = "English"
+start = 0
+why = "Moving pictures show what waits and what runs at each moment, and it has a full part on gather."
+warning = "It is 1 hour 42 minutes long and goes deep. For this lesson, watch the first 9 minutes and then jump to gather at 55:10."
+
+[[lesson.s0-13]]
+id = "HTD86h69PtE"
+title = "Learn Python • #12 Final Project • Build an Expense Tracking App!"
+channel = "pixegami"
+seconds = 3599
+uploaded = "2023-04-07"
+language = "English"
+start = 175
+why = "You watch a similar expense program grow in small steps, from the plan to saving and adding up, without seeing the answer to your own project."
+warning = "It differs from your project: it saves to a spreadsheet file instead of JSON, groups by category instead of person, and asks the user to type each expense."
+
+[[lesson.s1-01]]
+id = "PaCmpygFfXo"
+title = "The spelled-out intro to language modeling: building makemore"
+channel = "Andrej Karpathy"
+seconds = 7065
+uploaded = "2022-09-07"
+language = "English"
+start = 384
+why = "A well-known researcher counts pairs in a Python dictionary, just as you did, and then shows how the idea grows towards real models."
+warning = "Watch from 6:24 to 12:45. It predicts the next letter of a name, not the next word. After 12:45 it uses PyTorch and becomes much harder, so stopping there is fine."
+
+[[lesson.s1-01]]
+id = "_kuthWjN2DI"
+title = "Language Modeling in N-Gram NLP | Complete Explanation"
+channel = "Gate Smashers"
+seconds = 521
+uploaded = "2026-09-20"
+language = "Hindi"
+start = 0
+why = "It explains in Hindi the idea of predicting a word from the words before it."
+warning = "Expect theory for exams, perhaps with formulas, and not necessarily Python code."
+
+[[lesson.s1-02]]
+id = "pL2GVrcKD30"
+title = "Run AI Models Locally With Ollama and Python"
+channel = "Real Python"
+seconds = 551
+uploaded = "2026-09-03"
+language = "English"
+start = 94
+why = "It shows the step before this lesson: installing Ollama, downloading a model and sending it a first message from Python."
+warning = "It uses Ollama's own Python library and chat(), not ChatOllama and invoke(), and a different model (llama3.2). It is one part of a longer course on the Real Python site."
+
+[[lesson.s1-03]]
+id = "tQS-9E8-uCA"
+title = "LLM Messages & Roles Explained: Why AI Forgets Your Chat"
+channel = "AI System Design Master"
+seconds = 2365
+uploaded = "2026-11-03"
+language = "English"
+start = 0
+why = "It compares a follow-up question with and without the earlier messages, so you can see that the list you send is the only memory."
+warning = "The roles are called user and assistant here. The course calls the same roles human and ai. The code calls a chat API directly, not through LangChain. You can stop at 33:59, where it moves on to token use and billing."
+
+[[lesson.s1-03]]
+id = "3TGqlQxpuU0"
+title = "Prompts in LangChain | Generative AI using LangChain | Video 4 | CampusX"
+channel = "CampusX"
+seconds = 4713
+uploaded = "2025-02-27"
+language = "Hindi"
+start = 2209
+why = "The Messages chapter explains the system, human and AI messages in Hindi with LangChain."
+warning = "Recorded before LangChain version 1. The message roles are unchanged, but install steps and some imports may differ from the course. Stop at 56:31, because the rest belongs to Stage 2."
+
+[[lesson.s1-04]]
+id = "-QVoIxEpFkM"
+title = "What is a Context Window? Unlocking LLM Secrets"
+channel = "IBM Technology"
+seconds = 690
+uploaded = "2025-01-21"
+language = "English"
+start = 0
+why = "It explains with drawings what a token is, what fills the context window and why very long chats cause trouble."
+warning = "Its chapters show explanation only, with no chapter on trimming a chat in code."
+
+[[lesson.s1-04]]
+id = "kNts-PEtQNc"
+title = "Tokens & Context Window explained simply in Hindi | LLM Basics"
+channel = "Logic by Tewatia (Hindi)"
+seconds = 870
+uploaded = "2026-01-21"
+language = "Hindi"
+start = 34
+why = "It explains in Hindi what tokens and the context window are, and how they affect the price."
+warning = "Its chapters cover the ideas only, not how to trim a chat in code."
+
+[[lesson.s1-05]]
+id = "jnikMver_CE"
+title = "What is Temperature in LLM"
+channel = "Under The Hood"
+seconds = 585
+uploaded = "2025-04-28"
+language = "English"
+start = 55
+why = "It goes from always taking the top word to changing the chances with temperature, in the same order as the lesson."
+warning = "Top-K and Top-P, from 4:45, are extra settings that this lesson does not use."
+
+[[lesson.s1-05]]
+id = "wjZofJX0v4M"
+title = "Transformers, the tech behind LLMs | Deep Learning Chapter 5"
+channel = "3Blue1Brown"
+seconds = 1634
+uploaded = "2024-04-01"
+language = "English"
+start = 1342
+why = "One chapter shows with animation how scores become chances that add up to 1, and what temperature does to them."
+warning = "Watch only from 22:22 to 26:03 for this lesson. The rest is about how a transformer works inside and is harder. \"Softmax\" is the name for turning scores into chances."
+
+[[lesson.s1-05]]
+id = "LxbjqqCLi14"
+title = "[EP 04] LLM Sampling: Temperature, Top-k, Top-p Explained (Hindi) | AI Engineering"
+channel = "DevMonk | System Design & AI"
+seconds = 624
+uploaded = "2026-12-03"
+language = "Hindi"
+start = 0
+why = "It starts from the lesson's own question, one prompt with three answers, and explains in Hindi how scores, chances and temperature cause it."
+warning = "From 5:24 it covers top-k, top-p and stopping, which this lesson does not use."
+
+[[lesson.s1-06]]
+id = "xaEgbDa1KSI"
+title = "Hallucination - Simply Explained"
+channel = "codebasics"
+seconds = 511
+uploaded = "2024-11-22"
+language = "English"
+start = 0
+why = "It shows confident wrong answers, explains why models give them, and ends with remedies such as using your own knowledge source."
+warning = "Its chapters show explanation, not the lesson's code. The description also advertises the author's paid courses."
+
+[[lesson.s1-06]]
+id = "Y3K9F__Q8f4"
+title = "Hallucination - Simply Explained"
+channel = "codebasics Hindi"
+seconds = 573
+uploaded = "2024-12-24"
+language = "Hindi"
+start = 0
+why = "The same topic from the same teacher's Hindi channel: what a hallucination is, why it happens and what helps."
+warning = "The description promises an explanation, not code, and does not say which remedies it covers. It also advertises the author's paid courses."
+
+[[lesson.s1-07]]
+id = "KCJwvMFLjgA"
+title = "How to Get Structured Outputs with Ollama [Pydantic Models]"
+channel = "The How-To Guy"
+seconds = 1033
+uploaded = "2024-12-10"
+language = "English"
+start = 108
+why = "It describes the answer with a Pydantic class, asks a local model for that shape and reads the reply back in Python."
+warning = "It uses Ollama's own library and its built-in way to force the shape, while the lesson asks for JSON and checks it by hand. No chapter covers asking again after a bad answer. It is from 2024, so versions will differ."
+
+[[lesson.s1-07]]
+id = "y5EmRr1O1h4"
+title = "Structured Output in LangChain | Generative AI using LangChain | Video 5 | CampusX"
+channel = "CampusX"
+seconds = 4092
+uploaded = "2025-03-03"
+language = "Hindi"
+start = 2167
+why = "It explains in Hindi how a Pydantic class gives the model's answer a fixed shape. The first 12 minutes explain why programs need this."
+warning = "Recorded before LangChain version 1, so installs and some imports may differ. It uses LangChain's with_structured_output, which comes in the next stage. It asks for the shape and reads the answer for you, but no chapter shows asking again after a bad answer, which this lesson does by hand."
+
+[[lesson.s1-08]]
+id = "__DATHvlGEY"
+title = "LangChain Tutorial for Beginners: Structured Output with Pydantic"
+channel = "Laxmi Kant | KGP Talkie"
+seconds = 2108
+uploaded = "2026-08-31"
+language = "English"
+start = 1270
+why = "It sends support tickets to fixed categories and shows what goes wrong when a message fits none of them."
+warning = "Watch from 21:10 to 26:15. If Literal is still unclear, 6:47 to 8:25 explains it. It uses LangChain's with_structured_output, which comes in the next stage, and an online model that needs a key (OpenRouter), not the course's stand-in model. No chapter covers failed calls or asking again. The description starts with adverts for paid courses."
+
+[[lesson.s2-01]]
+id = "zHWlcBj9JXc"
+title = "LangChain Chat Models Tutorial: Use Any LLM in 1 Line (#4)"
+channel = "ChainCraft AI"
+seconds = 389
+uploaded = "2026-11-19"
+language = "English"
+start = 48
+why = "It shows the same code talking to OpenAI, Anthropic, Google and Ollama by changing one line, and it also touches batch."
+warning = "Ollama and batch are shown only briefly, from 3:51 to 4:17. The other providers need a key. You do not need one, because this course uses a model on your own computer."
+
+[[lesson.s2-01]]
+id = "aSTl7v2I9cA"
+title = "LangChain Chat Models Explained: Providers, Parameters, Local Models | E03"
+channel = "abhans"
+seconds = 2089
+uploaded = "2026-12-16"
+language = "English"
+start = 120
+why = "It goes slowly through ChatOllama and init_chat_model side by side, using a model on your own computer as this course does."
+warning = "You can stop at 10:15. The later parts, on settings and on reaching the same model through two programs, go beyond this lesson. No chapter is about batch."
+
+[[lesson.s2-01]]
+id = "2Xe92ZZJMeE"
+title = "LangChain Multiple LLM Providers: Build Automatic Fallback in Python"
+channel = "Build With Sumit AI Studio"
+seconds = 778
+uploaded = "2026-12-13"
+language = "Hindi"
+start = 0
+why = "It solves this lesson's problem in practice: one company fails and the program moves to another model."
+warning = "It uses LangChain's ready-made with_fallbacks(). In the exercise you write that loop yourself. It uses online models that need keys."
+
+[[lesson.s2-02]]
+id = "OGbP_RV38uo"
+title = "LangChain Tutorial for Beginners: Prompt Templates and Placeholders"
+channel = "Laxmi Kant | KGP Talkie"
+seconds = 2340
+uploaded = "2026-08-20"
+language = "English"
+start = 75
+why = "It builds a template step by step, adds the chat history, and shows the curly bracket problem with JSON and its fix."
+warning = "The | sign has no chapter here; the second video covers it. The video uses an online model that needs a free key."
+
+[[lesson.s2-02]]
+id = "h9J0vN1d9qk"
+title = "LangChain Tutorial for Beginners: LCEL Chains and Pipe Operator"
+channel = "Laxmi Kant | KGP Talkie"
+seconds = 2899
+uploaded = "2026-08-29"
+language = "English"
+start = 1011
+why = "It explains the | sign by first doing the two steps separately and then joining them."
+warning = "You can stop at 20:28. After that it goes further than this lesson, with output parsers and longer chains. It uses an online model that needs a key."
+
+[[lesson.s2-02]]
+id = "slRb3GuCz2I"
+title = "ChatPromptTemplate & MessagesPlaceholder in LangChain Explained with Example Conversation History"
+channel = "Mithilesh yadav"
+seconds = 2750
+uploaded = "2026-07-29"
+language = "Hindi"
+start = 0
+why = "It explains in Hindi how a template keeps a place for a whole conversation, with an example chat."
+warning = "It has no chapters, and the description does not mention double brackets or the | sign."
+
+[[lesson.s2-03]]
+id = "wj4OMv8K1_A"
+title = "LangChain Tutorial for Beginners: Tools and Tool Calling Explained"
+channel = "Laxmi Kant | KGP Talkie"
+seconds = 3176
+uploaded = "2026-09-05"
+language = "English"
+start = 327
+why = "It shows what @tool builds from your function, and why the docstring decides whether the model picks the right tool."
+warning = "From 29:25 it moves on to bind_tools and ToolMessage, which belong to the next lesson. It uses online services that need keys."
+
+[[lesson.s2-03]]
+id = "etnLX7m2MiA"
+title = "Tools in LangChain | Generative AI using LangChain | Video 16 | CampusX"
+channel = "CampusX"
+seconds = 2716
+uploaded = "2025-04-24"
+language = "Hindi"
+start = 185
+why = "A well-known Hindi teacher explains what a tool is and writes custom ones."
+warning = "Watch 3:05 to 11:53, then go to 20:56 for making your own tools. It was made before LangChain version 1. The idea of a tool is unchanged, but its imports and packages may differ from the lesson."
+
+[[lesson.s2-04]]
+id = "bMK1U3uxNZ0"
+title = "AI Agents From Scratch: The Loop in 38 Lines of Python (No Framework)"
+channel = "StackTale"
+seconds = 603
+uploaded = "2026-10-20"
+language = "English"
+start = 124
+why = "It builds the whole agent loop in plain Python, including the step limit that stops a confused model."
+warning = "It uses OpenAI's model (gpt-4o-mini) and no LangChain, so you will not see bind_tools or ToolMessage. The loop is the same idea."
+
+[[lesson.s2-04]]
+id = "FNdIEpU_h1I"
+title = "Build Your First LangChain Agent: Tools, Messages & the Agent Loop (Hands-On)"
+channel = "Manifold AI Learning"
+seconds = 4682
+uploaded = "2026-12-03"
+language = "English"
+start = 2471
+why = "It does the same work with LangChain's own names: tool_calls, matching ids, bind_tools and ToolMessage."
+warning = "It goes round by hand once; the chapters do not show a repeating loop with a step limit. The description also advertises paid courses."
+
+[[lesson.s2-04]]
+id = "EzYaFF7ahKw"
+title = "Tool Calling in LangChain | Generative AI using LangChain | Video 17 | CampusX"
+channel = "CampusX"
+seconds = 3526
+uploaded = "2025-04-26"
+language = "Hindi"
+start = 318
+why = "It explains in Hindi each step between the model asking for a tool and getting the result, then asks if this is really an agent."
+warning = "It was made before LangChain version 1, so some imports may differ. The steps are the same."
+
+[[lesson.s2-05]]
+id = "O0Cj4nef21Q"
+title = "LangChain Tutorial for Beginners: Build an AI Agent with Memory"
+channel = "Laxmi Kant | KGP Talkie"
+seconds = 3171
+uploaded = "2026-09-08"
+language = "English"
+start = 1152
+why = "It replaces the hand-made loop with create_agent and then reads every message, so you see that nothing is hidden."
+warning = "You can stop at 29:52. The parts after that, on streaming, limits and memory, belong to later lessons. It uses online services that need keys."
+
+[[lesson.s2-05]]
+id = "ew_irWjv6ek"
+title = "AI Agents From Scratch #07 | LangChain create_agent() Explained 🔥 | How AI Agents Actually Work"
+channel = "PHP Hindi"
+seconds = 1128
+uploaded = "2026-10-08"
+language = "Hindi"
+start = 0
+why = "It opens up create_agent in Hindi and compares it with an agent built by hand, just as this lesson does."
+warning = "It has no chapters."
+
+[[lesson.s2-06]]
+id = "yl14OvxVi_s"
+title = "Langchain v1 Agents 7 - Structured Output with Pydantic V2 Models"
+channel = "Laxmi Kant | KGP Talkie"
+seconds = 585
+uploaded = "2025-10-06"
+language = "English"
+start = 0
+why = "It gives an agent a Pydantic class and reads the checked object back, first with a simple shape and then a harder one."
+warning = "It is from early October 2025, right when version 1 was arriving, so small details may differ. The description does not name ToolStrategy."
+
+[[lesson.s2-07]]
+id = "GWZf_B129zs"
+title = "Python Generators - Visually Explained"
+channel = "Visually Explained"
+seconds = 907
+uploaded = "2026-01-16"
+language = "English"
+start = 12
+why = "It draws how a generator pauses and continues, which you need for the exercise."
+warning = "This is plain Python, with no LangChain."
+
+[[lesson.s2-07]]
+id = "ixd-u3pmsUc"
+title = "Generators in Python | Python Tutorial - Day #91"
+channel = "CodeWithHarry"
+seconds = 527
+uploaded = "2023-02-26"
+language = "Hindi"
+start = 0
+why = "A short Hindi lesson on generators from a well-known teacher."
+warning = "This is plain Python, with no LangChain. It is from 2023, but generators have not changed. It has no chapters."
+
+[[lesson.s2-08]]
+id = "JGG1oHs2GlM"
+title = "LangChain 1 0 Unpacked – Limit Model Calls in AI Agents with Model Call Limit Middleware"
+channel = "GrabDuck!"
+seconds = 743
+uploaded = "2025-12-16"
+language = "English"
+start = 35
+why = "It runs an agent without a limit, adds one, and shows both ways a run can end."
+warning = "Its example agent also uses MCP tools, which this lesson does not teach."
+
+[[lesson.s2-08]]
+id = "ecqPrHBCY2s"
+title = "LangChain v1 Middleware: Building Safe, Reliable & Controllable AI Agents"
+channel = "Vaibhav Arora"
+seconds = 2350
+uploaded = "2026-01-02"
+language = "Hindi"
+start = 310
+why = "It explains middleware in Hindi and then works through summaries and hiding personal information."
+warning = "No chapter is about the model call limit. You can skip 17:40 to 24:40, because human approval comes later in this course, and stop at 31:34."
+
+[[lesson.s2-09]]
+id = "grQp5_5DMig"
+title = "LangChain : 13 - Middleware: Checkpoints Around Every Step of Your Agent"
+channel = "Oddly Yogi"
+seconds = 452
+uploaded = "2026-11-05"
+language = "English"
+start = 58
+why = "It writes a guard that blocks a tool call in code, and honestly shows a case the guard did not see."
+warning = "It checks order numbers, not refund amounts. The way to refuse is the same."
+
+[[lesson.s2-09]]
+id = "COh-97XopuY"
+title = "Lesson 4: LangChain middleware: change agent behavior without a custom graph"
+channel = "Forward Deployed Engineer(FDE) Academy"
+seconds = 613
+uploaded = "2026-12-14"
+language = "English"
+start = 313
+why = "It explains the request and the handler, and why the order of guards in the list matters."
+warning = "Its own guard measures time and does not refuse anything."
+
+[[lesson.s2-10]]
+id = "O0Cj4nef21Q"
+title = "LangChain Tutorial for Beginners: Build an AI Agent with Memory"
+channel = "Laxmi Kant | KGP Talkie"
+seconds = 3171
+uploaded = "2026-09-08"
+language = "English"
+start = 2864
+why = "A second, slower explanation of the same steps, with a follow-up question to prove that the memory works."
+warning = "This is the last part of the video also used in lesson 2-05."
+
+[[lesson.s2-10]]
+id = "FSBkTI1QuvY"
+title = "How To Implement Short Term Memory Using LangGraph"
+channel = "CampusX"
+seconds = 3166
+uploaded = "2026-01-03"
+language = "Hindi"
+start = 98
+why = "It explains in Hindi why models forget and how threads keep conversations apart."
+warning = "It builds the program with LangGraph, which is the next stage, and not with create_agent. Stop at 11:16. The rest uses a database and Docker."
+
+[[lesson.s2-11]]
+id = "qXOchjCKt0A"
+title = "LangChain Tutorial for Beginners: Vector Database and RAG Ingestion"
+channel = "Laxmi Kant | KGP Talkie"
+seconds = 3340
+uploaded = "2026-09-10"
+language = "English"
+start = 1532
+why = "It cuts a real file with the same splitter, shows the order it tries, and compares small and large pieces."
+warning = "It counts size in tokens, while this lesson counts letters. The reasons for cutting are earlier, at 2:36. Watch 25:32 to 34:18, then 45:20 to 47:12 for Documents. You do not need the parts on Docker and Qdrant."
+
+[[lesson.s2-11]]
+id = "SEWS9P4ODmc"
+title = "Text Splitters in LangChain | Generative AI using LangChain | Video 11 | CampusX"
+channel = "CampusX"
+seconds = 3541
+uploaded = "2025-04-03"
+language = "Hindi"
+start = 37
+why = "It explains in Hindi why text is cut and compares four ways to do it."
+warning = "It was made before LangChain version 1, so imports may differ. The part from 23:31 is closest to this lesson's splitter. You can stop at 39:05."
+
+[[lesson.s2-12]]
+id = "k13WK0bxQP0"
+title = "Vector Stores in LangChain | Generative AI using LangChain | Video 12 | CampusX"
+channel = "CampusX"
+seconds = 3031
+uploaded = "2025-04-08"
+language = "Hindi"
+start = 59
+why = "It explains slowly in Hindi why vector stores are needed, and then uses one in code."
+warning = "It was made before LangChain version 1, so imports may differ. It uses Chroma, not the in-memory store of this course."
+
+[[lesson.s2-13]]
+id = "Hs6vpr12yUg"
+title = "Generation: Grounded Answers, Citations, \"I Don't Know\" | RAG, Step by Step | 12/19"
+channel = "Compute Atlas"
+seconds = 713
+uploaded = "2026-11-02"
+language = "English"
+start = 385
+why = "It covers the main point of this lesson: ask for sources, then check them with code."
+warning = "It uses numbered passages, not names in square brackets such as [returns.txt], and no LangChain agent is mentioned."
+
+[[lesson.s2-13]]
+id = "R1WiezGR_jE"
+title = "RAG Source Citations in Python: Page Numbers + Similarity Scores"
+channel = "TechPath Anjali"
+seconds = 771
+uploaded = "2026-11-24"
+language = "English"
+start = 35
+why = "It follows the source from the stored piece to the screen, and says plainly that a citation is not proof."
+warning = "It uses ChromaDB and a Streamlit page, not a LangChain agent with a search tool."
+
+[[lesson.s2-14]]
+id = "BKBAvFUXYCk"
+title = "LangChain Tutorial for Beginners: Build a RAG System with Langchain and RAGWire"
+channel = "Laxmi Kant | KGP Talkie"
+seconds = 2896
+uploaded = "2026-09-15"
+language = "English"
+start = 2393
+why = "It joins the same parts as your project: a search tool, create_agent, memory and sources in the answer."
+warning = "Watch only from 39:53. It uses a helper library called RAGWire and a database in Docker, both set up earlier in the video. You need neither. Watch how the search tool, memory and sources are joined."
+
+[[lesson.s2-14]]
+id = "xh5jNCuMUgs"
+title = "RAG Agent with LangChain: Build an AI Agent That Searches Its Own Documents"
+channel = "Machine Learning Pills"
+seconds = 427
+uploaded = "2026-11-02"
+language = "English"
+start = 26
+why = "A short, clear plan of the first half of the project: cut, store, search tool, agent."
+warning = "It has no chapter on memory for each customer or on checking the sources."
+
+[[lesson.s2-14]]
+id = "EYJLZFHmP7o"
+title = "End-to-End RAG Project in Hindi | Company PDF Chatbot with LangChain, Pinecone & Groq"
+channel = "Console Flare"
+seconds = 9140
+uploaded = "2026-09-26"
+language = "Hindi"
+start = 300
+why = "A full Hindi project that answers from a company's own documents and names the file and page."
+warning = "It is two and a half hours long and uses online services that need accounts. For this project, 40:00 to 55:00 (cutting the documents) and 1:35:00 to 1:55:00 (the agent and its tools) are enough. Memory for each customer is not mentioned."
+
+[[lesson.s3-01]]
+id = "3icd7_-NF9Y"
+title = "LangGraph Tutorial - State, Nodes and Edges | Chapter 11"
+channel = "Ease With Data"
+seconds = 1978
+uploaded = "2026-10-29"
+language = "English"
+start = 348
+why = "A teacher builds the first small graph step by step, so you see state, nodes, edges, compile and invoke come together."
+warning = ""
+
+[[lesson.s3-01]]
+id = "GWBM2Ueqp6o"
+title = "LangGraph Explained Visually: Why Agents Need Graphs (Chapter 1)"
+channel = "HindDocumentary3D"
+seconds = 532
+uploaded = "2026-07-27"
+language = "English"
+start = 149
+why = "It shows the state moving through the graph in pictures, with plain Python and no AI model, like the lesson."
+warning = "The last part shows a conditional edge and a loop, which come in lessons 4 and 5."
+
+[[lesson.s3-01]]
+id = "bAWujyAl1Kk"
+title = "Sequential Workflows in LangGraph | Agentic AI using LangGraph | Video 5 | CampusX"
+channel = "CampusX"
+seconds = 2952
+uploaded = "2025-07-11"
+language = "Hindi"
+start = 437
+why = "A slow Hindi walk through a first graph whose steps run one after another."
+warning = "From July 2025, before LangGraph version 1. The basic graph idea is the same, but installed versions and model names may differ. From 26:11 on it uses an AI model, which this lesson does not need."
+
+[[lesson.s3-02]]
+id = "KCClrM-D9_Y"
+title = "LangGraph State Schema: Which one should you actually use?"
+channel = "MicroDoseDev"
+seconds = 859
+uploaded = "2026-09-16"
+language = "English"
+start = 250
+why = "It explains TypedDict as the description of the state and compares it with other ways to write one."
+warning = "It also covers dataclasses, Pydantic and MessagesState, which this lesson does not use."
+
+[[lesson.s3-02]]
+id = "BgNdkEyLME8"
+title = "LangGraph State Management: The Mistake That Breaks Your Agent"
+channel = "Yash Jain"
+seconds = 1350
+uploaded = "2026-08-13"
+language = "Hindi"
+start = 0
+why = "In Hindi, it lets you watch the shared state change after each step, one graph at a time."
+warning = "It also covers reducers, which is the next lesson. Input and output schemas are not mentioned in the part of the description seen."
+
+[[lesson.s3-03]]
+id = "IfGZrTuZDNA"
+title = "LangGraph State & Reducers Explained: Stop Lost Updates (Chapter 2)"
+channel = "HindDocumentary3D"
+seconds = 640
+uploaded = "2026-07-28"
+language = "English"
+start = 0
+why = "It starts from the same problem, a note that vanished, and fixes it with a reducer, your own reducer and add_messages."
+warning = "It also shows two steps writing at the same time, which comes in lesson 12."
+
+[[lesson.s3-03]]
+id = "LR7jZ5ARkT8"
+title = "LangGraph Tutorial #3: State & Reducers Explained | add_messages"
+channel = "Data Forge"
+seconds = 617
+uploaded = "2026-08-19"
+language = "English"
+start = 0
+why = "A second explanation of the same idea, useful if joining instead of replacing is not yet clear."
+warning = "It has no chapters. It also compares TypedDict with Pydantic, which this lesson does not need."
+
+[[lesson.s3-03]]
+id = "pdeJgUolRk0"
+title = "Complete LangGraph Course for Beginners | Build AI Agents with Python"
+channel = "Yash Jain"
+seconds = 14762
+uploaded = "2026-05-18"
+language = "Hindi"
+start = 3813
+why = "The reducer chapter of a long Hindi course, with custom reducers and Annotated."
+warning = "This is a four hour course; stop at 1:14:55, where the next topic begins."
+
+[[lesson.s3-04]]
+id = "gSKfgMQSTM4"
+title = "LangGraph Nodes, Edges, Command & Send Explained (Chapter 3)"
+channel = "HindDocumentary3D"
+seconds = 628
+uploaded = "2026-07-29"
+language = "English"
+start = 94
+why = "It shows clearly that a router only decides, and what the list of allowed places is for."
+warning = "Stop at about 3:05; Command and Send come in later lessons."
+
+[[lesson.s3-04]]
+id = "N63S0vRhsHw"
+title = "LangGraph Workflows vs Agents - Build a Model Router | Chapter 12"
+channel = "Ease With Data"
+seconds = 2409
+uploaded = "2026-11-13"
+language = "English"
+start = 1696
+why = "A longer build where easy questions go one way and hard ones another, using a router function."
+warning = "Here an AI model sorts the questions. In the lesson, plain code decides from the amount and the days. Start at 8:42 to see the whole build."
+
+[[lesson.s3-04]]
+id = "I-dvZqTz-Wc"
+title = "Conditional Workflows in LangGraph | Agentic AI using LangGraph | Video 7 | CampusX"
+channel = "CampusX"
+seconds = 2857
+uploaded = "2025-07-16"
+language = "Hindi"
+start = 278
+why = "A patient Hindi explanation of a workflow that chooses its next step."
+warning = "From July 2025, before LangGraph version 1. The conditional edge idea is the same, but versions and model names may differ. The second example uses an AI model."
+
+[[lesson.s3-05]]
+id = "bognDSNJoyY"
+title = "Loops & Cycles in LangGraph Explained | Retry, Improve & Decision-Based Workflows #langgraph #ai"
+channel = "SummarizedAI"
+seconds = 1060
+uploaded = "2026-03-02"
+language = "English"
+start = 0
+why = "It first shows a graph without a loop and then adds an arrow back, so you see exactly what makes a loop."
+warning = "The recursion limit is not named in the chapters; see the second video for it."
+
+[[lesson.s3-05]]
+id = "7CbSqrovcsE"
+title = "Iterative Workflows in LangGraph | Agentic AI using LangGraph | Video 8 | CampusX"
+channel = "CampusX"
+seconds = 2233
+uploaded = "2025-07-21"
+language = "Hindi"
+start = 111
+why = "A full Hindi build of a workflow that repeats its steps."
+warning = "From July 2025, before LangGraph version 1. The loop idea is the same, but versions and model names may differ."
+
+[[lesson.s3-06]]
+id = "5UULZA3aZQE"
+title = "Build Your First AI Agent in LangGraph - Mailbox Assistant from Scratch | Chapter 15"
+channel = "Ease With Data"
+seconds = 2447
+uploaded = "2026-12-04"
+language = "English"
+start = 156
+why = "You watch a useful agent being built as a graph: a model step, a tools step and an arrow back."
+warning = "It uses the ready-made ToolNode, while the lesson first writes the tools step by hand. It also uses an online model service, not a local model."
+
+[[lesson.s3-06]]
+id = "pdeJgUolRk0"
+title = "Complete LangGraph Course for Beginners | Build AI Agents with Python"
+channel = "Yash Jain"
+seconds = 14762
+uploaded = "2026-05-18"
+language = "Hindi"
+start = 8535
+why = "The Hindi chapter where an agent decides by itself which tools to call."
+warning = "This is a four hour course; stop at 2:42:15. The chapter before it uses the ready-made ToolNode."
+
+[[lesson.s3-07]]
+id = "gSKfgMQSTM4"
+title = "LangGraph Nodes, Edges, Command & Send Explained (Chapter 3)"
+channel = "HindDocumentary3D"
+seconds = 628
+uploaded = "2026-07-29"
+language = "English"
+start = 185
+why = "It explains Command, the Literal hint and when to use a conditional edge instead, which is the second half of the lesson."
+warning = "Stop at 4:28; Send comes in lesson 13."
+
+[[lesson.s3-07]]
+id = "pdeJgUolRk0"
+title = "Complete LangGraph Course for Beginners | Build AI Agents with Python"
+channel = "Yash Jain"
+seconds = 14762
+uploaded = "2026-05-18"
+language = "Hindi"
+start = 7419
+why = "The Hindi chapter about tool calls and the ready-made ToolNode."
+warning = "This is a four hour course; stop at 2:22:15. Command is not named in its chapters."
+
+[[lesson.s3-08]]
+id = "2zYD0buYQaU"
+title = "LangGraph Persistence Explained - Checkpointers & Memory | Chapter 13"
+channel = "Ease With Data"
+seconds = 1650
+uploaded = "2026-11-20"
+language = "English"
+start = 342
+why = "It shows what a checkpoint holds and then continues a crashed run from the step that failed."
+warning = "Its description says it resumes with graph.stream; the lesson uses graph.invoke(None, settings)."
+
+[[lesson.s3-08]]
+id = "_IPP7_Bi8uA"
+title = "Persistence in LangGraph | Time Travel in LangGraph | CampusX"
+channel = "CampusX"
+seconds = 3494
+uploaded = "2025-07-31"
+language = "Hindi"
+start = 2285
+why = "The Hindi part about carrying on after a failure; start at 14:50 if checkpointers are still new to you."
+warning = "From July 2025, before LangGraph version 1. The checkpoint idea is the same, but versions and model names may differ."
+
+[[lesson.s3-09]]
+id = "0V43jLLsShM"
+title = "How to Add Memory to AI Agents in LangGraph (MemorySaver & SqliteSaver)"
+channel = "GenAI Practice"
+seconds = 1186
+uploaded = "2026-10-31"
+language = "English"
+start = 775
+why = "It moves the saved state from memory into a SQLite file, so a conversation survives a restart."
+warning = "It says MemorySaver; the lesson says InMemorySaver. They are two names for the same thing."
+
+[[lesson.s3-09]]
+id = "c6a47iX5JkU"
+title = "LangGraph + SQLite | Chatbot with Database Integration | CampusX"
+channel = "CampusX"
+seconds = 1727
+uploaded = "2025-08-08"
+language = "Hindi"
+start = 219
+why = "In Hindi, it adds a SQLite database to a chatbot."
+warning = "From August 2025, before LangGraph version 1; versions and model names may differ. It changes a chatbot from an earlier video, and from 19:10 it is about the web page, not this lesson."
+
+[[lesson.s3-10]]
+id = "QXmy8olBU44"
+title = "Pause and Resume AI Agents with LangGraph Human-in-the-Loop"
+channel = "GenAI Practice"
+seconds = 1137
+uploaded = "2026-10-23"
+language = "English"
+start = 0
+why = "It shows a graph stopping for a person and continuing with their answer, in a worked example."
+warning = "The description does not say that the step starts again from its first line; the second video does."
+
+[[lesson.s3-10]]
+id = "xxqZzVZ4gE0"
+title = "Human in the loop (HITL) using LangGraph | CampusX"
+channel = "CampusX"
+seconds = 2404
+uploaded = "2025-12-12"
+language = "Hindi"
+start = 990
+why = "A clear Hindi explanation of interrupts, followed by a basic code example."
+warning = ""
+
+[[lesson.s3-11]]
+id = "OOZucZfh-QA"
+title = "LangGraph #22: Time Travel in LangGraph | Checkpoints, State Updates & Resume"
+channel = "Ali Hamza"
+seconds = 808
+uploaded = "2026-02-08"
+language = "English"
+start = 0
+why = "It goes back to an earlier step, changes a value and runs on to a different result."
+warning = "The example uses an AI model to make a topic; the lesson does not need one."
+
+[[lesson.s3-11]]
+id = "19wn9ZbRtnU"
+title = "LangGraph #23: LangGraph Time Travel Part 2 | State Forking"
+channel = "Ali Hamza"
+seconds = 441
+uploaded = "2026-02-15"
+language = "English"
+start = 0
+why = "It goes deeper into forking and shows how labels with a reducer behave when you change the past."
+warning = "It also explains as_node, which the lesson does not use."
+
+[[lesson.s3-11]]
+id = "_IPP7_Bi8uA"
+title = "Persistence in LangGraph | Time Travel in LangGraph | CampusX"
+channel = "CampusX"
+seconds = 3494
+uploaded = "2025-07-31"
+language = "Hindi"
+start = 2856
+why = "The Hindi part about going back to an earlier saved moment."
+warning = "From July 2025, before LangGraph version 1. The idea is the same, but versions and model names may differ."
+
+[[lesson.s3-12]]
+id = "HWO26iCSIuc"
+title = "LangGraph Full Course - Build Stateful AI Agents with Python"
+channel = "GenAI Practice"
+seconds = 10484
+uploaded = "2026-10-21"
+language = "English"
+start = 6087
+why = "A long chapter on steps that run side by side, first fixed ones and then ones decided while running."
+warning = "This is a three hour course. The chapter begins at 1:41:27 and ends at 2:14:53. It covers fixed parallel steps and also Send, which belongs to lesson 13; no chapter mark shows where Send begins, so stop when Send is introduced."
+
+[[lesson.s3-12]]
+id = "eIg-c13a81o"
+title = "LangGraph Tutorial | Parallel Execution: Fanning Out & Aggregating State with Reducer Functions"
+channel = "Mohamed Naji Aboo"
+seconds = 1296
+uploaded = "2025-01-12"
+language = "English"
+start = 200
+why = "It uses very small steps, and its second example has branches of different lengths, as the lesson describes."
+warning = "From January 2025, before LangGraph version 1. The idea is the same, but setup and imports may look a little different."
+
+[[lesson.s3-12]]
+id = "O6ryuSpqdOw"
+title = "Parallel Workflows in LangGraph | Agentic AI using LangGraph | Video 6 | CampusX"
+channel = "CampusX"
+seconds = 3568
+uploaded = "2025-07-14"
+language = "Hindi"
+start = 0
+why = "A long Hindi lesson on running independent steps together and joining their results."
+warning = "From July 2025, before LangGraph version 1; versions and model names may differ. Its chapter marks match those of the channel's previous video, so do not trust them; start at the beginning."
+
+[[lesson.s3-13]]
+id = "5iYV0q6eKbM"
+title = "Map-Reduce with the Send() API in LangGraph"
+channel = "A.I Engineering BootCamp"
+seconds = 1911
+uploaded = "2025-10-22"
+language = "English"
+start = 0
+why = "It takes time to explain why you cannot draw the steps in advance, and then builds the solution with Send."
+warning = "The description also advertises the teacher's paid classes; you do not need them."
+
+[[lesson.s3-13]]
+id = "HFxZNPi3UTg"
+title = "Send API — Dynamic Fan-Out (Map-Reduce) in LangGraph 🤖"
+channel = "Yash Jain"
+seconds = 1124
+uploaded = "2026-04-29"
+language = "Hindi"
+start = 0
+why = "The same idea explained in Hindi with hands-on examples."
+warning = ""
+
+[[lesson.s3-14]]
+id = "ts0LgnfhqME"
+title = "How to Use Subgraphs in LangGraph"
+channel = "GenAI Practice"
+seconds = 2263
+uploaded = "2026-10-24"
+language = "English"
+start = 0
+why = "It uses one graph as a step in another and shows which labels are shared and which stay private."
+warning = ""
+
+[[lesson.s3-14]]
+id = "wcHcocpAoX4"
+title = "How to build Subgraphs in LangGraph"
+channel = "CampusX"
+seconds = 1367
+uploaded = "2025-12-16"
+language = "Hindi"
+start = 66
+why = "A Hindi lesson that compares both ways to connect the graphs."
+warning = ""
+
+[[lesson.s3-15]]
+id = "Ild1W7oH5pA"
+title = "LangGraph Long-Term Memory Tutorial - Store with Postgres | Chapter 14"
+channel = "Ease With Data"
+seconds = 2912
+uploaded = "2026-11-27"
+language = "English"
+start = 50
+why = "It explains namespace, key and value slowly, then builds a graph that remembers a person in a new conversation."
+warning = "It keeps the facts in an online Postgres database. The lesson uses InMemoryStore, so skip the database setup; put, get, search and delete work the same way."
+
+[[lesson.s3-16]]
+id = "J9U2qRmsx1I"
+title = "Watch Your AI Agent Think, Live: LangGraph Streaming (updates, messages, custom)"
+channel = "Cache Coherent"
+seconds = 202
+uploaded = "2026-11-28"
+language = "English"
+start = 0
+why = "It compares the ways to watch a graph and then uses several of them at once."
+warning = "It sends its progress messages from inside tools, and its code reuses the agent from the channel's Episode 7. It uses get_stream_writer() where the lesson uses runtime.stream_writer. It also uses version=\"v2\", where each piece is a dictionary with type, ns and data; in the lesson each piece is a pair of mode and data."
+
+[[lesson.s3-16]]
+id = "X6zlekkbzzg"
+title = "LangGraph Streaming Modes and Custom Data - Part 13/21"
+channel = "TyrannoFlow"
+seconds = 656
+uploaded = "2026-02-09"
+language = "English"
+start = 0
+why = "It looks only at how one step sends its own progress messages while it is still working."
+warning = "It uses get_stream_writer() where the lesson uses runtime.stream_writer. It has no chapters."
+
+[[lesson.s3-16]]
+id = "Jq8i4XqNdZE"
+title = "LangGraph #29: Master LangGraph Streaming: Custom Mode + Real Time Progress"
+channel = "Ali Hamza"
+seconds = 796
+uploaded = "2026-04-19"
+language = "Hindi"
+start = 90
+why = "It adds live progress messages to a graph and combines two modes, just as the lesson does."
+warning = "YouTube marks the speech as Hindi although the title is English. It uses get_stream_writer() where the lesson uses runtime.stream_writer. The lesson uses the older v1 shape of the pieces, a pair, not v2."
+
+[[lesson.s3-17]]
+id = "fqvbxkgU6vE"
+title = "Choosing the Right Multi-Agent Architecture"
+channel = "LangChain"
+seconds = 363
+uploaded = "2026-01-15"
+language = "English"
+start = 0
+why = "The makers of LangGraph compare the patterns, including handoffs, and help you decide if you need several agents."
+warning = "It explains the choice but does not promise code. It says subagents for what the lesson calls workers under a supervisor."
+
+[[lesson.s3-17]]
+id = "pdeJgUolRk0"
+title = "Complete LangGraph Course for Beginners | Build AI Agents with Python"
+channel = "Yash Jain"
+seconds = 14762
+uploaded = "2026-05-18"
+language = "Hindi"
+start = 12752
+why = "The Hindi chapter that builds a supervisor and its workers."
+warning = "This is a four hour course; stop at 3:53:03. Handoffs are not named in its chapters."
+
+[[lesson.s3-18]]
+id = "m3edGzRlR5Y"
+title = "Handling Errors in LangGraph with Retry Policies"
+channel = "A.I Engineering BootCamp"
+seconds = 1817
+uploaded = "2025-10-30"
+language = "English"
+start = 0
+why = "A slow, complete build of a step that fails and is tried again."
+warning = "Retries only; error_handler and timeout are not in its chapters."
+
+[[lesson.s3-19]]
+id = "YW7kjf71Ez4"
+title = "LangGraph Functional API Explained — Power Without Drawing Graphs, Plain Python Flow"
+channel = "DeepNode"
+seconds = 629
+uploaded = "2026-11-09"
+language = "English"
+start = 0
+why = "It teaches the rule that matters most, that the function runs again after a pause, and shows it going wrong and being fixed."
+warning = ""
+
+[[lesson.s3-19]]
+id = "_7X5PbTVObk"
+title = "LangGraph #42: The Functional API #langgraph #aiagents"
+channel = "Mehdi Hosseini Moghadam"
+seconds = 268
+uploaded = "2026-09-30"
+language = "English"
+start = 0
+why = "It shows several tasks started together and their results collected, which the exercise needs."
+warning = "Pausing for a person is not named in its chapters. It says future for what the lesson calls a ticket."
+
+[[lesson.s3-20]]
+id = "mw5UxP7XNSg"
+title = "Never Let an AI Agent Refund Money Without This | Human-in-the-Loop AI Agent"
+channel = "GenAIElite"
+seconds = 1673
+uploaded = "2026-12-01"
+language = "English"
+start = 64
+why = "A complete refund agent where large refunds wait for a manager and the wait survives a server crash."
+warning = "It has web pages for customer and manager, which the project does not ask for, and it is framed as an interview question."
+
+[[lesson.s3-20]]
+id = "fvw9WAmjLxM"
+title = "Why Your AI Agent Refunds Twice (LangGraph Durability)"
+channel = "Connecting Dots With Naina"
+seconds = 1129
+uploaded = "2026-12-01"
+language = "English"
+start = 0
+why = "It answers the project's hardest question: how to make sure nobody is paid twice after a crash or a retry."
+warning = "Some parts, such as the outbox pattern, fencing tokens and leases, are for large systems and are not needed here. The payment key in the project is what it calls an idempotency key."
+
+[[lesson.s4-01]]
+id = "0axphOg86hI"
+title = "How to Test an AI Agent With pytest (No Framework Needed)"
+channel = "StackOps AI"
+seconds = 1224
+uploaded = "2026-04-13"
+language = "English"
+start = 0
+why = "It builds a larger set of tests and explains which parts of an agent can be tested with certainty and which cannot."
+warning = "It uses the pytest tool, while the lesson uses plain assert. It also covers answer quality, which is the topic of the next lesson. There are no chapters."
+
+[[lesson.s4-02]]
+id = "kmqH6Q28aw8"
+title = "LLM Evals Tutorial: Build an Evaluation Harness (Golden Sets, LLM-as-Judge, Regression Gates)"
+channel = "Tech Simplified"
+seconds = 1186
+uploaded = "2026-11-18"
+language = "English"
+start = 0
+why = "It goes further and builds a check that blocks a new version when it is worse than the old one."
+warning = "It is part of an interview course and uses extra terms, such as embedding similarity and Cohen's kappa, that the lesson does not need. You can also skip 15:44 to 16:30, on running the checks automatically in CI."
+
+[[lesson.s4-03]]
+id = "4FFspU4riHk"
+title = "LangSmith Crash Course | LangSmith Tutorial for Beginners | Observability in GenAI | CampusX"
+channel = "CampusX"
+seconds = 7659
+uploaded = "2025-08-18"
+language = "Hindi"
+start = 1335
+why = "In Hindi, it explains why you need to see inside a run and then shows real traces."
+warning = "You can stop at 54:17. It is from before LangChain version 1, so names in the code may differ. It uses LangSmith, an outside service that receives your customers' words, and not your own callback class. The description shows access keys: do not copy or use them."
+
+[[lesson.s4-04]]
+id = "P_c00nT6iIs"
+title = "9. Protect Sensitive Data in AI Agents | LangChain PII Middleware + Regex + Model Fallback #llm"
+channel = "Dr. Nawaz Ali's classroom"
+seconds = 2402
+uploaded = "2026-07-16"
+language = "English"
+start = 460
+why = "You watch someone add a spare model to a LangChain agent and check that it really takes over."
+warning = "Only the part from 7:40 to 17:49 is about this lesson; the rest is about hiding private data. Retries are not listed in it."
+
+[[lesson.s4-05]]
+id = "84xg95eQmYw"
+title = "Cut Your AI Agent Bill: Caching, Routing, Trimming"
+channel = "TechWhistle"
+seconds = 623
+uploaded = "2026-11-16"
+language = "English"
+start = 0
+why = "It measures the tokens of a small Python agent first, finds what costs most, then cuts it and adds a spending limit."
+warning = "The video says its token counts are worked-out examples, not real measurements, and its prices are from November 2026. It uses a paid Claude model and its own names for the counts, not LangChain's usage_metadata. Caching and choosing between models are extra topics."
+
+[[lesson.s4-05]]
+id = "bBl5jERG1HQ"
+title = "AI Agent Memory Management: Trim, Summarize or Pin"
+channel = "AJAY SHARMA AI"
+seconds = 1139
+uploaded = "2026-10-07"
+language = "English"
+start = 140
+why = "It explains why a growing chat costs more on every turn and what to shorten first."
+warning = "It is about shortening the history. A fixed budget that stops the run is not listed in it."
+
+[[lesson.s4-06]]
+id = "xptmzzALBto"
+title = "AI Security & Guardrails | Prompt Injection, Jailbreaks & Safe Tool Use | FDE Full Course #19"
+channel = "Coder Army"
+seconds = 3963
+uploaded = "2026-10-16"
+language = "Hindi"
+start = 0
+why = "In Hindi, it explains hidden orders in emails and web pages and why the program, not the model, must allow each action."
+warning = "It is over an hour long, has no chapters, and covers more than this lesson. Its description does not mention LangChain."
+
+[[lesson.s4-07]]
+id = "xptmzzALBto"
+title = "AI Security & Guardrails | Prompt Injection, Jailbreaks & Safe Tool Use | FDE Full Course #19"
+channel = "Coder Army"
+seconds = 3963
+uploaded = "2026-10-16"
+language = "Hindi"
+start = 0
+why = "In Hindi, it explains giving only the powers that are needed and checking in your own code who owns what."
+warning = "This is the same video as for the lesson on prompt injection. It is over an hour long and has no chapters, so the exact place is not known. Its description does not mention ToolRuntime."
+
+[[lesson.s4-08]]
+id = "m6DtqSb1BDM"
+title = "Build a robust Payments service using Idempotency Keys"
+channel = "Arpit Bhayani"
+seconds = 996
+uploaded = "2022-04-06"
+language = "English"
+start = 178
+why = "A known teacher explains slowly where a payment can fail and how to check and record it safely."
+warning = "It is from 2022, but the idea has not changed. It explains the design of a payment service, not a Python class with SQLite."
+
+[[lesson.s4-08]]
+id = "HTn8ea5a2AI"
+title = "Idempotency in Hindi | Stop Duplicate Payments with Idempotency Keys | System Design Interview"
+channel = "CodingHunger"
+seconds = 314
+uploaded = "2026-11-12"
+language = "Hindi"
+start = 0
+why = "In Hindi, it explains with everyday examples why pressing Pay twice must not charge you twice."
+warning = "It is an explanation for interviews; its description does not promise code."
+
+[[lesson.s4-09]]
+id = "uDUfZyNXFX0"
+title = "FastAPI for AI: Build an AI Endpoint in 30 Minutes"
+channel = "pixegami"
+seconds = 1520
+uploaded = "2025-06-10"
+language = "English"
+start = 253
+why = "It builds a web address for an AI model step by step, then limits how often people call it and checks who they are."
+warning = "It calls Google's Gemini directly, not a LangChain agent, and has no saved conversations in its chapters. It uses JWT, a signed kind of token, instead of the lesson's simple token list."
+
+[[lesson.s4-09]]
+id = "HKGJQknq4JE"
+title = "LangGraph with FastAPI – Build and Run ReAct AI Agents with MCP Tools inside FastAPI Applications"
+channel = "GrabDuck!"
+seconds = 913
+uploaded = "2025-10-24"
+language = "English"
+start = 372
+why = "It puts a LangGraph agent with memory behind FastAPI and tests it by sending requests."
+warning = "It is from the time of the change to version 1 and may use the old name create_react_agent instead of create_agent. It adds MCP tools and human approval, and lists no sign-in check."
+
+[[lesson.s4-10]]
+id = "oT_bLgDz8ao"
+title = "Zero-Downtime Database Migrations | Expand and Contract Pattern Explained"
+channel = "Code with Iddris"
+seconds = 521
+uploaded = "2026-11-26"
+language = "English"
+start = 0
+why = "It shows the lesson's safe order in another setting: add the new, keep the old working, and remove the old last."
+warning = "It is about changing a PostgreSQL database, not a LangGraph graph, and it does not cover paused threads. Keep the order of steps in mind and ignore the database commands, dual writing and backfilling."
+
+[[lesson.s4-11]]
+id = "J8uAiZJMfzQ"
+title = "Debugging Like A Pro"
+channel = "ByteByteGo"
+seconds = 347
+uploaded = "2023-02-24"
+language = "English"
+start = 49
+why = "It explains a calm way of working on any fault, starting with facts and making the fault repeat."
+warning = "It is from 2023 and is about software in general, not agents. The method has not changed."
+
+[[lesson.s4-12]]
+id = "JtJhl0-kppE"
+title = "Why Your AI Agent Fails (and How to Debug It)"
+channel = "TechWhistle"
+seconds = 619
+uploaded = "2026-11-09"
+language = "English"
+start = 52
+why = "It is good preparation: a small Python agent is broken on purpose in six ways, and each fault is found, repaired and kept fixed with a test."
+warning = "The agent is plain Python, not LangGraph, and most of its six faults differ from the ten in the project. It does not give away the answers."
+
+[[lesson.s5-01]]
+id = "aGwb1KLmtog"
+title = "7. Embeddings in Depth - Part of the Ollama Course"
+channel = "Matt Williams"
+seconds = 626
+uploaded = "2024-09-04"
+language = "English"
+start = 85
+why = "It makes embeddings with Ollama on your own computer and compares several embedding models on the same questions."
+warning = "From 2024. It uses Ollama's own interface and older embedding models, not embeddinggemma or LangChain's OllamaEmbeddings, so the calls look different from the lesson."
+
+[[lesson.s5-01]]
+id = "OlhNZg4gOvA"
+title = "Sentence Transformers: Sentence Embedding, Sentence Similarity, Semantic Search and Clustering |Code"
+channel = "Pradip Nichite"
+seconds = 1974
+uploaded = "2022-08-06"
+language = "English"
+start = 107
+why = "It turns whole sentences into numbers in Python, then uses those numbers for similarity and for search."
+warning = "From 2022. It uses the sentence-transformers library instead of Ollama and LangChain; the idea of comparing vectors is unchanged."
+
+[[lesson.s5-01]]
+id = "Ym_Bz4rfVcc"
+title = "Embeddings Explained in Hindi | Semantic Search + Cosine Similarity | Ep 2"
+channel = "NeoUnboxed"
+seconds = 607
+uploaded = "2026-10-29"
+language = "Hindi"
+start = 0
+why = "It explains in Hindi, with everyday search examples, why text with a similar meaning gets similar numbers."
+warning = "It uses the E5 model, not embeddinggemma, and some parts (training maths, matrices) go further than the lesson needs."
+
+[[lesson.s5-02]]
+id = "k13WK0bxQP0"
+title = "Vector Stores in LangChain | Generative AI using LangChain | Video 12 | CampusX"
+channel = "CampusX"
+seconds = 3031
+uploaded = "2025-04-08"
+language = "Hindi"
+start = 2225
+why = "It shows in Hindi how LangChain's Chroma store is used in code; the earlier chapters explain why such a store is needed."
+warning = "Made before LangChain version 1, so imports and package names may differ from the lesson. Follow the lesson's imports."
+
+[[lesson.s5-03]]
+id = "XvKiTfd6Xvo"
+title = "The Complete Guide to Hybrid Search in RAG (BM25 + Embeddings + Reranker)"
+channel = "Dave Ebbelaar"
+seconds = 3557
+uploaded = "2026-05-14"
+language = "English"
+start = 605
+why = "It builds word search, meaning search and reciprocal rank fusion one after another in Python on the same data."
+warning = "It also adds a re-ranker, which the lesson does not need, and it has no chapter on MMR."
+
+[[lesson.s5-03]]
+id = "F5TlaHXNAaI"
+title = "Hybrid Search: BM25 + Vector Search Combined in Retrieval Augmented Generation"
+channel = "Yash Jain"
+seconds = 992
+uploaded = "2026-07-31"
+language = "Hindi"
+start = 0
+why = "It explains in Hindi what word search and meaning search each miss, and why joining them helps."
+warning = "It has no chapters, and its description does not say which way of joining the two lists it uses."
+
+[[lesson.s5-04]]
+id = "XvKiTfd6Xvo"
+title = "The Complete Guide to Hybrid Search in RAG (BM25 + Embeddings + Reranker)"
+channel = "Dave Ebbelaar"
+seconds = 3557
+uploaded = "2026-05-14"
+language = "English"
+start = 2976
+why = "It measures the word, meaning and joined searches you met in the last lesson, so you can see the comparison made with numbers."
+warning = "This chapter relies on the search code built earlier in the same video."
+
+[[lesson.s5-05]]
+id = "bE3Pb25vZmA"
+title = "Best Local LLM for 16GB RAM: Qwen vs DeepSeek vs Llama, Tested"
+channel = "Code with Antonio Vtuber"
+seconds = 1020
+uploaded = "2026-10-14"
+language = "English"
+start = 316
+why = "It builds a small Python test and gives three local models the same questions, measuring right answers, speed and memory."
+warning = "The numbers come from an Intel laptop without a graphics card, so yours will differ. Copy the method, not the winner. It uses the Ollama library, not LangChain."
+
+[[lesson.s5-06]]
+id = "YjoKdGcPo3c"
+title = "Ollama Silently Deleted 89% of My Prompt (4K Context Trap)"
+channel = "Easy AI Stack"
+seconds = 239
+uploaded = "2026-09-24"
+language = "English"
+start = 0
+why = "It measures the silent cut with real token counts and shows which part of the text the model never saw."
+warning = "It fixes the size with an Ollama server setting (OLLAMA_CONTEXT_LENGTH), while the lesson sets num_ctx in the code. Default sizes change between Ollama versions."
+
+[[lesson.s5-06]]
+id = "BQozlXyR1xM"
+title = "Ollama Context Length: Why Your Model Forgets (4096)"
+channel = "Meghraj Choudhary"
+seconds = 355
+uploaded = "2026-11-27"
+language = "English"
+start = 31
+why = "It explains the context as a desk of limited size, then shows where num_ctx is set and what a bigger one costs in memory."
+warning = "The memory figures are the maker's estimates and are for separate graphics cards. A Mac shares one memory between everything."
+
+[[lesson.s5-07]]
+id = "Ssvh-ohvg4I"
+title = "L11- Prompts, System Messages & Image Input | Human · System · AI Messages -base64"
+channel = "Zero to Deployed"
+seconds = 3386
+uploaded = "2026-04-03"
+language = "English"
+start = 0
+why = "It teaches LangChain's message types and then how a picture is passed to a model inside a message."
+warning = "A 56-minute recorded class without chapters. It begins with message types, which you already know. In the description the picture part comes after those, so look for it later in the video. Its picture block may be written differently from the lesson's."
+
+[[lesson.s5-08]]
+id = "XcQ2goC5FYU"
+title = "LangChain : 20 - MCP : Use Tools From Another Program"
+channel = "Oddly Yogi"
+seconds = 576
+uploaded = "2026-11-05"
+language = "English"
+start = 0
+why = "It writes a tiny server, connects to it with LangChain's own MCP adapter, and gives its tools to an agent."
+warning = "It uses a paid Claude model for the agent, while the lesson uses a scripted one. This part of LangChain is in beta and may change."
+
+[[lesson.s5-08]]
+id = "EkVQ_AQ2G78"
+title = "MCP Explained: Build an MCP Server in Python and Use It From an AI Agent"
+channel = "Cache Coherent"
+seconds = 271
+uploaded = "2026-12-02"
+language = "English"
+start = 37
+why = "It gives a short picture of who is host, client and server before connecting a LangChain agent with MCPAdapter."
+warning = "Its server is written with MCPServer from the official MCP package, not with FastMCP as in the lesson."
+
+[[lesson.s5-09]]
+id = "DosHnyq78xY"
+title = "Intro to MCP Servers – Model Context Protocol with Python Course"
+channel = "freeCodeCamp.org"
+seconds = 4362
+uploaded = "2025-10-15"
+language = "English"
+start = 286
+why = "It builds several FastMCP servers from nothing, including one that talks over standard input and output."
+warning = "Made with an earlier FastMCP version, so small details may differ. It tests with GitHub Copilot and ends by using a hosting service, which the lesson does not need."
+
+[[lesson.s5-09]]
+id = "07WaFyl8da8"
+title = "MCP Server & Client Using STDIO Explained | LangChain Series in Hindi | 14"
+channel = "Telusko Alien"
+seconds = 1331
+uploaded = "2026-12-15"
+language = "Hindi"
+start = 0
+why = "It builds a server and a client in Hindi and connects them over standard input and output."
+warning = "It has no chapters, and its description does not say which MCP packages it uses, so the imports may differ from the lesson."
+
+[[lesson.s5-10]]
+id = "Kx3Lm2hR2JY"
+title = "MCP Security Explained: 5 Attacks Every AI Developer Must Know"
+channel = "Code With Aarohi"
+seconds = 1094
+uploaded = "2026-09-14"
+language = "English"
+start = 99
+why = "It explains how a stranger's tool can hide orders in its description or its results, and how to defend against each trick."
+warning = ""
+
+[[lesson.s5-11]]
+id = "Stioq_L2ceM"
+title = "Building a Production Text-to-SQL AI Agent That Actually Works on Messy Schemas (LangGraph + Claude)"
+channel = "Agentic Data Lab"
+seconds = 4089
+uploaded = "2026-06-10"
+language = "English"
+start = 2236
+why = "It shows a guard written in code that stops dangerous SQL, and a loop that corrects a query after an error."
+warning = "A large project with a paid Claude model. Watch only from 37:16 to about 43:06 for this lesson; the rest is much bigger than you need."
+
+[[lesson.s5-12]]
+id = "FCKjETgr54U"
+title = "How to evaluate agent trajectories with AgentEvals"
+channel = "LangChain"
+seconds = 712
+uploaded = "2025-03-31"
+language = "English"
+start = 0
+why = "The makers of LangChain explain why a right answer is not enough when the steps to it were wrong."
+warning = "Made before LangChain version 1, so its agent is probably built the older way (create_react_agent) instead of create_agent. The last part uses LangSmith, an online service that needs an account; you can skip it."
+
+[[lesson.s5-13]]
+id = "d6ieC2pHikk"
+title = "Build a Local RAG App with Hybrid Search, Reranking & Memory (Ollama + FastAPI)"
+channel = "MLTut"
+seconds = 3350
+uploaded = "2026-08-10"
+language = "English"
+start = 1225
+why = "It builds a document assistant that runs on your own computer, names its sources, and joins word and meaning search by hand."
+warning = "It uses no LangChain, keeps its data in Qdrant (which needs Docker) instead of Chroma, and has no chapter on measuring the search."
+
+[[lesson.s6-01]]
+id = "PYuTzLswn_Y"
+title = "Python Tutorial: Securely Manage Passwords and API Keys with DotEnv"
+channel = "Corey Schafer"
+seconds = 1017
+uploaded = "2024-04-17"
+language = "English"
+start = 0
+why = "It shows step by step how a Python program reads its keys from a .env file with python-dotenv, the same library as in this lesson."
+warning = "Its chapters and description do not mention changing a key that has leaked, or checking all settings at the start. Take those two parts from the lesson."
+
+[[lesson.s6-02]]
+id = "YcAYmIFtA0o"
+title = "Ollama Masterclass 2026: Run Powerful Local LLMs with Ollama (3-Hour Full Course) | CampusX"
+channel = "CampusX"
+seconds = 10180
+uploaded = "2026-01-17"
+language = "Hindi"
+start = 8894
+why = "In Hindi, this chapter shows how large models run on Ollama Cloud instead of on your own computer."
+warning = "Only the chapter from 2:28:14 to 2:43:16 is about the cloud. Prices and model names may have changed since January 2026. The description also advertises a paid course."
+
+[[lesson.s6-03]]
+id = "hE8C2M8GRLo"
+title = "How to add long-term memory using PostgreSQL to LangGraph ReAct agent🤖: Python — LangGraph #3"
+channel = "Code AI with Rok"
+seconds = 640
+uploaded = "2024-12-05"
+language = "English"
+start = 61
+why = "It takes an agent that keeps its memory only while it runs and moves that memory into Postgres, so you can compare both versions."
+warning = "From December 2024, before version 1. It builds the older LangGraph ReAct agent, where this course uses create_agent. It uses AsyncPostgresSaver, the async form of PostgresSaver. Its \"long-term memory\" is what this course calls checkpoints of a thread. Its example also uses an Anthropic model and the Tavily search service, so watch it for the idea and run the lesson's code."
+
+[[lesson.s6-03]]
+id = "FSBkTI1QuvY"
+title = "How To Implement Short Term Memory Using LangGraph"
+channel = "CampusX"
+seconds = 3166
+uploaded = "2026-01-03"
+language = "Hindi"
+start = 676
+why = "In Hindi, it starts Postgres in Docker, saves the checkpoints there, and shows that the conversation is still there after a restart."
+warning = "For this lesson watch from 11:16 to 19:30. After that it turns to trimming and summarizing long conversations."
+
+[[lesson.s6-04]]
+id = "jbSjWi912iY"
+title = "Make Your AI Agent Stream Every Step, Live | FastAPI + Server-Sent Events | Episode 17.3"
+channel = "aiiqlabs"
+seconds = 419
+uploaded = "2026-12-05"
+language = "English"
+start = 92
+why = "It sends the steps and words of a LangGraph agent out of FastAPI as server-sent events, and builds a small client that reads them."
+warning = "One part of a longer series, so it continues an agent built earlier. It uses async code (astream), where this lesson uses a thread and a queue."
+
+[[lesson.s6-04]]
+id = "LHAvpXySORU"
+title = "Lesson 3.9: Agentic AI from Scratch | Streaming – Live Progress, Tokens and SSE in LangGraph"
+channel = "Right Tech Engineering"
+seconds = 1152
+uploaded = "2026-11-24"
+language = "English"
+start = 841
+why = "It tests the stream with curl and in the browser, and shows a real fault that appears when the browser connects again by itself."
+warning = "The first 14 minutes are about streaming inside one program, which you know from Stage 2."
+
+[[lesson.s6-04]]
+id = "CL2gECdB-OQ"
+title = "What Is Server-Sent Events (SSE)? Real-Time Updates Explained (Hindi) | Backend Fundamentals EP 38"
+channel = "Backend Sikho"
+seconds = 590
+uploaded = "2026-12-02"
+language = "Hindi"
+start = 101
+why = "In Hindi, it explains the text format, the heartbeat and connecting again, with a live stream shown in the browser's own tools."
+warning = "It explains the browser's automatic reconnect with Last-Event-ID. Our app instead asks for the saved conversation again. It is not about Python or an agent."
+
+[[lesson.s6-05]]
+id = "tW3hEyyz2E4"
+title = "FastAPI Rate Limiting — Protect LLM Costs with slowapi"
+channel = "Analytics Vidhya"
+seconds = 271
+uploaded = "2026-05-22"
+language = "English"
+start = 0
+why = "It shows why an app with a paid model needs limits, and moves from a limit for each address to a limit for each logged-in user."
+warning = "It uses the library slowapi and JWT tokens. This lesson counts the requests in its own code and uses plain random tokens."
+
+[[lesson.s6-05]]
+id = "MY0TFMMm9B0"
+title = "Python FastAPI Tutorial (Part 11): Authorization - Protecting Routes and Verifying Current User"
+channel = "Corey Schafer"
+seconds = 2304
+uploaded = "2026-02-04"
+language = "English"
+start = 105
+why = "It goes deeper into the first question, who is this: the server finds the user from the token and lets each user touch only their own data."
+warning = "Part 11 of a series: it continues a blog app with real accounts from Part 10. It has nothing on request limits. You can stop at 20:01, where the web page part begins."
+
+[[lesson.s6-05]]
+id = "5kXCpPEERH8"
+title = "FastAPI Tutorial #32 | Rate Limiting + slowapi | Protect Your APIs from Abuse"
+channel = "Mohit Decodes"
+seconds = 450
+uploaded = "2026-05-04"
+language = "Hindi"
+start = 0
+why = "In Hindi, it adds a request limit to a FastAPI app and tests what a user sees when the limit is reached."
+warning = "It uses the library slowapi. This lesson counts the requests in its own code."
+
+[[lesson.s6-06]]
+id = "fnQdZdxYxrU"
+title = "XSS Explained with React and Vanilla JS Examples | Cross Site Scripting | dangerouslySetInnerHTML"
+channel = "Coding Garden"
+seconds = 1566
+uploaded = "2024-01-11"
+language = "English"
+start = 22
+why = "It shows the same page twice, first broken with innerHTML and then safe with textContent, so you can see the attack work and then fail."
+warning = "The examples are in JavaScript. You can skip the React part from 18:33 to 23:04. The idea has not changed since 2024."
+
+[[lesson.s6-06]]
+id = "txHc4zk6w3s"
+title = "Content Security Policy explained | how to protect against Cross Site Scripting (XSS)"
+channel = "Jan Goebel"
+seconds = 533
+uploaded = "2021-03-15"
+language = "English"
+start = 169
+why = "It explains the second wall of this lesson, the header that tells the browser which scripts it may run."
+warning = "From 2021. The basic idea is unchanged, but it is not about Python."
+
+[[lesson.s6-07]]
+id = "KC8HT0eWSGk"
+title = "Complete Guide to Build and Deploy an AI Agent with Docker Containers and Python"
+channel = "CodingEntrepreneurs"
+seconds = 17382
+uploaded = "2025-06-14"
+language = "English"
+start = 383
+why = "It teaches Docker from zero with Python and FastAPI, and at 2:21:22 it adds Postgres and a volume with Compose, as our app does."
+warning = "Almost five hours long. For this lesson watch from 6:23 to 1:46:16, and then from 2:21:22 to 2:30:29. Its LangChain and LangGraph chapters are from before version 1, so do not copy the agent code."
+
+[[lesson.s6-07]]
+id = "8vXoMqWgbQQ"
+title = "Top 8 Docker Best Practices for using Docker in Production"
+channel = "TechWorld with Nana"
+seconds = 1106
+uploaded = "2021-11-11"
+language = "English"
+start = 275
+why = "It explains the reasons behind three rules of this lesson: the order of the steps, the .dockerignore file, and not running as root."
+warning = "From 2021. The rules are the same today, but the version numbers on the screen are old. It contains a sponsor's message."
+
+[[lesson.s6-07]]
+id = "GToyQTGDOS4"
+title = "Docker for Machine Learning | Docker Crash Course | CampusX"
+channel = "CampusX"
+seconds = 5205
+uploaded = "2025-05-31"
+language = "Hindi"
+start = 144
+why = "In Hindi, it explains images, containers and the Dockerfile slowly, and then packs a small Python web app into a container."
+warning = "It uses Flask, not FastAPI, and its chapters do not include Compose or Postgres."
+
+[[lesson.s6-08]]
+id = "eqjngvKfabg"
+title = "Python FastAPI Tutorial (Part 19): Deploy with Docker - Serverless Containers and Custom Domain"
+channel = "Corey Schafer"
+seconds = 4753
+uploaded = "2026-04-21"
+language = "English"
+start = 1448
+why = "It carries a FastAPI app in a container, with a Neon Postgres database, all the way to a public address."
+warning = "It uses Google Cloud Run, not Railway or Render, so the buttons and commands differ from our README. Google Cloud needs its own account and may cost money. It is the last part of a series about a blog app."
+
+[[lesson.s6-08]]
+id = "KC8HT0eWSGk"
+title = "Complete Guide to Build and Deploy an AI Agent with Docker Containers and Python"
+channel = "CodingEntrepreneurs"
+seconds = 17382
+uploaded = "2025-06-14"
+language = "English"
+start = 6970
+why = "It puts a FastAPI container on Railway, which is one of the two services in our README."
+warning = "Watch only from 1:56:10 to 2:11:42. From June 2025, so Railway's pages and prices may look different. The description has partner links to hosting services."
+
+[[lesson.s6-08]]
+id = "_5N8IPPzJJQ"
+title = "Host FastAPI for FREE on Render in Hindi | FastAPI Deployment Guide 2025"
+channel = "Moh Technology"
+seconds = 641
+uploaded = "2025-11-28"
+language = "Hindi"
+start = 0
+why = "In Hindi, it puts a FastAPI app on Render from GitHub, sets the environment variables, and repairs common errors."
+warning = "It starts the app from requirements.txt and a start command, not from a container as we do. The description does not mention a database. Check the limits of the free offer on Render's own page."
+
+[[lesson.s6-09]]
+id = "KkhBQe-UHlI"
+title = "Build & Deploy an AI Agent with FastAPI, PostgreSQL & Docker Compose in 1 Hour (Full Course)"
+channel = "Doctor Code"
+seconds = 3396
+uploaded = "2026-12-21"
+language = "English"
+start = 375
+why = "It shows the whole stage in one project: tools, a FastAPI app, Postgres, a chat page, tests, Compose and going online."
+warning = "It writes the agent loop by hand and saves messages with SQLAlchemy. This course uses LangChain's agent and PostgresSaver. Its tests are pytest tests, not a smoke test from outside. The code link in the description was still an empty placeholder when we checked."
+
+[[lesson.s7-01]]
+id = "EQYW14hUiuo"
+title = "LangChain, LangGraph, CrewAI or None? Choose the Right AI Agent Framework"
+channel = "Manifold AI Learning"
+seconds = 1273
+uploaded = "2026-11-28"
+language = "English"
+start = 0
+why = "You see the same small agent in plain Python and in LangGraph, and then a simple way to decide whether you need a framework at all."
+warning = "It also talks about CrewAI and AutoGen, which this course does not use. The description promotes the channel's paid courses."
+
+[[lesson.s7-01]]
+id = "D7_ipDqhtwk"
+title = "How We Build Effective Agents: Barry Zhang, Anthropic"
+channel = "AI Engineer"
+seconds = 909
+uploaded = "2025-04-04"
+language = "English"
+start = 151
+why = "An engineer who builds agents explains when an agent is worth building and why it should stay simple."
+warning = "It is a conference talk from April 2025. The listing does not mention LangChain or LangGraph, so expect the general idea and not the library names."
+
+[[lesson.s7-01]]
+id = "31qyMKNB2RA"
+title = "LangChain Vs LangGraph | Agentic AI using LangGraph | Video 3 | CampusX"
+channel = "CampusX"
+seconds = 5249
+uploaded = "2025-07-04"
+language = "Hindi"
+start = 940
+why = "In Hindi, it goes through the reasons for choosing a graph one by one: control of the steps, saved state, surviving a failure and asking a person."
+warning = "It is from July 2025, before version 1, so LangChain code in it may use old names. The course uses create_agent. It compares LangChain with LangGraph; no chapter covers plain Python as a choice."
+
+[[lesson.s7-02]]
+id = "3AwKJLpFkFg"
+title = "Understanding Python: Lesson 76 - inspect"
+channel = "George Ogden"
+seconds = 539
+uploaded = "2022-01-03"
+language = "English"
+start = 144
+why = "It shows how Python itself can print the source code of a thing and list what it accepts, which are the two tools you write in this lesson."
+warning = "It is from January 2022. It covers Python's own inspect module, not LangGraph."
+
+[[lesson.s7-03]]
+id = "dQymWAUhCWQ"
+title = "The Secret to Reliable AI Agents: System Design Principles"
+channel = "Soheib Kiani"
+seconds = 1230
+uploaded = "2026-12-23"
+language = "English"
+start = 778
+why = "It follows one refund request through a design and adds the protections your review asks about: safe repeats, limits on untrusted text and approval."
+warning = "It teaches how to design the system, not how to review a finished plan. It is also aimed at interview preparation."
+
+[[lesson.s7-04]]
+id = "xtibWbnQDak"
+title = "Build Your First AI Research Agent with LangGraph and LangSmith Tracing - Step by Step Tutorial"
+channel = "GenAI Practice"
+seconds = 3726
+uploaded = "2026-11-06"
+language = "English"
+start = 489
+why = "You watch a similar research helper being built in Python, with several researchers working side by side and a report with numbered sources."
+warning = "It is close to a full build, so try the project first. It adds an approval step, subgraphs, Tavily web search and LangSmith, which your project does not ask for."
+
+[[lesson.s7-04]]
+id = "fPQ-XjVr26E"
+title = "LangGraph FULL Project Research Agent (step-by-step)"
+channel = "AI Career Lab"
+seconds = 10222
+uploaded = "2026-09-14"
+language = "English"
+start = 0
+why = "A much larger version of the same idea, useful after your own project works, to see how parallel research grows into a cited report."
+warning = "It is almost three hours long and uses OpenAI, Tavily and LangGraph Studio. Its analyst interviews are not part of your project."
+
+[[lesson.s7-04]]
+id = "Ou_v9lk0rxg"
+title = "This AI Agent Plans, Researches & Writes Blogs Automatically using LangGraph | Agentic AI Project"
+channel = "CampusX"
+seconds = 4804
+uploaded = "2026-01-31"
+language = "Hindi"
+start = 930
+why = "In Hindi, it builds the same shape of system: plan first, let several workers run side by side, then join the results."
+warning = "It writes blog posts instead of short answers, and it adds images and a Streamlit screen that you do not need."
+
+[[lesson.s7-05]]
+id = "EUAXkqQIPXY"
+title = "Temporal Unscripted: Compensating Transactions (part of Saga Pattern) in Python"
+channel = "Temporal"
+seconds = 1176
+uploaded = "2023-07-13"
+language = "English"
+start = 34
+why = "Two engineers write the undo steps live in Python, make a step fail, and watch the earlier actions being put right."
+warning = "It uses Temporal, a different tool, not LangGraph, and it is from 2023. You can skip from 1:50 to 3:32, which is not about the topic. It has a chapter on noting the undo step before the action; your project releases only reservations that returned True."
+
+[[lesson.s7-06]]
+id = "_IPP7_Bi8uA"
+title = "Persistence in LangGraph | Time Travel in LangGraph | CampusX"
+channel = "CampusX"
+seconds = 3494
+uploaded = "2025-07-31"
+language = "Hindi"
+start = 2285
+why = "In Hindi, this part explains how a graph with saved progress continues after a failure."
+warning = "It is from July 2025, before version 1, so some imports or names may differ. The idea of saved progress is the same. If the word checkpointer is new, start at 14:50."
+
+[[lesson.s8-01]]
+id = "sDv4f4s2SB8"
+title = "Gradient Descent, Step-by-Step"
+channel = "StatQuest with Josh Starmer"
+seconds = 1434
+uploaded = "2019-02-05"
+language = "English"
+start = 85
+why = "It does by hand what your program does: it starts with a guess for one number and corrects it step by step."
+warning = "You can stop at 14:48. After that it corrects two numbers at once. It expects that you know how a straight line is fitted to points, and it may find the slope with a rule of calculus, not with a tiny step."
+
+[[lesson.s8-01]]
+id = "IHZwWFHWa-w"
+title = "Gradient descent, how neural networks learn | Deep Learning Chapter 2"
+channel = "3Blue1Brown"
+seconds = 1233
+uploaded = "2017-10-16"
+language = "English"
+start = 181
+why = "It shows with moving pictures what a cost is, another word for the loss, and what walking downhill means when there are many numbers."
+warning = "Its example is a network that reads handwritten digits, and networks come in the next lesson. Stop at 13:01. The later parts look at that network and hold an interview."
+
+[[lesson.s8-01]]
+id = "vtOI7NgXMQQ"
+title = "Introduction to Gradient Descent | How Models Minimize Loss"
+channel = "Gate Smashers"
+seconds = 574
+uploaded = "2026-03-25"
+language = "Hindi"
+start = 25
+why = "A short Hindi explanation of the loss, the formula for the correction, and the slope."
+warning = "From 1:35 to 5:16 it compares types of gradient descent, which the lesson does not need. The last part works out a derivative, the school word for a slope."
+
+[[lesson.s8-02]]
+id = "68BZ5f7P94E"
+title = "Neural Networks Pt. 3: ReLU In Action!!!"
+channel = "StatQuest with Josh Starmer"
+seconds = 538
+uploaded = "2020-11-23"
+language = "English"
+start = 105
+why = "It follows numbers through a small network with ReLU, the same activation as in the lesson."
+warning = "It expects the teacher's earlier video on neural networks, but the lesson gives you what you need. The part from 7:38 is about the slope of ReLU."
+
+[[lesson.s8-02]]
+id = "VMj-3S1tku0"
+title = "The spelled-out intro to neural networks and backpropagation: building micrograd"
+channel = "Andrej Karpathy"
+seconds = 8752
+uploaded = "2022-08-16"
+language = "English"
+start = 488
+why = "A well-known researcher starts with the slope of one simple function and then sends the corrections backwards through a neuron by hand."
+warning = "The whole video is almost two and a half hours long. For this lesson, stop at 1:09:02. He builds his own small Python class for it, and his neuron uses tanh, another activation, not ReLU."
+
+[[lesson.s8-02]]
+id = "6M1wWQmcUjQ"
+title = "Backpropagation in Deep Learning | Part 1 | The What?"
+channel = "CampusX"
+seconds = 3258
+uploaded = "2022-03-30"
+language = "Hindi"
+start = 160
+why = "A slow Hindi explanation, step by step, of what backpropagation is."
+warning = "It is 54 minutes long and has no chapter with code. It belongs to a longer course and links to earlier videos on gradient descent and on the way forwards."
+
+[[lesson.s8-03]]
+id = "FHdlXe1bSe4"
+title = "The StatQuest Introduction to PyTorch"
+channel = "StatQuest with Josh Starmer"
+seconds = 1402
+uploaded = "2022-04-24"
+language = "English"
+start = 135
+why = "It builds a small network in PyTorch, draws its answers, and then lets backpropagation correct one of its numbers."
+warning = "From 2022. The network may be written in another way than with nn.Sequential, as in the lesson. It expects that you know ReLU and backpropagation, and you do."
+
+[[lesson.s8-03]]
+id = "VVDHU_TWwUg"
+title = "PyTorch Tutorial 06 - Training Pipeline: Model, Loss, and Optimizer"
+channel = "Patrick Loeber"
+seconds = 855
+uploaded = "2019-12-28"
+language = "English"
+start = 0
+why = "It takes a training loop written by hand and replaces the loss and the corrections with PyTorch's own parts, one after another."
+warning = "From 2019, so small details may look different today. The last part, from 11:22, makes a model class of its own, which this lesson does not need."
+
+[[lesson.s8-03]]
+id = "MKxEbbKpL5Q"
+title = "PyTorch Training Pipeline | Video 4 | CampusX"
+channel = "CampusX"
+seconds = 1820
+uploaded = "2024-12-02"
+language = "Hindi"
+start = 247
+why = "It writes a full training loop in Hindi and explains the order of the steps first."
+warning = "It is video 4 of a PyTorch course and begins with a look back at the earlier ones. The code follows from 5:45."
+
+[[lesson.s8-04]]
+id = "CODw8292uqE"
+title = "Early Stopping. The Most Popular Regularization Technique In Machine Learning."
+channel = "Underfitted"
+seconds = 388
+uploaded = "2022-08-22"
+language = "English"
+start = 20
+why = "In six minutes it shows how training too long makes a model worse on new data, and how to stop at the right moment."
+warning = "Its chapters do not name test data, so keep the lesson's third part in mind."
+
+[[lesson.s8-04]]
+id = "TCH_1BHY58I"
+title = "Building makemore Part 2: MLP"
+channel = "Andrej Karpathy"
+seconds = 4539
+uploaded = "2022-09-12"
+language = "English"
+start = 3200
+why = "A well-known researcher splits his data into training, validation and test parts and says why he needs all three."
+warning = "Watch from 53:20 to 1:00:49. The rest builds a model that guesses the next letter, which is closer to lesson 8-06."
+
+[[lesson.s8-04]]
+id = "Ygvskt5HadI"
+title = "Early Stopping In Neural Networks | End to End Deep Learning Course"
+channel = "CampusX"
+seconds = 720
+uploaded = "2022-05-02"
+language = "Hindi"
+start = 0
+why = "A Hindi lesson of 12 minutes on stopping when the validation result no longer gets better."
+warning = "It has no chapters. It is from 2022 and part of a longer course, so the code may look different from the lesson."
+
+[[lesson.s8-05]]
+id = "zduSFxRajkE"
+title = "Let's build the GPT Tokenizer"
+channel = "Andrej Karpathy"
+seconds = 8014
+uploaded = "2024-02-20"
+language = "English"
+start = 1430
+why = "A well-known researcher builds the same method in Python: count the pairs, join the most common one, repeat."
+warning = "The whole video is over two hours long. For this lesson, watch 23:50 to 39:20, and then 1:51:41 to 2:10:20 on why tokens cause strange mistakes."
+
+[[lesson.s8-05]]
+id = "4A_nfXyBD08"
+title = "TOKENIZATION: How AI models turn text into numbers | Byte-Pair Encoding"
+channel = "Annie Sexton"
+seconds = 434
+uploaded = "2025-08-07"
+language = "English"
+start = 33
+why = "In seven minutes it explains the joining of pairs, and why bytes let a tokenizer handle every language."
+warning = "It explains the idea only. Its chapters show no code."
+
+[[lesson.s8-05]]
+id = "eEG_kJokTZM"
+title = "LLM Tokenization Explained in Hindi: Dataset Prep to BPE"
+channel = "Niraj jha"
+seconds = 946
+uploaded = "2026-12-23"
+language = "Hindi"
+start = 235
+why = "It compares whole words with single letters in Hindi and then explains byte pair encoding and special tokens."
+warning = "You can stop at 7:55. The rest prepares data for training and looks at large models. It is a newer video from a small channel."
+
+[[lesson.s8-06]]
+id = "TCH_1BHY58I"
+title = "Building makemore Part 2: MLP"
+channel = "Andrej Karpathy"
+seconds = 4539
+uploaded = "2022-09-12"
+language = "English"
+start = 739
+why = "It makes an embedding table, adds the scores and the loss, and trains the network in PyTorch, much like your program."
+warning = "Watch from 12:19 to 41:25. It guesses the next letter from several letters before it, and it has one more layer than the lesson. The picture of the learned table is at 1:05:27."
+
+[[lesson.s8-06]]
+id = "NURcDHhYe98"
+title = "What is perplexity?"
+channel = "Hugging Face"
+seconds = 133
+uploaded = "2021-11-15"
+language = "English"
+start = 34
+why = "In two minutes it leads from the chance of a sentence to cross-entropy and perplexity."
+warning = "It is very short and belongs to a course on the Hugging Face libraries, so its code uses tools that this lesson does not need."
+
+[[lesson.s8-06]]
+id = "392HUqkwfbU"
+title = "LLM में Perplexity क्या है? हाथ से समझिए (Hindi)"
+channel = "ML Explained"
+seconds = 373
+uploaded = "2026-12-14"
+language = "Hindi"
+start = 0
+why = "It works out perplexity by hand in Hindi, token by token, and names three mistakes when people compare it."
+warning = "It continues a video about other measures and speaks of bits. The part from 3:20 to 4:31 is about the newest large models and can be skipped."
+
+[[lesson.s8-07]]
+id = "eMlx5fFNoYc"
+title = "Attention in transformers, step-by-step | Deep Learning Chapter 6"
+channel = "3Blue1Brown"
+seconds = 1569
+uploaded = "2024-04-07"
+language = "English"
+start = 269
+why = "It shows with moving pictures how queries and keys make the shares, how later words are hidden, and what the values do."
+warning = "Stop at 15:44. Counting the numbers, several heads and the rest go further than this lesson."
+
+[[lesson.s8-07]]
+id = "kCc8FmEb1nY"
+title = "Let's build GPT: from scratch, in code, spelled out."
+channel = "Andrej Karpathy"
+seconds = 6980
+uploaded = "2023-01-17"
+language = "English"
+start = 3720
+why = "The researcher who made it calls this part the crux of his video: self-attention written in PyTorch, with the mask."
+warning = "Watch from 1:02:00 to 1:19:11. The code works on many texts at once, so its tables have one direction more than in the lesson."
+
+[[lesson.s8-07]]
+id = "-tCKPl_8Xb8"
+title = "Self Attention in Transformers | Deep Learning | Simple Explanation with Code!"
+channel = "CampusX"
+seconds = 5003
+uploaded = "2024-02-08"
+language = "Hindi"
+start = 420
+why = "A very patient Hindi explanation that first does attention without learned numbers and then adds query, key and value."
+warning = "It is 83 minutes long. If you have little time, start at 50:15. Its chapters do not mention the mask that hides later words."
+
+[[lesson.s8-08]]
+id = "kCc8FmEb1nY"
+title = "Let's build GPT: from scratch, in code, spelled out."
+channel = "Andrej Karpathy"
+seconds = 6980
+uploaded = "2023-01-17"
+language = "English"
+start = 4919
+why = "It adds the parts of the block one by one in code: several heads, feed-forward, the residual, and the layer norm."
+warning = "Watch from 1:21:59 to 1:37:49. The part before it, from 1:02:00, belongs to the last lesson."
+
+[[lesson.s8-08]]
+id = "G45TuC6zRf4"
+title = "Layer Normalization - EXPLAINED (in Transformer Neural Networks)"
+channel = "CodeEmporium"
+seconds = 813
+uploaded = "2023-02-20"
+language = "English"
+start = 56
+why = "It explains the two helpers of a block, adding and normalising, and works out a layer norm by hand."
+warning = "Its picture is the encoder, the half of a transformer that reads a whole text at once. The two helpers work the same way in your block."
+
+[[lesson.s8-08]]
+id = "Vs87qcdm8l0"
+title = "Transformer Architecture | Part 1 Encoder Architecture | CampusX"
+channel = "CampusX"
+seconds = 3298
+uploaded = "2024-07-09"
+language = "Hindi"
+start = 782
+why = "It goes through a whole block slowly in Hindi, and the feed-forward part has a chapter of its own."
+warning = "It explains the encoder, which has no mask. You can stop at 41:39, where questions begin. It expects earlier videos of the same course on attention and layer norm."
+
+[[lesson.s8-09]]
+id = "kCc8FmEb1nY"
+title = "Let's build GPT: from scratch, in code, spelled out."
+channel = "Andrej Karpathy"
+seconds = 6980
+uploaded = "2023-01-17"
+language = "English"
+start = 472
+why = "A very well-known video on this very project: a small GPT that learns from texts by Shakespeare."
+warning = "It is almost two hours long, so watch it in parts. For the data, the training and the writing, 7:52 to 42:13 is enough. You saw the parts on attention and blocks in the last two lessons."
+
+[[lesson.s8-09]]
+id = "C9QSpl5nmrY"
+title = "Coding a ChatGPT Like Transformer From Scratch in PyTorch"
+channel = "StatQuest with Josh Starmer"
+seconds = 1871
+uploaded = "2024-06-30"
+language = "English"
+start = 124
+why = "It types out a complete small transformer in PyTorch, trains it and uses it, in about half an hour."
+warning = "It expects the teacher's earlier videos on transformers and tables of numbers. Its code is built up in another way than yours."
+
+[[lesson.s8-09]]
+id = "Jq3jcvPe15o"
+title = "How GPT Works: Build Your Own Mini GPT From Scratch | PyTorch"
+channel = "Code With Aarohi Hindi"
+seconds = 3646
+uploaded = "2025-12-04"
+language = "Hindi"
+start = 0
+why = "A Hindi lesson that builds, trains and uses a small GPT in PyTorch."
+warning = "It is an hour long and has no chapters. It cuts the text into words, while yours uses single letters."
+
+[[lesson.s8-10]]
+id = "zjkBMFhNj_g"
+title = "[1hr Talk] Intro to Large Language Models"
+channel = "Andrej Karpathy"
+seconds = 3588
+uploaded = "2023-11-22"
+language = "English"
+start = 257
+why = "A well-known researcher explains for everybody how a large model is trained and how it then becomes an assistant."
+warning = "Watch from 4:17 to 17:52. It is from November 2023, so the sizes and prices in it are old."
+
+[[lesson.s8-10]]
+id = "TO23OYSFhtk"
+title = "Training LLMs at Scale #1 | 7B Model Needs 112GB: Your GPU Only Has 80"
+channel = "Papers by Hand"
+seconds = 1222
+uploaded = "2026-09-28"
+language = "English"
+start = 110
+why = "It works out with a pencil why training needs about 16 bytes for each number, the same count as in the lesson."
+warning = "From 9:35 it goes into the memory for the texts and ways to save it, which is more than you need."
+
+[[lesson.s8-10]]
+id = "GQGFqWPl9lQ"
+title = "How are LLMs built?"
+channel = "codebasics"
+seconds = 1544
+uploaded = "2025-11-12"
+language = "English"
+start = 34
+why = "It follows the whole way in order: collecting text, tokens, the plan of the model, training and testing."
+warning = "It is an overview of 26 minutes. Its chapters do not show the counting of numbers and memory."
+
+[[lesson.s8-11]]
+id = "0Eu38dOv3_M"
+title = "Data Leakage and Data Split | How to measure a model honestly"
+channel = "MLGINEERS"
+seconds = 634
+uploaded = "2026-10-29"
+language = "English"
+start = 409
+why = "It names the common leaks between training and test data, also the one where a group of copies is on both sides."
+warning = "It is about machine learning in general, not about chats. The part before 6:49 repeats the lesson on memorising."
+
+[[lesson.s8-11]]
+id = "etI2ov2eS_4"
+title = "How to Create Data for Fine Tuning | How to create data for LLM fine tuning | Data preparation LLM"
+channel = "Unfold Data Science"
+seconds = 2189
+uploaded = "2025-06-30"
+language = "English"
+start = 92
+why = "It speaks about good and bad examples, the usual forms of such data, and how to plan what you need."
+warning = "For this lesson, 1:32 to 10:38 is enough. Its chapters name neither private data nor the split into training and test."
+
+[[lesson.s8-11]]
+id = "fisFyf_n0QY"
+title = "What is Data Leakage | Data Leakage vs Overfitting Explained"
+channel = "Gate Smashers"
+seconds = 308
+uploaded = "2026-08-13"
+language = "Hindi"
+start = 0
+why = "Five minutes in Hindi on data leakage and how it differs from overfitting."
+warning = "It has no chapters, and its description says nothing about the content. It is general and not about training a chat model."
+
+[[lesson.s8-12]]
+id = "t1caDsMzWBk"
+title = "LoRA & QLoRA Fine-tuning Explained In-Depth"
+channel = "Mark Hennings"
+seconds = 879
+uploaded = "2023-12-14"
+language = "English"
+start = 139
+why = "It explains how the two thin tables of LoRA work, what the rank r is, and what alpha does."
+warning = "From 2023. The part from 8:04 to 11:17 is about QLoRA, a way to save more memory, which the lesson does not use."
+
+[[lesson.s8-12]]
+id = "XDOSVh9jJiA"
+title = "Fine-Tuning Local Models with LoRA in Python (Theory & Code)"
+channel = "NeuralNine"
+seconds = 3456
+uploaded = "2025-05-16"
+language = "English"
+start = 53
+why = "It explains LoRA and then trains a small helper with the peft library on its own computer, with a test afterwards."
+warning = "It is almost an hour long. The theory ends at 14:44. A shorter example with the teacher's own data is at 48:14. Its models and tasks are different from yours."
+
+[[lesson.s8-12]]
+id = "-TDzHhYBlcE"
+title = "LoRA Explained (Hindi): 27B model का सिर्फ़ 0.42% train करके fine-tuning"
+channel = "ML Explained"
+seconds = 1112
+uploaded = "2026-12-15"
+language = "Hindi"
+start = 350
+why = "It explains LoRA in Hindi, works through two training rounds by hand and shows how the tables are joined at the end."
+warning = "The rounds by hand, from 7:59 to 14:01, have more arithmetic than the lesson. It is a new video from a small channel."
+
+[[lesson.s8-13]]
+id = "OT67xPjQkz8"
+title = "Understanding Catastrophic Forgetting in LLM: Simply Explained"
+channel = "AppliedAI"
+seconds = 245
+uploaded = "2024-11-12"
+language = "English"
+start = 0
+why = "In four minutes it explains why a model loses old skills in a new training, and what makes the loss smaller."
+warning = "It has no chapters, and its description promises an explanation, not code or a measurement."
+
+[[lesson.s8-13]]
+id = "XDOSVh9jJiA"
+title = "Fine-Tuning Local Models with LoRA in Python (Theory & Code)"
+channel = "NeuralNine"
+seconds = 3456
+uploaded = "2025-05-16"
+language = "English"
+start = 2034
+why = "It shows how a trained model can be tested: a chapter for a test on sums, after a training on sums."
+warning = "Watch from 33:54 to 48:14. It tests the new job. Its chapters do not mention a test of old skills or several seeds, which are the main points of the lesson."
+
+[[lesson.s8-14]]
+id = "bbVoDXoPrPM"
+title = "Fine-tuning LLMs on Human Feedback (RLHF + DPO)"
+channel = "Shaw Talebi"
+seconds = 1733
+uploaded = "2025-03-03"
+language = "English"
+start = 318
+why = "It explains learning from people's choices, then DPO, and then trains a small model with pairs and checks the result."
+warning = "Skip 9:20 to 10:30, on a method called PPO. It trains another model for another job, so its code will not match yours."
+
+[[lesson.s8-14]]
+id = "qPN_XZcJf_s"
+title = "Reinforcement Learning with Human Feedback (RLHF), Clearly Explained!!!"
+channel = "StatQuest with Josh Starmer"
+seconds = 1081
+uploaded = "2025-05-04"
+language = "English"
+start = 455
+why = "It explains the older way with a reward model, step by step: first how the judge is trained, then how it is used."
+warning = "Its chapters do not mention DPO, which you use in the lesson."
+
+[[lesson.s8-14]]
+id = "92qDfT8pENs"
+title = "Reward Hacking: Concrete Problems in AI Safety Part 3"
+channel = "Robert Miles AI Safety"
+seconds = 416
+uploaded = "2017-08-12"
+language = "English"
+start = 67
+why = "It shows how programs in games got many points in a way that nobody wanted, which is what reward hacking means."
+warning = "From 2017, before chat models. The examples come from games, but the danger is the same."
+
+[[lesson.s8-15]]
+id = "4uvq8Cz3A7Y"
+title = "What Is Model Distillation? How Smaller AI Models Learn"
+channel = "IBM Technology"
+seconds = 812
+uploaded = "2026-11-10"
+language = "English"
+start = 144
+why = "It introduces the teacher and the student and shows why the chances of the teacher say more than one right answer."
+warning = "It teaches with the chances for each token, the narrower meaning of the word. Your student learns from finished texts."
+
+[[lesson.s8-15]]
+id = "jrJKRYAdh7I"
+title = "Knowledge Distillation: How LLMs train each other"
+channel = "Julia Turc"
+seconds = 964
+uploaded = "2025-04-30"
+language = "English"
+start = 577
+why = "It compares real distillation with learning only from a teacher's texts, which is what you do in the lesson."
+warning = "Watch from 9:37 to 13:18. The history before it uses more mathematics than you need."
+
+[[lesson.s8-15]]
+id = "_3asoj46jVw"
+title = "Knowledge Distillation Simplified | Teacher to Student Model for LLMs (Step-by-Step with Demo) #ai"
+channel = "Unfold Data Science"
+seconds = 1753
+uploaded = "2025-08-19"
+language = "Hindi"
+start = 0
+why = "A Hindi explanation with an everyday comparison and a demonstration in Python."
+warning = "It has no chapters. Its description names mathematics that the lesson does not use, such as KL divergence."
+
+[[lesson.s8-16]]
+id = "DSLwboFJJK4"
+title = "Hugging Face SafeTensors LLMs in Ollama"
+channel = "Learn Data with Mark"
+seconds = 397
+uploaded = "2024-06-01"
+language = "English"
+start = 130
+why = "The same way as in the lesson: a model from a folder on your computer, a template for it, building it in Ollama, and then a smaller version."
+warning = "From 2024, so the commands and the names of the sizes may have changed. It uses a ready model, so there is nothing to merge."
+
+[[lesson.s8-16]]
+id = "eUtAHmEC9zo"
+title = "LLM Quantization Explained in 13 Minutes"
+channel = "KodeKloud"
+seconds = 791
+uploaded = "2026-12-18"
+language = "English"
+start = 128
+why = "It explains blocks and steps when numbers are made smaller, and compares the sizes of the same model in Ollama."
+warning = "The demonstration from 9:51 runs on a rented computer of the channel. You need no account for this lesson."
+
+[[lesson.s8-16]]
+id = "YcAYmIFtA0o"
+title = "Ollama Masterclass 2026: Run Powerful Local LLMs with Ollama (3-Hour Full Course) | CampusX"
+channel = "CampusX"
+seconds = 10180
+uploaded = "2026-01-17"
+language = "Hindi"
+start = 6242
+why = "The chapter on model files in a long Hindi course about Ollama."
+warning = "Watch only from 1:44:02 to 1:59:04. Its chapters do not mention bringing in a model that you trained yourself, or making it smaller."
+
+[[lesson.s8-17]]
+id = "zYGDpG-pTho"
+title = "RAG vs Fine-Tuning vs Prompt Engineering: Optimizing AI Models"
+channel = "IBM Technology"
+seconds = 790
+uploaded = "2025-04-14"
+language = "English"
+start = 0
+why = "It puts the three ways side by side, explains each of them, and ends with joining them."
+warning = "It is an explanation without measurements. The description also advertises a paid certificate."
+
+[[lesson.s8-17]]
+id = "-W2JdSl1v48"
+title = "Is Fine-Tuning Still Needed? LLMs, RAG, & LoRA"
+channel = "IBM Technology"
+seconds = 652
+uploaded = "2026-07-21"
+language = "English"
+start = 54
+why = "It asks the lesson's question from the other side: when is training still worth it, now that ready models are better?"
+warning = "It is an opinion with reasons, not a test. Your own test decides."
+
+[[lesson.s8-17]]
+id = "BpDvZVwjf2E"
+title = "[हिन्दी] RAG vs Fine Tuning vs Prompt Engineering"
+channel = "codebasics Hindi"
+seconds = 658
+uploaded = "2025-10-20"
+language = "Hindi"
+start = 0
+why = "A Hindi comparison of the three ways in simple words, in eleven minutes."
+warning = "It has no chapters. The description also advertises the author's paid courses."
+
+[[lesson.s8-18]]
+id = "LB_MFYCjb3U"
+title = "Query Rewriting Explained: The Hidden Step Before Retrieval"
+channel = "Schovia"
+seconds = 671
+uploaded = "2026-07-14"
+language = "English"
+start = 39
+why = "It covers all three ways of the lesson in the same order, and then what they cost and how a rewrite can go wrong."
+warning = "It explains the ideas only. The part from 5:37 to 6:38, on splitting a question, is extra."
+
+[[lesson.s8-18]]
+id = "SaDzIVkYqyY"
+title = "RAG from scratch: Part 9 (Query Translation -- HyDE)"
+channel = "LangChain"
+seconds = 286
+uploaded = "2024-02-14"
+language = "English"
+start = 0
+why = "The makers of LangChain explain HyDE and show it in code in five minutes."
+warning = "From early 2024, before LangChain version 1, so imports may differ. It has no chapters."
+
+[[lesson.s8-18]]
+id = "qn3A-gCquM0"
+title = "Query Transformation: HyDE, Multi-Query & Decomposition in Retrieval Augmented Generation"
+channel = "Yash Jain"
+seconds = 824
+uploaded = "2026-08-01"
+language = "Hindi"
+start = 0
+why = "A Hindi lesson on HyDE and on asking in several ways, with when to use each."
+warning = "It has no chapters. It also covers splitting a question into parts. Its description does not mention making a question complete from the talk before."
+
+[[lesson.s8-19]]
+id = "tA85v3aGBIU"
+title = "RAG Reranking Explained: Bi-Encoder vs Cross-Encoder (with benchmarking code)"
+channel = "Abid Saudagar"
+seconds = 721
+uploaded = "2026-08-09"
+language = "English"
+start = 44
+why = "It compares the fast search with the careful model and measures both: how much better, and how much slower."
+warning = "It measures with a public collection of science texts. Your own texts can give another result, as the lesson shows. The end, from 11:41, is about another method."
+
+[[lesson.s8-19]]
+id = "XvKiTfd6Xvo"
+title = "The Complete Guide to Hybrid Search in RAG (BM25 + Embeddings + Reranker)"
+channel = "Dave Ebbelaar"
+seconds = 3557
+uploaded = "2026-05-14"
+language = "English"
+start = 2636
+why = "It adds a careful second model to a finished search in Python and then measures the result."
+warning = "Watch from 43:56 to 54:27. The part before it builds the joined search that you know from lesson 5-03."
+
+[[lesson.s8-19]]
+id = "3eb3Dt9EmkQ"
+title = "Reranking: Two-Stage Retrieval in Retrieval Augmented Generation"
+channel = "Yash Jain"
+seconds = 1044
+uploaded = "2026-07-31"
+language = "Hindi"
+start = 0
+why = "A Hindi explanation of searching in two steps: first many texts quickly, then a careful sorting."
+warning = "It has no chapters, and its description does not say which model it uses."
+
+[[lesson.s8-20]]
+id = "wQEl0GGxPcM"
+title = "Advanced RAG 02 - Parent Document Retriever"
+channel = "Sam Witteveen"
+seconds = 889
+uploaded = "2023-10-01"
+language = "English"
+start = 52
+why = "A drawing shows how small pieces are found and the larger text is handed over, the main idea of the lesson."
+warning = "From 2023. The drawing, up to 4:56, is what you need. The code after it is for an old version of LangChain, and the video is tagged with OpenAI, a paid service."
+
+[[lesson.s8-20]]
+id = "zSyppqyTboA"
+title = "Advanced RAG Chunking: Contextual & Structural Chunking with LangChain & Ollama (100% Local)"
+channel = "Venelin Valkov"
+seconds = 816
+uploaded = "2026-01-12"
+language = "English"
+start = 0
+why = "It gives each piece the words that it lost when it was cut, with a local model in Ollama, and shows the price in tokens."
+warning = "A model writes the added words here, while the lesson adds the bill number without one. The full source code is behind a paid course. You do not need it."
+
+[[lesson.s8-21]]
+id = "E2shqsYwxck"
+title = "Building Corrective RAG from scratch with open-source, local LLMs"
+channel = "LangChain"
+seconds = 1560
+uploaded = "2024-02-16"
+language = "English"
+start = 535
+why = "The makers of LangChain build a search that checks its pieces, as a graph with a local model, and the grader answers in JSON."
+warning = "From early 2024, so imports and model names have changed. Watch for the plan of the graph, and use the lesson's code."
+
+[[lesson.s8-21]]
+id = "pbAd8O1Lvm4"
+title = "Self-reflective RAG with LangGraph: Self-RAG and CRAG"
+channel = "LangChain"
+seconds = 1058
+uploaded = "2024-02-07"
+language = "English"
+start = 74
+why = "It shows why a graph suits a search that can go back and try again, and goes through a plan for it in code."
+warning = "From early 2024, with old imports. Skip the end, from 13:46, on a paid service for tracing."
+
+[[lesson.s8-21]]
+id = "41XDn81nR5c"
+title = "Advanced RAG: How Corrective RAG (CRAG) Solves Traditional RAG Problems | CampusX"
+channel = "CampusX"
+seconds = 4509
+uploaded = "2026-02-09"
+language = "Hindi"
+start = 2140
+why = "It builds the grader in Hindi, and later the writing of better search words."
+warning = "Watch from 35:40 to 53:42, and from 1:00:43 to 1:07:18. When the pieces are bad, it searches the web with an online service. The lesson searches the same texts again."
+
+[[lesson.s8-22]]
+id = "2o0Q85JUZNk"
+title = "Graph RAG Simply Explained"
+channel = "codebasics"
+seconds = 832
+uploaded = "2026-09-07"
+language = "English"
+start = 20
+why = "It explains how facts are linked, how a program walks along the links, and when this is worth the work."
+warning = "The description names a company's product. You need no such product for the lesson."
+
+[[lesson.s8-22]]
+id = "HZ5YTanv5QE"
+title = "Breadth-first search in 4 minutes"
+channel = "Michael Sambol"
+seconds = 239
+uploaded = "2022-03-28"
+language = "English"
+start = 33
+why = "It shows the walk itself on a small drawing: near things first, then those further away."
+warning = "It is about the walk in general. Its chapters do not mention a limit of steps, which the lesson adds."
+
+[[lesson.s8-22]]
+id = "ig5gnMyvdek"
+title = "GraphRAG: Knowledge Graphs Meet Vector Search in Retrieval Augmented Generation"
+channel = "Yash Jain"
+seconds = 1451
+uploaded = "2026-08-05"
+language = "Hindi"
+start = 0
+why = "A Hindi lesson on joining linked facts with a search by meaning, for questions that need several texts."
+warning = "It has no chapters. It joins the graph with a vector search, which goes further than the lesson."
+
+[[lesson.s8-23]]
+id = "kP_aaFnXLmY"
+title = "3. Tutorial: How to create an LLM judge and align with human labels"
+channel = "Evidently AI"
+seconds = 1463
+uploaded = "2025-05-11"
+language = "English"
+start = 30
+why = "It does what the lesson asks for: first be the judge yourself, then let a model judge, and compare the two."
+warning = "Up to 5:06 it explains the plan. After that it uses the maker's own library and a paid model. You need neither."
+
+[[lesson.s8-23]]
+id = "qI2qQfOG0Js"
+title = "6.1 How to evaluate a RAG system: methods and metrics"
+channel = "Evidently AI"
+seconds = 427
+uploaded = "2025-05-20"
+language = "English"
+start = 63
+why = "In seven minutes it separates the two sides, the search and the answer, and shows how to test each."
+warning = "It is part of a course by the maker of a testing tool. It has no chapter on checking the judge itself."
+
+[[lesson.s8-23]]
+id = "PATGn2XhmCY"
+title = "Evaluating RAG: Testing the Generator & Full Pipeline with the RAG Triad | CampusX"
+channel = "CampusX"
+seconds = 4888
+uploaded = "2026-08-15"
+language = "Hindi"
+start = 451
+why = "It shows in Hindi how an answer is split into single claims, and how a faithful answer can still miss the question."
+warning = "Watch from 7:31 to 32:45. The rest uses a testing library, an online service and a longer project."
+
+[[lesson.s8-24]]
+id = "2Gz0T6JS4B8"
+title = "4 Techniques for Intent-Based Routing: How to route AI queries like a pro"
+channel = "Zahiruddin Tavargere"
+seconds = 1806
+uploaded = "2025-09-07"
+language = "English"
+start = 364
+why = "It builds the first part of your project in several ways, among them fixed rules and a small trained model, so you can compare them."
+warning = "It uses LangGraph and several agents, which this project does not need. Its trained model is not made with LoRA."
+
+[[lesson.s8-24]]
+id = "d6ieC2pHikk"
+title = "Build a Local RAG App with Hybrid Search, Reranking & Memory (Ollama + FastAPI)"
+channel = "MLTut"
+seconds = 3350
+uploaded = "2026-08-10"
+language = "English"
+start = 2094
+why = "It joins a word search, a search by meaning and a careful second model in an assistant that runs on its own computer."
+warning = "Watch from 34:54 to 47:00. It uses a database in Docker and has no chapter on a router, an honest no or a fixed test."
+
+[[lesson.s8-24]]
+id = "4zn-gSckVTQ"
+title = "How to Answer \"How Do You Evaluate Your RAG App?\" in GenAI Interviews | CampusX"
+channel = "CampusX"
+seconds = 2780
+uploaded = "2026-08-06"
+language = "Hindi"
+start = 334
+why = "It plans in Hindi how to test a whole assistant: the search, the writer, and then both together."
+warning = "It is framed as an answer for a job interview, and it speaks about tools and services that you do not need. You can stop at 22:20."
+
+[[lesson.s9-01]]
+id = "NIwexiIjASA"
+title = "Machine Learning Crash Course: Fairness"
+channel = "Google for Developers"
+seconds = 89
+uploaded = "2024-09-12"
+language = "English"
+start = 0
+why = "In a minute and a half, it shows how a good result over all can hide a group that is treated badly. The case is about places at a university."
+warning = "It is a short start, not a full explanation. It does not name the swap test or the repairs in its description."
+
+[[lesson.s9-01]]
+id = "gV0_raKR2UQ"
+title = "Algorithmic Bias and Fairness: Crash Course AI #18"
+channel = "CrashCourse"
+seconds = 680
+uploaded = "2019-12-13"
+language = "English"
+start = 68
+why = "It goes through five ways in which unfairness enters. Three of them are in the lesson: old unfair decisions, groups with too few examples, and measuring the wrong thing."
+warning = "From 2019, before today's chat models. Its description mentions no code. The part from 6:02 to 6:52, on people who feed a program bad data on purpose, is not in the lesson."
+
+[[lesson.s9-01]]
+id = "3UcSq1dGW2c"
+title = "Introduction to Algorithm Fairness | Causes, Measuring & Preventing Unfairness in Machine Learning"
+channel = "A Data Odyssey"
+seconds = 345
+uploaded = "2023-08-21"
+language = "English"
+start = 120
+why = "It gives a short overview of the causes, of ways to measure unfairness, and of ways to repair it."
+warning = "An overview of under six minutes. Its description promises no code. It is about models in general, and it advertises other courses of the teacher."
+
+[[lesson.s9-02]]
+id = "XeUB4h1OO1g"
+title = "GRPO - Group Relative Policy Optimization  - How DeepSeek trains reasoning models"
+channel = "Luis Serrano Academy"
+seconds = 1337
+uploaded = "2025-05-08"
+language = "English"
+start = 330
+why = "A well-known teacher explains GRPO in a friendly way: several answers get points, and each is compared with the average."
+warning = "You can stop at 10:30. After that it goes into the full formula, with parts that our much simpler form does not have."
+
+[[lesson.s9-02]]
+id = "237Hf7Q3lgg"
+title = "Build A Reasoning Model From Scratch 6: Reinforcement Learning 1 (Implementing GRPO for RLVR)"
+channel = "Sebastian Raschka"
+seconds = 5214
+uploaded = "2026-10-03"
+language = "English"
+start = 114
+why = "The writer of well-known books on building models explains what a reasoning model is, how a program can check answers and give points, and GRPO with a comparison from cooking."
+warning = "Watch from 1:54 to 31:43 and leave out 23:04 to 26:40, which compares it with another method, PPO. From 35:04 it is mostly code for a larger, ready-made model, which will not match yours. The whole video is 87 minutes long."
+
+[[lesson.s9-03]]
+id = "sOPDGQjFcuM"
+title = "A Visual Guide to Mixture of Experts (MoE) in LLMs"
+channel = "Maarten Grootendorst"
+seconds = 1184
+uploaded = "2024-11-18"
+language = "English"
+start = 34
+why = "It draws the experts, the router and the extra loss that spreads the work, and then counts the numbers of Mixtral, as the lesson does."
+warning = "You can stop at 13:42, where models for pictures begin. It is from November 2024, so newer models are missing. Its outline writes Mixtral 7x8B, and the real name is Mixtral 8x7B."
+
+[[lesson.s9-03]]
+id = "0QQlYR1r6pQ"
+title = "Mixture of Experts (MoE), Visually Explained"
+channel = "Jia-Bin Huang"
+seconds = 1906
+uploaded = "2026-02-08"
+language = "English"
+start = 353
+why = "It explains the experts, the router and the even spreading of work step by step. If you want to repeat the feed-forward part first, begin at 1:41."
+warning = "It goes deeper than the lesson. You can stop at 9:37 and come back for 17:26 to 21:29, on the extra loss. The later parts are for people who train large models."
+
+[[lesson.s9-03]]
+id = "8V1p30vtTuI"
+title = "Mixture of Experts (MoE) Explained: Routing and Load Balancing"
+channel = "Softmaxedd"
+seconds = 572
+uploaded = "2026-10-14"
+language = "English"
+start = 78
+why = "It shows why a few experts can take all the work, and from 8:46 why such a model saves calculations and not memory."
+warning = "It is a new video from a small channel. The parts from 4:42 to 6:06 and from 7:44 to 8:46 are more than you need."
+
+[[lesson.s9-04]]
+id = "7OrMFn86PlM"
+title = "KV Cache in LLMs Explained Visually | How LLMs Generate Tokens Faster"
+channel = "ExplainingAI"
+seconds = 1230
+uploaded = "2026-04-08"
+language = "English"
+start = 259
+why = "It shows with pictures which calculations are repeated for each new token, and how the KV cache avoids them."
+warning = "From 7:28 to 17:34 it builds the cache into a GPT, which the lesson does not ask for. The results and the memory it costs come at 17:34. It is about one text, not about many people."
+
+[[lesson.s9-04]]
+id = "80bIUggRJf4"
+title = "The KV Cache: Memory Usage in Transformers"
+channel = "Efficient NLP"
+seconds = 513
+uploaded = "2023-07-21"
+language = "English"
+start = 247
+why = "In about four minutes it explains the KV cache and works out how much memory it takes."
+warning = "From 2023, so its examples of models are old. Its chapters do not mention batches or equal beginnings."
+
+[[lesson.s9-04]]
+id = "BrDCT5Jr-is"
+title = "Paged Attention and Continuous Batching: How vLLM Actually Works"
+channel = "Agent Engineering"
+seconds = 721
+uploaded = "2026-10-06"
+language = "English"
+start = 85
+why = "It compares a batch that waits for its longest answer with one that fills free places at once, as vLLM does. That is the subject of Break."
+warning = "You can stop at 2:55. Prefix caching comes at 7:19, together with harder things. It is from a small channel, and its results come from large graphics cards, so do not expect them on your computer."
+
+[[lesson.s9-05]]
+id = "kDPzdyX76cg"
+title = "Build a voice agent with LangChain"
+channel = "LangChain"
+seconds = 1459
+uploaded = "2025-12-09"
+language = "English"
+start = 375
+why = "The makers of LangChain compare two ways to build a voice assistant. One is the chain of the lesson: speech to text, agent, text to speech."
+warning = "The other way, one model that hears and speaks, is not in the lesson. From 17:32 it is about sending sound and text in a stream, which is more than you need. Its chapters do not mention reading a number back."
+
+[[lesson.s9-05]]
+id = "HbY51mVKrcE"
+title = "OpenAI Whisper Demo: Convert Speech to Text in Python"
+channel = "Rob Mulla"
+seconds = 298
+uploaded = "2022-09-22"
+language = "English"
+start = 47
+why = "In five minutes it turns a recording into text with Whisper in Python."
+warning = "From 2022. It uses the whisper library of the makers, and the lesson loads the model in another way, so the code will not match. You need to install nothing for the lesson."
+
+[[lesson.s9-05]]
+id = "cR7sn30Zf2M"
+title = "Build a Local Voice Agent Using LangChain, Ollama & OpenAI Whisper"
+channel = "Nariman Codes"
+seconds = 1417
+uploaded = "2025-12-28"
+language = "English"
+start = 25
+why = "It builds a whole assistant on one computer with parts that you know, LangChain and Ollama, and with Whisper for listening."
+warning = "It needs extra programs, such as Piper for the voice and Streamlit for the page. You do not need them here: watch it to see the parts together. The building from 4:40 to 20:58 is long."
+
+[[lesson.s9-06]]
+id = "T9qYg_WFfQo"
+title = "LangSmith Studio: An IDE for visualizing and debugging agents"
+channel = "LangChain"
+seconds = 916
+uploaded = "2025-03-22"
+language = "English"
+start = 205
+why = "The makers show langgraph.json, start the server on their own computer with uvx, and click through a graph in Studio."
+warning = "From March 2025, so pages, names and commands may have changed. Use the command from the lesson. Studio needs an account. From 12:10 it is about assistants, which the lesson does not use. It does not say that private words can be hidden."
+
+[[lesson.s9-06]]
+id = "ikzN6byFNWw"
+title = "Observability in LangGraph | LangSmith Integration with LangGraph"
+channel = "CampusX"
+seconds = 1299
+uploaded = "2025-08-20"
+language = "Hindi"
+start = 780
+why = "In Hindi, it shows how the runs of a LangGraph chatbot arrive on the LangSmith website, thread by thread."
+warning = "The part before 13:00 sets up an account and a key, which the lesson does not need. It is from before LangChain version 1. What people write to that chatbot goes to the website, and its outline does not mention hiding private words. YouTube may play an English voice instead: choose Hindi in the settings of the player. The description shows access keys: do not copy or use them."
+
+[[lesson.s9-07]]
+id = "433SmtTc0TA"
+title = "What are Deep Agents?"
+channel = "LangChain"
+seconds = 566
+uploaded = "2025-07-31"
+language = "English"
+start = 65
+why = "The makers explain the idea in under ten minutes: a plan, helpers, a place for files and a detailed system prompt."
+warning = "From July 2025, when the library was new. In the version of this course the plan is not included, and you add it with TodoListMiddleware."
+
+[[lesson.s9-07]]
+id = "AZ6257Ya_70"
+title = "Rewriting Deep Agents on top of LangChain 1.0"
+channel = "LangChain"
+seconds = 709
+uploaded = "2025-09-24"
+language = "English"
+start = 140
+why = "It shows how the library is put together from middleware: plan and files first, then helpers, and at 10:08 the approval by a person."
+warning = "From September 2025, before LangChain version 1 was finished. Names and ready-made parts have changed since, so take the code from the lesson."
+
+[[lesson.s9-07]]
+id = "IZabCqyBJLg"
+title = "Building Deep Agents and Deploying in Production"
+channel = "LangChain"
+seconds = 939
+uploaded = "2026-07-31"
+language = "English"
+start = 258
+why = "A talk from the LangChain team on how deep agents, LangChain and LangGraph fit together, and at 7:16 on the choice between a free agent and a reliable one."
+warning = "You can stop at 8:16 and come back at 13:48 for the approval by a person. The parts between them are about running it in real work. The last part, from 15:06, advertises a paid service."

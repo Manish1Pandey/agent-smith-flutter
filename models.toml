@@ -1,0 +1,89 @@
+# The page Models. tested is filled only from a stored run (tools/model_check.py). Sizes are download sizes from ollama.com, December 2026.
+[cloud]
+how = "Larger models run on Ollama's computers and use the same code. Run `ollama signin` once in Terminal, then use the name that ends in cloud."
+warn = "What you send to a cloud model leaves this computer, and you must expect every call to cost money. Never send private data. Answers in a fixed form (structured output) are not supported there."
+
+[[job]]
+name = "Talk and tools"
+what = "The everyday model of an agent. It must call tools correctly."
+cloud = "gemma4:cloud"
+local = [
+  { name = "qwen3:8b", gb = 5.2, tested = "6 of 6 right in our small test, under 1 s each, 5.4 GB of memory (M2 Pro, December 2026)." },
+  { name = "qwen3.5:9b", gb = 6.6, tested = "6 of 6 right in our small test, about 1 s each, 7.8 GB of memory (M2 Pro, December 2026)." },
+  { name = "lfm2.5:8b", gb = 5.2, tested = "5 of 6 right in our small test, about 1 s each, 5.0 GB of memory (M2 Pro, December 2026)." },
+]
+
+[[job]]
+name = "Search by meaning"
+what = "Turns text into numbers, so that similar meanings are near each other."
+cloud = ""
+local = [
+  { name = "embeddinggemma", gb = 0.6, tested = "6 of 6 right in our small test, under 1 s each, 0.6 GB of memory (M2 Pro, December 2026)." },
+  { name = "nomic-embed-text", gb = 0.3, tested = "5 of 6 right in our small test, under 1 s each, 0.3 GB of memory (M2 Pro, December 2026)." },
+]
+
+[[job]]
+name = "Pictures"
+what = "Answers questions about an image."
+cloud = "gemma4:cloud"
+local = [
+  { name = "qwen3-vl:4b", gb = 3.3, tested = "5 of 5 right in our small test, about 4 s each, 4.2 GB of memory (M2 Pro, December 2026)." },
+  { name = "qwen3.5:9b", gb = 6.6, tested = "5 of 5 right in our small test, under 1 s each, 7.7 GB of memory (M2 Pro, December 2026)." },
+]
+
+[[job]]
+name = "Text in a scan"
+what = "Reads the words and tables on a photo or scanned page."
+cloud = ""
+local = [
+  { name = "glm-ocr", gb = 2.7, tested = "5 of 5 right in our small test, under 1 s each, 2.4 GB of memory (M2 Pro, December 2026)." },
+]
+
+[[job]]
+name = "Hard thinking"
+what = "Slow, step-by-step work. Turn thinking on and wait longer."
+cloud = "gpt-oss:120b-cloud"
+local = [
+  { name = "qwen3.5:9b", gb = 6.6, tested = "4 of 4 right in our small test, about 11 s each, 8.2 GB of memory (M2 Pro, December 2026)." },
+  { name = "gpt-oss:20b", gb = 14.0, tested = "" },
+]
+
+[[job]]
+name = "Writing code"
+what = "Writes and repairs programs."
+cloud = "glm-5.4:cloud"
+local = [
+  { name = "mimo-v2.6:9b", gb = 6.6, tested = "4 of 4 right in our small test, about 3 s each, 8.6 GB of memory (M2 Pro, December 2026)." },
+]
+
+[[job]]
+name = "Hindi and other languages"
+what = "Reads and answers in the language of the question."
+cloud = "gemma4:cloud"
+local = [
+  { name = "qwen3.5:9b", gb = 6.6, tested = "4 of 4 right in our small test, under 1 s each, 7.6 GB of memory (M2 Pro, December 2026)." },
+]
+
+[[job]]
+name = "Translation"
+what = "Only translates, and does it with a small download."
+cloud = "gemma4:cloud"
+local = [
+  { name = "translategemma:4b", gb = 3.3, tested = "4 of 4 right in our small test, under 1 s each, 3.3 GB of memory (M2 Pro, December 2026)." },
+]
+
+[[job]]
+name = "Safety check"
+what = "Says if a text is harmful. Use it beside your own checks, not in their place."
+cloud = ""
+local = [
+  { name = "llama-guard3:1b", gb = 1.6, tested = "5 of 6 right in our small test, under 1 s each, 1.6 GB of memory (M2 Pro, December 2026)." },
+]
+
+[[job]]
+name = "Small and fast"
+what = "For sorting and short answers when speed counts."
+cloud = "gpt-oss:20b-cloud"
+local = [
+  { name = "qwen3.5:4b", gb = 3.3, tested = "6 of 6 right in our small test, under 1 s each, 4.3 GB of memory (M2 Pro, December 2026)." },
+]

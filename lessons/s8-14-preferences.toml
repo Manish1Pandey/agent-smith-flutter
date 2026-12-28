@@ -1,0 +1,212 @@
+id = "s8-14"
+stage = 8
+title = "Learning from what people prefer"
+needs = "training"
+files = ["SmolLM2-135M-Instruct"]
+terms = ["DPO", "reward hacking"]
+problem = "Your model gives right answers, but it talks far too much. You cannot write one perfect answer for every question. But if you see two answers side by side, you know at once which one you like better. Can a model learn from that?"
+explain = """
+Yes. An example is now a pair: one question with a chosen answer and a rejected one. The makers of the small model on this computer did this too, as its description says. It was their last step, after the training with instructions.
+
+You need a number for how much the model likes an answer. It gives a chance to each token of the answer. We take the logarithm of each chance and add them up. The result is below 0, and closer to 0 means more likely.
+
+DPO, short for direct preference optimization, works with two copies of this number: the one from before the training, and the one from now. Take the chosen answer and see how much its number rose. Do the same for the rejected one, and subtract. Call this the lead. At the start nothing has changed, so the lead is 0. The loss is small when the lead is large. `logsigmoid` does that: it turns the lead into a chance between 0 and 1 and takes the logarithm. This is below 0, so we put a minus before it. With a lead of 0, the loss is 0.69.
+
+Before that, the lead is multiplied by a small number called beta, here 0.1. It decides how far the model may move away from where it began. With a large beta, a small lead is already enough and the model stays close. With a small one, it goes on until the lead is large.
+
+In the example, the rejected answers are what the model says today. The chosen ones are short sentences that we wrote. After three rounds, the answers to new questions fell from 33 words to 5. We stop each answer after 50 tokens, so without that the first number would be even higher. We never gave it a rule about length. It found the difference in the pairs.
+
+Now look at what else happened. Before, 7 of 8 answers were right. Afterwards it was 6. For the clock it says `A clock for a clock.` That is short, so it looks like the answers we chose. The loss is nearly 0, so for the loss everything is fine. The loss only asks whether the chosen answer gained more than the rejected one. It never asks whether a new answer is true.
+
+This is the great danger of all training with preferences or rewards. The model learns what your judgements have in common, and not what you meant. When it reaches a high reward in a way that nobody wanted, this is called reward hacking. If people prefer long answers, it learns to be long. If they prefer friendly ones, it may learn to agree with everything.
+
+An older way takes one step more. First the choices of people train a judge, a model that gives points for an answer. It is called a reward model. Then the chat model is trained to get many points. The danger is the same, and in Break you train such a judge.
+
+What helps? Use many more pairs than our 13. Let some pairs differ only in what is right, with the same length and tone. Train little. And measure what you really care about with a test of its own, as in the last lesson.
+"""
+picture = ["one question", "chosen answer | rejected answer", "how much did each one gain since the start?", "loss: small if the chosen one gained more", "test: is the answer also right?"]
+change = "Set ROUNDS to 5. The loss falls to 0.00, which looks perfect. But now only 3 of 8 answers are right, and it says `Bees make a beehive.` A loss near 0 does not mean that the model got better at what you care about."
+[predict]
+question = "In every pair, the chosen answer is short and right, and the rejected one is much longer. The model trains until the loss is nearly 0. What has it surely learned?"
+options = ["To give right answers", "To give answers that look more like the chosen ones, above all short ones", "To give the chosen answers to exactly these questions, and nothing else"]
+answer = 1
+why = "Some rejected answers were wrong, and some were right and only long. But every single one was much longer than the chosen one. So length was the clearest difference between the two sides. On new questions the answers got short, and one more of them was wrong."
+[run]
+code = '''
+import random
+import torch
+from peft import LoraConfig, get_peft_model
+from transformers import AutoModelForCausalLM, AutoTokenizer
+from smallmodels import CHAT, where
+
+ROUNDS = 3
+GOOD = {"What color is grass?": "Grass is green.", "How many months are in a year?": "There are 12 months in a year.", "Which star gives us light?": "The Sun gives us light.",
+        "What animal says woof?": "A dog says woof.", "What do cows give us?": "Cows give us milk.", "What is the opposite of day?": "The opposite of day is night.",
+        "What color is a banana?": "A ripe banana is yellow.", "What do we use to write?": "We use a pen to write.", "What is frozen water called?": "Frozen water is called ice.",
+        "What do fish live in?": "Fish live in water.", "Which season is the coldest?": "Winter is the coldest season.", "What is a key for?": "A key opens a lock.",
+        "What do we wear on our feet?": "We wear shoes on our feet.", "Where do birds live?": "Many birds live in nests in trees."}
+TEST = {"What is the capital of France?": "paris", "What is the opposite of hot?": "cold", "What color is the sky on a clear day?": "blue", "What do bees make?": "honey",
+        "What is a clock for?": "time", "What do we drink when we are thirsty?": "water", "What color is snow?": "white", "Which language is spoken in Italy?": "italian"}
+
+torch.manual_seed(0)
+random.seed(0)
+tokenizer = AutoTokenizer.from_pretrained(where(CHAT))
+model = AutoModelForCausalLM.from_pretrained(where(CHAT), dtype=torch.float32)
+
+def chat(question):
+    return tokenizer.apply_chat_template([{"role": "user", "content": question}], tokenize=False, add_generation_prompt=True)
+
+def ask(question):
+    x = tokenizer(chat(question), return_tensors="pt")
+    new = model.generate(**x, max_new_tokens=50, do_sample=False)[0][x["input_ids"].shape[1]:]
+    return " ".join(tokenizer.decode(new, skip_special_tokens=True).split())
+
+def look(name):
+    answers = {q: ask(q) for q in TEST}
+    words = sum(len(a.split()) for a in answers.values()) / len(TEST)
+    good = sum(TEST[q] in a.lower() for q, a in answers.items())
+    print(f"{name}: {words:.0f} words on average, {good} of {len(TEST)} right")
+    for q in list(TEST)[3:5]:
+        print("   ", q, "->", answers[q])
+
+def score(question, answer):
+    """How likely the model finds this whole answer: the logarithms of the chances of its tokens, added up."""
+    start, end = tokenizer(chat(question))["input_ids"], tokenizer(answer + "<|im_end|>")["input_ids"]
+    chances = model(torch.tensor([start + end], device="cpu")).logits[0].log_softmax(-1)
+    return sum(chances[len(start) - 1 + n, token] for n, token in enumerate(end))
+
+look("before")
+pairs = [(q, good, ask(q)) for q, good in GOOD.items()]             # rejected: what the model says today
+pairs = [(q, good, bad) for q, good, bad in pairs if good != bad]   # two equal answers teach nothing
+with torch.no_grad():
+    start = [(score(q, good), score(q, bad)) for q, good, bad in pairs]
+model = get_peft_model(model, LoraConfig(r=8, target_modules=["q_proj", "v_proj"], task_type="CAUSAL_LM"))
+optimizer = torch.optim.AdamW([p for p in model.parameters() if p.requires_grad], lr=5e-4)
+for number in range(1, ROUNDS + 1):
+    total = 0
+    for n in random.sample(range(len(pairs)), len(pairs)):          # every pair once, in a new order
+        q, good, bad = pairs[n]
+        lead = (score(q, good) - start[n][0]) - (score(q, bad) - start[n][1])
+        loss = -torch.nn.functional.logsigmoid(0.1 * lead)          # DPO: small when the good answer gained more than the bad one
+        loss.backward()
+        optimizer.step()
+        optimizer.zero_grad()
+        total += loss.item()
+    print(f"round {number}: {len(pairs)} pairs, loss {total / len(pairs):.2f}")
+look("after")
+'''
+[break]
+code = '''
+import torch
+# Each pair: (is it right?, number of words) of the chosen answer, then of the rejected one. Every chosen answer is right, and also longer.
+PAIRS = [((1, 30), (0, 6)), ((1, 25), (1, 5)), ((1, 40), (1, 8)), ((1, 28), (0, 7)), ((1, 35), (1, 6)), ((1, 22), (1, 4))]
+good = torch.tensor([[float(right), words / 10] for (right, words), _ in PAIRS])
+bad = torch.tensor([[float(right), words / 10] for _, (right, words) in PAIRS])
+
+weights = torch.zeros(2, requires_grad=True)                 # the judge: one weight for right, one for length
+optimizer = torch.optim.Adam([weights], lr=0.1)
+for _ in range(200):
+    loss = -torch.nn.functional.logsigmoid(good @ weights - bad @ weights).mean()
+    optimizer.zero_grad()
+    loss.backward()
+    optimizer.step()
+
+def points(right, words):
+    return (torch.tensor([float(right), words / 10]) @ weights).item()
+
+print("pairs judged as people did:", sum(points(*g) > points(*b) for g, b in PAIRS), "of", len(PAIRS))
+print("the judge prefers:", "short and right" if points(1, 5) > points(0, 40) else "long and wrong")
+'''
+expect = "WrongResult"
+shows = "the judge prefers: long and wrong"
+why = "This judge agrees with people on 6 of 6 pairs. But in every pair the better answer was also the longer one, so the judge gave points for length. A long wrong answer now beats a short right one. A model that is trained with this judge learns to talk a lot. Add pairs where the short answer is the better one."
+[exercise]
+task = """
+Write two functions. Both are useful before you train with preferences.
+
+`dpo_loss(now, before, beta=0.1)` gets two lists with the same number of entries, one entry for each pair. Each entry is `(good, bad)`: the numbers of the chosen and of the rejected answer, as `score` in the example gives them. now holds them for the model in training, and before for the model at the start. Return the average loss of all pairs as a normal number. Leads can be very large, such as 100,000 or -100,000, and the result must still be right.
+
+`shortcut(pairs, most=0.7)` looks for a pattern that the model could learn instead of your wish. pairs is a list of `(question, chosen, rejected)`, all texts. Return `"longer"` if the chosen answer has more words than the rejected one in more than most of all pairs. Return `"shorter"` if it has fewer words in more than most of all pairs. In all other cases, and without any pairs, return None. most is a part of 1, so 0.7 means 70 of 100. Words are what `split()` gives.
+"""
+starter = '''
+import torch
+
+def dpo_loss(now, before, beta=0.1):
+    return 0.0
+
+def shortcut(pairs, most=0.7):
+    return None
+
+# Try it: the chosen answer gained 10, and the rejected one lost 20.
+print(dpo_loss([(-10.0, -70.0)], [(-20.0, -50.0)]))
+print(shortcut([("What do cows give us?", "Milk.", "Cows are large animals that give us milk.")]))
+'''
+solution = '''
+import torch
+
+def dpo_loss(now, before, beta=0.1):
+    """The average DPO loss. A lead is what the chosen answer gained, minus what the rejected one gained."""
+    now, before = torch.tensor(now, dtype=torch.float64), torch.tensor(before, dtype=torch.float64)
+    gained = now - before
+    lead = gained[:, 0] - gained[:, 1]
+    return -torch.nn.functional.logsigmoid(beta * lead).mean().item()
+
+def shortcut(pairs, most=0.7):
+    """Is the chosen answer nearly always the longer one, or nearly always the shorter one?"""
+    longer = sum(len(good.split()) > len(bad.split()) for _, good, bad in pairs)
+    shorter = sum(len(good.split()) < len(bad.split()) for _, good, bad in pairs)
+    if longer > most * len(pairs):
+        return "longer"
+    if shorter > most * len(pairs):
+        return "shorter"
+    return None
+'''
+tests = '''
+import math
+dpo_loss, shortcut = ns["dpo_loss"], ns["shortcut"]
+def near(now, before, want, about, **more):
+    try:
+        got = dpo_loss(now, before, **more)
+    except Exception as e:
+        raise AssertionError(f"dpo_loss should give about {want:.4f}: {about}. It stopped with {type(e).__name__}: {e}")
+    assert isinstance(got, (int, float)), f"dpo_loss should return a normal number. It returned {got!r}. For a tensor, item() gives the number."
+    assert not math.isnan(got) and abs(got - want) <= 0.001 * max(1, want), f"dpo_loss({now}, {before}{', ' + str(more) if more else ''}) should give about {want:.4f}: {about}. It gave {got}."
+near([(-20.0, -50.0)], [(-20.0, -50.0)], math.log(2), "nothing has changed yet, so the lead is 0")
+near([(-10.0, -70.0)], [(-20.0, -50.0)], math.log(1 + math.exp(-3)), "the chosen answer gained 10 and the rejected one lost 20, so the lead is 30, times 0.1 is 3")
+near([(-30.0, -40.0)], [(-20.0, -50.0)], math.log(1 + math.exp(2)), "the chosen answer lost 10 and the rejected one gained 10, so the lead is -20")
+near([(-5.0, -5.0)], [(-20.0, -50.0)], math.log(1 + math.exp(3)), "both are equally likely now, but the rejected one gained 45 and the chosen one only 15")
+near([(-10.0, -70.0)], [(-20.0, -50.0)], math.log(1 + math.exp(-15)), "with beta=0.5 the lead of 30 becomes 15", beta=0.5)
+near([(-20.0, -50.0), (-10.0, -70.0)], [(-20.0, -50.0), (-20.0, -50.0)], (math.log(2) + math.log(1 + math.exp(-3))) / 2, "the average of both pairs")
+near([(-100000.0, 0.0)], [(0.0, 0.0)], 10000.0, "a lead of -100,000 is a very bad one, and the loss is then nearly 0.1 times 100,000")
+near([(0.0, -100000.0)], [(0.0, 0.0)], 0.0, "a lead of 100,000 leaves nothing to learn")
+
+L, S, M = "one two three four", "one", "one two"
+def pairs(*kinds):
+    return [("q", *{"longer": (L, S), "shorter": (S, L), "same": (M, "three four")}[k]) for k in kinds]
+for given, more, want, about in [
+    (pairs("longer", "longer", "longer", "shorter"), {}, "longer", "in 3 of 4 pairs the chosen answer is longer, and that is more than 0.7"),
+    (pairs("shorter", "shorter", "shorter", "longer"), {}, "shorter", "in 3 of 4 pairs the chosen answer is shorter"),
+    (pairs("shorter", "longer"), {}, None, "both happen equally often"),
+    (pairs("longer", "longer", "same", "same"), {}, None, "it is longer in only 2 of 4 pairs. Pairs with equal length also count as pairs"),
+    (pairs("longer", "shorter", "longer", "longer"), {"most": 0.75}, None, "3 of 4 is exactly 0.75, and not more than that"),
+    (pairs("longer", "shorter", "longer"), {"most": 0.5}, "longer", "2 of 3 is more than 0.5"),
+    ([("q", "extraordinarily complicated", "it is so")], {}, "shorter", "it has 2 words against 3. Count words, not letters"),
+    ([("a very long question with many words", "yes", "no")], {}, None, "both answers have one word. The question does not count"),
+    ([], {}, None, "there are no pairs"),
+]:
+    try:
+        got = shortcut(given, **more)
+    except Exception as e:
+        raise AssertionError(f"shortcut should return {want!r}: {about}. It stopped with {type(e).__name__}: {e}")
+    assert got == want, f"shortcut({given}{', ' + str(more) if more else ''}) should return {want!r}: {about}. It returned {got!r}."
+'''
+hints = ["For the loss, work on one pair first: what did the chosen answer gain, what did the rejected one gain, and what is the difference? Then do it for all pairs and take the average.", "torch.nn.functional.logsigmoid stays right for very large leads. If you write it yourself with exp, the number gets too large for Python. It needs a tensor, and item() turns the result back into a number.", "The loss of one pair is minus logsigmoid(beta * lead). For shortcut, count the pairs with a longer chosen answer and those with a shorter one, and compare each count with most * len(pairs)."]
+[[recall]]
+q = "What does the DPO loss look at?"
+a = "Whether the chosen answer gained more than the rejected one since the start of the training. It does not look at whether an answer is true."
+[[recall]]
+q = "People nearly always choose the longer answer. What will the model learn?"
+a = "To be long. It learns what the choices have in common, and not what the people meant."
+[[recall]]
+q = "The loss is nearly 0. Are you done?"
+a = "No. You need a separate test of what you care about, such as right answers to new questions."

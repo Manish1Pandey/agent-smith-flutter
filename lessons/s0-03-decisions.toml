@@ -1,0 +1,73 @@
+id = "s0-03"
+stage = 0
+title = "Making decisions"
+needs = "nothing"
+terms = ["boolean", "elif"]
+problem = "Orders above 500 rupees get free delivery. Someone has to look at each order and decide. You want the program to decide the same way every time."
+explain = """
+A question with a yes or no answer gives a boolean: either `True` or `False`. `total > 500` is such a question. To ask whether two things are equal, use two signs: `==`. `>=` means this much or more, `<` less than, `<=` this much or less, and `!=` not equal.
+
+`if` runs the lines under it only when the answer is True. `else` runs when it is False. In between, `elif` means "otherwise, check this".
+
+The spaces at the start of a line matter. They tell Python which lines belong to the if. Use four spaces.
+
+Python stops at the first match, so put the strictest check first.
+"""
+picture = ["total = 620", "total > 500 ?", "True: free | False: pay 40"]
+change = "total is exactly 500. Change > to >= and run it again. This tiny difference causes many real mistakes."
+[predict]
+question = "total is 500 and the check is total > 500. What is the delivery fee?"
+options = ["0", "40"]
+answer = 1
+why = "500 is not greater than 500, so the answer is False and the else part runs."
+[run]
+code = '''
+total = 500
+if total > 500:
+    fee = 0
+else:
+    fee = 40
+print(f"Delivery fee: {fee}")
+'''
+[break]
+code = '''
+total = 620
+if total > 500:
+print("Free delivery")
+'''
+expect = "IndentationError"
+why = "Python does not know which line belongs to the if. Put four spaces before print."
+[exercise]
+task = "Set level from score: 90 or more is `high`, 50 or more is `medium`, and anything lower is `low`."
+starter = '''
+score = 50
+level = ""
+'''
+solution = '''
+score = 50
+if score >= 90:
+    level = "high"
+elif score >= 50:
+    level = "medium"
+else:
+    level = "low"
+'''
+tests = '''
+import re
+for value, want in [(90, "high"), (89, "medium"), (50, "medium"), (49, "low")]:
+    trial, count = re.subn(r"(?m)^score\s*=.*$", f"score = {value}", code)
+    assert count, "Keep the line that sets score."
+    space = {}
+    try:
+        exec(trial, space)
+    except NameError as e:
+        raise AssertionError(f"When score is {value}, Python does not know the name {e.name}. A text needs quotes around it, and a name must be spelled as you made it.")
+    assert space.get("level") == want, f"When score is {value}, level should be {want!r}, but it is {space.get('level')!r}."
+'''
+hints = ["You need three branches: if, elif and else.", "Check for 90 first. If you check for 50 first, 95 would be called medium.", "The first check is: if score >= 90:"]
+[[recall]]
+q = "What is the difference between = and ==?"
+a = "= stores a value. == asks whether two values are equal."
+[[recall]]
+q = "Why does the order of if and elif matter?"
+a = "Python uses the first check that is True and skips the rest."

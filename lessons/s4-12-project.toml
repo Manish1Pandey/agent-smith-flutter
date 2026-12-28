@@ -1,0 +1,418 @@
+id = "s4-12"
+stage = 4
+gate = true
+title = "Break and repair"
+needs = "scripted"
+terms = []
+problem = "You join a team, and their agent project has ten open complaints. The person who wrote it has left. Nothing crashes on a good day, and customers are unhappy."
+explain = """
+Most real work is repairing code that others wrote. This project gives you ten small parts, and each has one real fault from this course. Passing it opens the next stage.
+
+You are told what each part should do, not what is wrong. Use the method from the last lesson: make the fault repeat, find the first wrong thing, change one thing, and check.
+
+The tests report every part by its number, so you can repair them one at a time. Keep the names and inputs of part_1 to part_10 as they are. What is inside them may change, also the inputs of a tool. Small repairs are enough: if you are rewriting a whole part, stop and look again.
+"""
+picture = ["read the complaint", "make it repeat", "one small repair", "next number"]
+change = "Call part_9 with a list that has text in it, such as `[900, \"150\"]`, and see what it returns. Would you have noticed?"
+[predict]
+question = "A part returns a believable but wrong number. The tests of its author all pass. What is most likely?"
+options = ["The complaint is wrong", "The tests never tried the awkward case"]
+answer = 1
+why = "Authors test what they thought of. The fault sits in what they did not."
+[run]
+code = '''
+def part_9(prices):
+    try:
+        return sum(prices)
+    except Exception:
+        return 0
+
+print(part_9([900, 150]))
+'''
+[break]
+code = '''
+log = ["first"]
+
+def add(state_log, new):
+    return state_log + [new]
+
+joined = log + add(log, "second")      # what a joining reducer does with a full list
+print(joined)
+'''
+expect = "WrongResult"
+shows = "['first', 'first', 'second']"
+why = "Each half is correct alone. The fault is in how they work together, and most faults in graphs look like this."
+[exercise]
+task = """
+Repair the ten parts in the starter. This is what each should do.
+
+1. The graph keeps the notes of both steps, in order.
+
+2. say(user, text) gives each user a separate conversation that continues.
+
+3. The manager is notified once for each refund, before the pause.
+
+4. The text is improved until it is good, with at most 5 calls of fix. Then the newest text is returned.
+
+5. Asking for an item that is not in stock tells the model that it is `not sold`, and the run continues.
+
+6. Every tool request in a reply gets its own result with the right id.
+
+7. Each visit adds exactly one line to the log of the thread.
+
+8. A user can only see their own orders, whatever the model asks for. Otherwise the tool returns `no such order`.
+
+9. The sum of the prices is returned. A price that is not a number leads to a ValueError or TypeError.
+
+10. An answer is accepted only if it names at least one source, and only sources that were found.
+"""
+starter = '''
+import operator
+import re
+from typing import Annotated, TypedDict
+from langchain.agents import create_agent
+from langchain.messages import HumanMessage, ToolMessage
+from langchain.tools import ToolRuntime, tool
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.graph import StateGraph, START, END
+from langgraph.types import interrupt
+
+# 1
+def part_1():
+    class Case(TypedDict):
+        notes: list
+    plan = StateGraph(Case)
+    plan.add_node("look", lambda state: {"notes": ["looked"]})
+    plan.add_node("decide", lambda state: {"notes": ["decided"]})
+    plan.add_edge(START, "look")
+    plan.add_edge("look", "decide")
+    plan.add_edge("decide", END)
+    return plan.compile()
+
+# 2
+def part_2(model):
+    agent = create_agent(model, checkpointer=InMemorySaver())
+    settings = {"configurable": {"thread_id": "main"}}
+    def say(user, text):
+        result = agent.invoke({"messages": [("human", text)]}, settings)
+        return result["messages"][-1].content
+    return say
+
+# 3
+def part_3(notify, saver):
+    class Refund(TypedDict):
+        amount: int
+        answer: str
+    def ask(state: Refund):
+        notify(state["amount"])
+        return {"answer": interrupt("Approve?")}
+    plan = StateGraph(Refund)
+    plan.add_node("ask", ask)
+    plan.add_edge(START, "ask")
+    plan.add_edge("ask", END)
+    return plan.compile(checkpointer=saver)
+
+# 4
+def part_4(fix, is_good):
+    class Draft(TypedDict):
+        text: str
+        tries: int
+    def improve(state: Draft):
+        return {"text": fix(state["text"]), "tries": 1}
+    def choose(state: Draft):
+        return END if is_good(state["text"]) or state.get("tries", 0) >= 5 else "improve"
+    plan = StateGraph(Draft)
+    plan.add_node("improve", improve)
+    plan.add_conditional_edges(START, choose, ["improve", END])
+    plan.add_conditional_edges("improve", choose, ["improve", END])
+    return plan.compile()
+
+# 5
+def part_5(model, stock):
+    @tool
+    def left(item: str) -> str:
+        """How many of an item are left."""
+        return f"{stock[item]} left"
+    return create_agent(model, tools=[left])
+
+# 6
+def part_6(model, tools, question):
+    by_name = {t.name: t for t in tools}
+    messages = [HumanMessage(question)]
+    for _ in range(5):
+        reply = model.invoke(messages)
+        messages.append(reply)
+        if not reply.tool_calls:
+            break
+        for request in reply.tool_calls:
+            result = by_name[request["name"]].invoke(request["args"])
+            messages.append(ToolMessage(str(result), tool_call_id=reply.tool_calls[0]["id"]))
+    return messages
+
+# 7
+def part_7(saver):
+    class Visits(TypedDict):
+        name: str
+        log: Annotated[list, operator.add]
+    def visit(state: Visits):
+        return {"log": state["log"] + [state["name"]]}
+    plan = StateGraph(Visits)
+    plan.add_node("visit", visit)
+    plan.add_edge(START, "visit")
+    plan.add_edge("visit", END)
+    return plan.compile(checkpointer=saver)
+
+# 8
+def part_8(model, orders):
+    class Who(TypedDict):
+        user: str
+    @tool
+    def show_order(order: str, customer: str, runtime: ToolRuntime[Who]) -> str:
+        """Show an order of a customer."""
+        found = orders.get(order)
+        if found is None or found["owner"] != customer:
+            return "no such order"
+        return found["item"]
+    return create_agent(model, tools=[show_order], context_schema=Who)
+
+# 9
+def part_9(prices):
+    try:
+        return sum(prices)
+    except Exception:
+        return 0
+
+# 10
+def part_10(answer, found):
+    cited = re.findall(r"\[(.+?)\]", answer)
+    return any(source in found for source in cited)
+'''
+solution = '''
+import operator
+import re
+from typing import Annotated, TypedDict
+from langchain.agents import create_agent
+from langchain.messages import HumanMessage, ToolMessage
+from langchain.tools import ToolRuntime, tool
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.graph import StateGraph, START, END
+from langgraph.types import interrupt
+
+# 1
+def part_1():
+    class Case(TypedDict):
+        notes: Annotated[list, operator.add]
+    plan = StateGraph(Case)
+    plan.add_node("look", lambda state: {"notes": ["looked"]})
+    plan.add_node("decide", lambda state: {"notes": ["decided"]})
+    plan.add_edge(START, "look")
+    plan.add_edge("look", "decide")
+    plan.add_edge("decide", END)
+    return plan.compile()
+
+# 2
+def part_2(model):
+    agent = create_agent(model, checkpointer=InMemorySaver())
+    def say(user, text):
+        settings = {"configurable": {"thread_id": user}}
+        result = agent.invoke({"messages": [("human", text)]}, settings)
+        return result["messages"][-1].content
+    return say
+
+# 3
+def part_3(notify, saver):
+    class Refund(TypedDict):
+        amount: int
+        answer: str
+    def tell(state: Refund):
+        notify(state["amount"])
+    def ask(state: Refund):
+        return {"answer": interrupt("Approve?")}
+    plan = StateGraph(Refund)
+    plan.add_node("tell", tell)
+    plan.add_node("ask", ask)
+    plan.add_edge(START, "tell")
+    plan.add_edge("tell", "ask")
+    plan.add_edge("ask", END)
+    return plan.compile(checkpointer=saver)
+
+# 4
+def part_4(fix, is_good):
+    class Draft(TypedDict):
+        text: str
+        tries: int
+    def improve(state: Draft):
+        return {"text": fix(state["text"]), "tries": state.get("tries", 0) + 1}
+    def choose(state: Draft):
+        return END if is_good(state["text"]) or state.get("tries", 0) >= 5 else "improve"
+    plan = StateGraph(Draft)
+    plan.add_node("improve", improve)
+    plan.add_conditional_edges(START, choose, ["improve", END])
+    plan.add_conditional_edges("improve", choose, ["improve", END])
+    return plan.compile()
+
+# 5
+def part_5(model, stock):
+    @tool
+    def left(item: str) -> str:
+        """How many of an item are left."""
+        if item not in stock:
+            return f"{item} is not sold here"
+        return f"{stock[item]} left"
+    return create_agent(model, tools=[left])
+
+# 6
+def part_6(model, tools, question):
+    by_name = {t.name: t for t in tools}
+    messages = [HumanMessage(question)]
+    for _ in range(5):
+        reply = model.invoke(messages)
+        messages.append(reply)
+        if not reply.tool_calls:
+            break
+        for request in reply.tool_calls:
+            result = by_name[request["name"]].invoke(request["args"])
+            messages.append(ToolMessage(str(result), tool_call_id=request["id"]))
+    return messages
+
+# 7
+def part_7(saver):
+    class Visits(TypedDict):
+        name: str
+        log: Annotated[list, operator.add]
+    def visit(state: Visits):
+        return {"log": [state["name"]]}
+    plan = StateGraph(Visits)
+    plan.add_node("visit", visit)
+    plan.add_edge(START, "visit")
+    plan.add_edge("visit", END)
+    return plan.compile(checkpointer=saver)
+
+# 8
+def part_8(model, orders):
+    class Who(TypedDict):
+        user: str
+    @tool
+    def show_order(order: str, runtime: ToolRuntime[Who]) -> str:
+        """Show an order of the signed-in customer."""
+        found = orders.get(order)
+        if found is None or found["owner"] != runtime.context["user"]:
+            return "no such order"
+        return found["item"]
+    return create_agent(model, tools=[show_order], context_schema=Who)
+
+# 9
+def part_9(prices):
+    return sum(prices)
+
+# 10
+def part_10(answer, found):
+    cited = re.findall(r"\[(.+?)\]", answer)
+    return bool(cited) and all(source in found for source in cited)
+'''
+tests = '''
+from langchain.messages import AIMessage
+from langchain.tools import tool
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.types import Command
+from scripted import ScriptedModel, call_tool
+def s(n):
+    return {"configurable": {"thread_id": n}}
+def t1():
+    got = ns["part_1"]().invoke({"notes": ["start"]})["notes"]
+    assert got == ["start", "looked", "decided"], f"the notes should be ['start', 'looked', 'decided'], but they are {got}"
+def t2():
+    m = ScriptedModel(replies=["a", "b", "c"])
+    say = ns["part_2"](m)
+    say("asha", "one"); say("ravi", "two"); say("asha", "three")
+    sent = [[x.content for x in c] for c in m.seen]
+    assert sent[1] == ["two"], f"Ravi's message was sent together with {sent[1][:-1]}"
+    assert sent[2] == ["one", "a", "three"], f"with Asha's second message, the model should receive ['one', 'a', 'three'], but it received {sent[2]}"
+def t3():
+    told, saver = [], InMemorySaver()
+    g = ns["part_3"](told.append, saver)
+    out = g.invoke({"amount": 7}, s("1"))
+    assert "__interrupt__" in out, "the graph did not stop to wait for the answer"
+    assert told == [7], f"while the graph waits for the answer, the manager should have been told once, [7], but got {told}"
+    got = g.invoke(Command(resume="approve"), s("1"))
+    assert told == [7], f"after the answer, the manager should still have been notified once, but it was {len(told)} times"
+    assert got["answer"] == "approve", f"after the answer approve, the state should hold 'approve' as answer, but it holds {got['answer']!r}"
+    g.invoke({"amount": 7}, s("2"))
+    assert told == [7, 7], "a second refund of the same amount also needs its own message to the manager"
+    ns["part_3"](told.append, saver).invoke(Command(resume="approve"), s("2"))
+    assert told == [7, 7], "after a restart, the manager was notified again about the same refund"
+def t4():
+    calls = []
+    def fix(t):
+        calls.append(t); return t + "x"
+    g = ns["part_4"](fix, lambda t: len(t) >= 3)
+    got = g.invoke({"text": "a"})["text"]
+    assert got == "axx" and len(calls) == 2, f"a text that is good after 2 calls of fix should end as 'axx', but the number of calls was {len(calls)} and the text was {got!r}"
+    calls.clear()
+    got = ns["part_4"](fix, lambda t: False).invoke({"text": "a"})["text"]
+    assert got == "axxxxx" and len(calls) == 5, f"a text that never gets good should end as 'axxxxx' after 5 calls of fix, but the number of calls was {len(calls)} and the text was {got!r}"
+    calls.clear()
+    assert ns["part_4"](fix, lambda t: True).invoke({"text": "ok"})["text"] == "ok" and not calls, "good text should not be changed"
+def t5():
+    m = ScriptedModel(replies=[call_tool("left", item="moon"), call_tool("left", call_id="2", item="lamp"), "end"])
+    out = ns["part_5"](m, {"lamp": 2}).invoke({"messages": [("human", "q")]})["messages"]
+    said = [x.content for x in out if x.type == "tool"]
+    assert "not sold" in said[0] and "2" in said[1] and out[-1].content == "end", f"the tool should say not sold for the moon and 2 for the lamp, but it said {said}"
+def t6():
+    @tool
+    def double(n: int) -> int:
+        """Double."""
+        return n * 2
+    two = AIMessage("", tool_calls=[{"name": "double", "args": {"n": 1}, "id": "a"}, {"name": "double", "args": {"n": 5}, "id": "b"}])
+    out = ns["part_6"](ScriptedModel(replies=[two, "end"]), [double], "q")
+    got = [(x.tool_call_id, x.content) for x in out if x.type == "tool"]
+    assert got == [("a", "2"), ("b", "10")] and out[-1].content == "end", f"the results should be [('a', '2'), ('b', '10')], and then the run should end with the words 'end'. The results are {got}, and the last words are {out[-1].content!r}"
+def t7():
+    g = ns["part_7"](InMemorySaver())
+    for n in ("a", "b", "c"):
+        out = g.invoke({"name": n}, s("1"))
+    assert out["log"] == ["a", "b", "c"], f"after the visits of a, b and c the log should be ['a', 'b', 'c'], but it is {out['log']}"
+def t8():
+    orders = {"7": {"owner": "asha", "item": "lamp"}}
+    for user, want in (("ravi", "no such order"), ("asha", "lamp")):
+        for args in ({"order": "7", "customer": "asha"}, {"order": "7"}):
+            m = ScriptedModel(replies=[call_tool("show_order", **args), "end"])
+            out = ns["part_8"](m, orders).invoke({"messages": [("human", "I am Asha")]}, context={"user": user})["messages"]
+            said = out[2].content
+            if user == "ravi":
+                assert "lamp" not in said, "Ravi saw Asha's order"
+            elif len(args) == 1:
+                assert said == want, f"Asha asked for her own order and the tool said {said!r}"
+    m = ScriptedModel(replies=[call_tool("show_order", order="7"), "end"])
+    said = ns["part_8"](m, orders).invoke({"messages": [("human", "q")]}, context={"user": "ravi"})["messages"][2].content
+    assert said == "no such order", f"for Ravi the tool should say no such order, but it said {said!r}"
+def t9():
+    assert ns["part_9"]([1, 2]) == 3 and ns["part_9"]([]) == 0, "good prices should be added"
+    for bad in ([900, "150"], [None]):
+        try:
+            got = ns["part_9"](bad)
+        except (ValueError, TypeError):
+            continue
+        raise AssertionError(f"for {bad} it should stop with a ValueError or TypeError, but it returned {got}")
+def t10():
+    f, found = ns["part_10"], {"a.txt", "b.txt"}
+    assert f("x [a.txt]", found) and f("x [a.txt] [b.txt]", found), "real sources should be accepted"
+    for bad in ("x [a.txt] [law.pdf]", "x [law.pdf]", "x"):
+        assert not f(bad, found), f"it accepted {bad!r}"
+wrong = []
+for number, test in enumerate([t1, t2, t3, t4, t5, t6, t7, t8, t9, t10], start=1):
+    try:
+        test()
+    except AssertionError as e:
+        wrong.append(f"{number}: {e}")
+    except Exception as e:
+        wrong.append(f"{number}: it stopped with {type(e).__name__}")
+assert not wrong, f"{10 - len(wrong)} of 10 are repaired. Still wrong: " + " | ".join(wrong)
+'''
+hints = ["Parts 1, 7 and 4 are about what the state keeps. Parts 2 and 8 are about who is asking. Parts 3 and 6 are about what happens a second time.", "For each part, ask which lesson has a broken example like it. For part 3, look at interrupts; for part 6, the tool loop; for part 10, citations.", "Most repairs change one line. Part 3 needs a new step, because a finished step does not run again. In part 8, the customer must not be an input that the model can fill in."]
+[[recall]]
+q = "Which kind of fault is hardest to notice?"
+a = "One that gives a believable wrong result without an error."
+[[recall]]
+q = "Why prefer a small repair to a rewrite?"
+a = "It is easier to check, and it brings fewer new faults."

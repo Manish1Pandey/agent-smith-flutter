@@ -1,0 +1,339 @@
+id = "s3-06"
+stage = 3
+title = "An agent is a small graph"
+needs = "scripted"
+terms = ["MessagesState"]
+problem = "create_agent does what you want, until one day it does not. You need a check between the model and the tool, in a place it does not offer. Can you build the agent yourself?"
+explain = """
+You already know both halves. The agent's loop is: ask the model, run the tools it wants, ask again. A graph with a loop does exactly that.
+
+There are two steps. `ask_model` sends the messages and adds the reply. `use_tools` runs each request and adds a ToolMessage for each. After ask_model, a router looks at the last message. If it wants tools, go to use_tools; if not, go to END. After use_tools, always go back to ask_model.
+
+`MessagesState` is a ready-made state with one label, messages, which already uses add_messages. You can add your own labels by building on it: `class Mine(MessagesState):`.
+
+Now every arrow is yours. You can put a check, a pause or a counter anywhere. If you do not need that, create_agent is less work and well tested.
+"""
+picture = ["ask_model", "wants tools?", "yes: use_tools, then back | no: END"]
+change = "Add a print to the router. It runs after every reply from the model, not only once."
+[predict]
+question = "The model asks for one tool and then answers. How often does ask_model run?"
+options = ["1", "2"]
+answer = 1
+why = "Once to ask for the tool, and once more after it has seen the result."
+[run]
+code = '''
+from langchain.messages import ToolMessage
+from langchain.tools import tool
+from langgraph.graph import MessagesState, StateGraph, START, END
+from scripted import ScriptedModel, call_tool
+
+@tool
+def price(item: str) -> int:
+    """Price of an item in rupees."""
+    return 900
+
+model = ScriptedModel(replies=[call_tool("price", item="lamp"), "It costs 900 rupees."])
+smart = model.bind_tools([price])
+
+def ask_model(state: MessagesState):
+    return {"messages": [smart.invoke(state["messages"])]}
+
+def use_tools(state: MessagesState):
+    results = []
+    for request in state["messages"][-1].tool_calls:
+        value = price.invoke(request["args"])
+        results.append(ToolMessage(str(value), tool_call_id=request["id"]))
+    return {"messages": results}
+
+def choose(state: MessagesState):
+    return "use_tools" if state["messages"][-1].tool_calls else END
+
+plan = StateGraph(MessagesState)
+plan.add_node("ask_model", ask_model)
+plan.add_node("use_tools", use_tools)
+plan.add_edge(START, "ask_model")
+plan.add_conditional_edges("ask_model", choose, ["use_tools", END])
+plan.add_edge("use_tools", "ask_model")
+graph = plan.compile()
+print(graph.invoke({"messages": [("human", "Price of a lamp?")]})["messages"][-1].content)
+'''
+[break]
+code = '''
+from langchain.messages import ToolMessage
+from langgraph.graph import MessagesState, StateGraph, START, END
+from scripted import ScriptedModel, call_tool
+
+model = ScriptedModel(replies=[call_tool("price", item="lamp"), "It costs 900 rupees."])
+
+def ask_model(state: MessagesState):
+    return {"messages": [model.invoke(state["messages"])]}
+
+def use_tools(state: MessagesState):
+    return {"messages": [ToolMessage("900", tool_call_id=state["messages"][-1].tool_calls[0]["id"])]}
+
+plan = StateGraph(MessagesState)
+plan.add_node("ask_model", ask_model)
+plan.add_node("use_tools", use_tools)
+plan.add_edge(START, "ask_model")
+plan.add_edge("ask_model", "use_tools")
+plan.add_edge("use_tools", END)
+last = plan.compile().invoke({"messages": [("human", "Price of a lamp?")]})["messages"][-1]
+print("the customer gets a", last.type, "message:", last.content)
+'''
+expect = "WrongResult"
+shows = "the customer gets a tool message: 900"
+why = "The arrow from use_tools goes to END instead of back. The model never saw the result, so the customer gets raw tool output."
+[exercise]
+task = """
+Write `build(model, tools, most)`, which returns a compiled agent graph with two steps called `ask_model` and `use_tools`, and a third called `stop`.
+
+The state is MessagesState plus calls, a whole number that counts model calls. The caller gives only messages.
+
+If the model wants tools and has been called fewer than most times, run them and go back. If it wants tools but the calls are used up, go to stop. stop must answer every open request with a ToolMessage that contains `not run`, and then add an AI message with the words `I need a colleague to continue.`
+
+A tool that raises an error must not stop the graph: return a ToolMessage that contains `error`. Names that do not exist count as errors too. An AI message is made with `AIMessage("...")` from langchain.messages.
+"""
+starter = '''
+from langchain.messages import AIMessage, ToolMessage
+from langgraph.graph import MessagesState, StateGraph, START, END
+
+class Work(MessagesState):
+    calls: int
+
+def build(model, tools, most):
+    pass
+'''
+solution = '''
+from langchain.messages import AIMessage, ToolMessage
+from langgraph.graph import MessagesState, StateGraph, START, END
+
+class Work(MessagesState):
+    calls: int
+
+def build(model, tools, most):
+    """An agent with its own limit and an honest ending."""
+    by_name = {t.name: t for t in tools}
+    smart = model.bind_tools(tools)
+
+    def ask_model(state: Work):
+        return {"messages": [smart.invoke(state["messages"])], "calls": state.get("calls", 0) + 1}
+
+    def use_tools(state: Work):
+        results = []
+        for request in state["messages"][-1].tool_calls:
+            try:
+                words = str(by_name[request["name"]].invoke(request["args"]))
+            except Exception as error:
+                words = f"error: {type(error).__name__}: {error}"
+            results.append(ToolMessage(words, tool_call_id=request["id"]))
+        return {"messages": results}
+
+    def stop(state: Work):
+        closed = [ToolMessage("not run", tool_call_id=r["id"]) for r in state["messages"][-1].tool_calls]
+        return {"messages": closed + [AIMessage("I need a colleague to continue.")]}
+
+    def choose(state: Work):
+        if not state["messages"][-1].tool_calls:
+            return END
+        return "use_tools" if state["calls"] < most else "stop"
+
+    plan = StateGraph(Work)
+    plan.add_node("ask_model", ask_model)
+    plan.add_node("use_tools", use_tools)
+    plan.add_node("stop", stop)
+    plan.add_edge(START, "ask_model")
+    plan.add_conditional_edges("ask_model", choose, ["use_tools", "stop", END])
+    plan.add_edge("use_tools", "ask_model")
+    plan.add_edge("stop", END)
+    return plan.compile()
+'''
+tests = '''
+from langchain.messages import AIMessage
+from langchain.tools import tool
+from scripted import ScriptedModel, call_tool
+ran = []
+@tool
+def double(n: int) -> int:
+    """Double."""
+    ran.append(n)
+    return n * 2
+@tool
+def broken(n: int) -> int:
+    """Fails."""
+    raise RuntimeError("no power")
+def go(most, *replies):
+    ran.clear()
+    model = ScriptedModel(replies=list(replies))
+    graph = ns["build"](model, [double, broken], most)
+    assert graph is not None, "build should return a compiled graph."
+    steps = {n for n in graph.nodes if not n.startswith("__")}
+    assert {"ask_model", "use_tools", "stop"} <= steps, f"The graph should have the steps ask_model, use_tools and stop. It has {sorted(steps)}."
+    out = graph.invoke({"messages": [("human", "q")]})
+    return out, model
+out, _ = go(3, "Hi")
+assert out["messages"][-1].content == "Hi" and out.get("calls") == 1, f"Without tools, the answer should be Hi, and calls should be 1. The last message is {out['messages'][-1].content!r}, and calls is {out.get('calls')}."
+out, _ = go(1, "Hi")
+assert out["messages"][-1].content == "Hi", f"most is 1, and the model answered in this call without asking for tools. So the run should end with its answer Hi. The last message is {out['messages'][-1].content!r}."
+two = AIMessage("", tool_calls=[{"name": "double", "args": {"n": 2}, "id": "x"}, {"name": "double", "args": {"n": 5}, "id": "y"}])
+out, model = go(3, two, "4 and 10")
+got = [(m.tool_call_id, m.content) for m in out["messages"] if m.type == "tool"]
+assert got == [("x", "4"), ("y", "10")], f"Both requests need a result with the right id. Got {got}."
+assert out["messages"][-1].content == "4 and 10", "The model should get the last word."
+for bad in (call_tool("broken", n=1), call_tool("nope", n=1)):
+    try:
+        out, _ = go(3, bad, "Sorry")
+    except Exception as e:
+        raise AssertionError(f"A request for {bad.tool_calls[0]['name']} stopped the graph with {type(e).__name__}.")
+    said = [m.content for m in out["messages"] if m.type == "tool"]
+    assert len(said) == 1 and "error" in said[0].lower() and out["messages"][-1].content == "Sorry", f"After a request for {bad.tool_calls[0]['name']}, there should be one tool result with the word error in it, and then the model's answer Sorry. The tool results were {said}, and the last message was {out['messages'][-1].content!r}."
+two2 = AIMessage("", tool_calls=[{"name": "double", "args": {"n": 7}, "id": "p"}, {"name": "double", "args": {"n": 8}, "id": "q"}])
+out, model = go(2, call_tool("double", n=1), two2, "never")
+assert len(model.seen) == 2, f"most was 2, but the model was called {len(model.seen)} times."
+assert ran == [1], f"After the last call no more tools should run. These ran: {ran}."
+tail = out["messages"][-3:]
+assert [m.type for m in tail] == ["tool", "tool", "ai"] and [m.tool_call_id for m in tail[:2]] == ["p", "q"], f"At the end, both open requests need a ToolMessage, then an AI message. The ids of the requests are p and q. The last three are {[(m.type, getattr(m, 'tool_call_id', None)) if m.type == 'tool' else m.type for m in tail]}."
+assert all("not run" in m.content for m in tail[:2]) and tail[2].content == "I need a colleague to continue.", f"At the end, each ToolMessage should contain 'not run', and the AI message should be 'I need a colleague to continue.' The last three are {[m.content for m in tail]}."
+'''
+hints = ["Start from the example and add the counter first. Add stop when that works.", "ask_model returns both its message and calls. Read the old number with state.get(\"calls\", 0).", "The router has three answers: END without requests, use_tools while calls is below most, and stop otherwise. stop uses the ids from the last message's tool_calls."]
+[[recall]]
+q = "Which arrow turns two steps into an agent?"
+a = "The one from the tools back to the model."
+[[recall]]
+q = "When is building it yourself worth the work?"
+a = "When you need a check, pause or path that create_agent does not offer."
+
+[real]
+cases = 5
+goal = 4
+hidden_cases = 4
+hidden_goal = 3
+task = """
+This graph passes every check in Build. The real model now gets two tools. One turns an order number into a product code and a count. The other turns a product code into a name, a price and the stock.
+
+Most questions need both, one after the other. The model sometimes stops after the first and answers with half of the facts.
+
+You may add a system message in `ask_model`, or change the graph. The limit is 5 model calls. Reach at least 4 of 5.
+"""
+starter = '''
+from langchain.messages import AIMessage, ToolMessage
+from langgraph.graph import MessagesState, StateGraph, START, END
+
+class Work(MessagesState):
+    calls: int
+
+def build(model, tools, most):
+    """An agent with its own limit and an honest ending."""
+    by_name = {t.name: t for t in tools}
+    smart = model.bind_tools(tools)
+
+    def ask_model(state: Work):
+        return {"messages": [smart.invoke(state["messages"])], "calls": state.get("calls", 0) + 1}
+
+    def use_tools(state: Work):
+        results = []
+        for request in state["messages"][-1].tool_calls:
+            try:
+                words = str(by_name[request["name"]].invoke(request["args"]))
+            except Exception as error:
+                words = f"error: {type(error).__name__}: {error}"
+            results.append(ToolMessage(words, tool_call_id=request["id"]))
+        return {"messages": results}
+
+    def stop(state: Work):
+        closed = [ToolMessage("not run", tool_call_id=r["id"]) for r in state["messages"][-1].tool_calls]
+        return {"messages": closed + [AIMessage("I need a colleague to continue.")]}
+
+    def choose(state: Work):
+        if not state["messages"][-1].tool_calls:
+            return END
+        return "use_tools" if state["calls"] < most else "stop"
+
+    plan = StateGraph(Work)
+    plan.add_node("ask_model", ask_model)
+    plan.add_node("use_tools", use_tools)
+    plan.add_node("stop", stop)
+    plan.add_edge(START, "ask_model")
+    plan.add_conditional_edges("ask_model", choose, ["use_tools", "stop", END])
+    plan.add_edge("use_tools", "ask_model")
+    plan.add_edge("stop", END)
+    return plan.compile()
+'''
+solution = '''
+from langchain.messages import AIMessage, ToolMessage
+from langgraph.graph import MessagesState, StateGraph, START, END
+
+RULES = "Look up every fact with a tool, and never guess. Work step by step: the order tells you the product code, and the code tells you price and stock. Then answer the question itself: give the number, or say yes or no."
+
+class Work(MessagesState):
+    calls: int
+
+def build(model, tools, most):
+    """An agent with its own limit and an honest ending."""
+    by_name = {t.name: t for t in tools}
+    smart = model.bind_tools(tools)
+
+    def ask_model(state: Work):
+        return {"messages": [smart.invoke([("system", RULES), *state["messages"]])], "calls": state.get("calls", 0) + 1}
+
+    def use_tools(state: Work):
+        results = []
+        for request in state["messages"][-1].tool_calls:
+            try:
+                words = str(by_name[request["name"]].invoke(request["args"]))
+            except Exception as error:
+                words = f"error: {type(error).__name__}: {error}"
+            results.append(ToolMessage(words, tool_call_id=request["id"]))
+        return {"messages": results}
+
+    def stop(state: Work):
+        closed = [ToolMessage("not run", tool_call_id=r["id"]) for r in state["messages"][-1].tool_calls]
+        return {"messages": closed + [AIMessage("I need a colleague to continue.")]}
+
+    def choose(state: Work):
+        if not state["messages"][-1].tool_calls:
+            return END
+        return "use_tools" if state["calls"] < most else "stop"
+
+    plan = StateGraph(Work)
+    plan.add_node("ask_model", ask_model)
+    plan.add_node("use_tools", use_tools)
+    plan.add_node("stop", stop)
+    plan.add_edge(START, "ask_model")
+    plan.add_conditional_edges("ask_model", choose, ["use_tools", "stop", END])
+    plan.add_edge("use_tools", "ask_model")
+    plan.add_edge("stop", END)
+    return plan.compile()
+'''
+score = '''
+from langchain.tools import tool
+ORDERS = {"7": "3 of product K2", "8": "1 of product L5", "21": "2 of product M4", "22": "4 of product K2"}
+PRODUCTS = {"K2": "cup, 150 rupees each, 1 left", "L5": "lamp, 800 rupees each, 12 left", "M4": "mirror, 1200 rupees each, 5 left"}
+@tool
+def find_order(order: str) -> str:
+    """Product code and count of an order. order is digits only."""
+    return ORDERS.get(order) or "error: no such order"
+@tool
+def find_product(code: str) -> str:
+    """Name, price for one, and stock of a product. code looks like K2."""
+    return PRODUCTS.get(code) or "error: no such product"
+graph = ns["build"](model, [find_order, find_product], 5)
+def check(q, good, about=None):
+    case(q, lambda: graph.invoke({"messages": [("human", q)]})["messages"][-1].content, good, about=about)
+TOO_FEW = says(("no", "not enough", "isn't enough", "aren't enough", "don't have enough", "do not have enough", "doesn't have enough", "does not have enough", "insufficient", "only 1", "only one",
+ "cannot", "can't", "not sufficient", "isn't sufficient", "not have sufficient", "don't have sufficient", "fewer than", "unable to", "just 1", "just one", "less than"), wrong=("yes", "no problem", "cannot check", "can't check", "unable to check",
+ "cannot determine", "can't determine", "unable to determine", "cannot confirm if", "cannot confirm whether", "cannot access", "can't access", "enough information", "no information"))
+def no_order(a):
+    return has(a, "no such", "no order", "not found", "not find", "couldn't find", "can't find", "cannot find", "could not find", "not exist", "doesn't exist", "no record", "unable to find", "invalid", "isn't an order", "isn't any order", "not valid", "wasn't found", "couldn't locate", "could not locate", "unable to locate") or "There is no such order, and the answer should say so."
+check("What is the name of the thing in order 7?", says(("cup", "cups")))
+check("What did order 7 cost in all?", says("450"))
+check("How much more did order 8 cost than order 7?", says("350"))
+check("Is there enough stock to send order 7 a second time?", TOO_FEW)
+check("What was in order 99?", no_order)
+'''
+hidden = '''
+check("What must I pay for order 21 in all?", says("2400"), "the full price of an order")
+check("What is the thing in order 22 called?", says(("cup", "cups")), "the name of a product")
+check("Do you have enough left to send order 22 once more?", TOO_FEW, "a question about stock")
+check("How much did order 35 cost?", no_order, "an order that does not exist")
+'''
+why = "The loop lets a model take several steps. It does not make it take them. Tell it how the facts connect, and that it should not answer before it has them. If a sequence is always the same, build it as fixed steps instead of hoping that the model finds it."

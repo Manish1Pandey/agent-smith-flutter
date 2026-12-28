@@ -1,0 +1,246 @@
+id = "s8-16"
+stage = 8
+title = "Smaller, and into Ollama"
+needs = "training"
+files = ["SmolLM2-135M-Instruct"]
+terms = ["quantization", "Modelfile"]
+problem = "Your trained model works inside your Python program. Now your agent should use it like any other model, through Ollama. You move it there, everything loads without an error, and suddenly it knows nothing of your job."
+explain = """
+Three steps bring your model into Ollama. Each one can spoil it, and often no error message tells you. So the same test runs after each step. When the number of right answers falls, you see at once where it happened.
+
+First, merge. LoRA kept the training in thin tables beside the large ones. `merge_and_unload()` adds them into the large tables. You get one normal model that needs no extra part.
+
+Second, make it smaller. In the file each number takes 16 bits. Quantization stores it with fewer. Take 32 numbers and find the largest one. With 4 bits, its distance from 0 is cut into 7 equal steps. Now each number is rounded to a whole number of steps. You keep the size of the step once and the small whole numbers 32 times. In the example you see four numbers of the model before and after.
+
+Rounding loses something. In our run, 8 bits got 12 of 12 right, like the full model. 4 bits got 11, and 3 bits got none. There was no slow decline that would warn you. So measure at the size that you want to use. Other models and other ways to round give other results. Ollama rounds in its own way, so the test inside Ollama is the one that counts.
+
+Third, tell Ollama how to use the model. That stands in a small text file called Modelfile. `FROM .` means: the model is in this folder. SYSTEM is the text that opens every chat. TEMPLATE is the chat template, written in Ollama's own way: for each message, a mark, the role, the text and a mark for the end. Without it, the model gets the bare question. It never saw such a text in training.
+
+Now do it. Run the example. It prints one long line. Copy it into Terminal and press Enter. There, `ollama create` reads the Modelfile, makes the model smaller with `-q int8`, and gives it the name agentmaster-mine. Then run the example again. The last part finds your model and tests it inside Ollama.
+
+It also counts the tokens of one message on both sides. Both numbers must be the same. In our first attempt they were 35 and 56, because our template put the system text in twice. There was no error, only one more wrong answer. After the repair, it was 35 on both sides and 12 of 12.
+
+From now on, `ChatOllama(model="agentmaster-mine")` is a model like the others. It takes 173 MB in place of 269. But it can do only its one job. It cannot call tools, and it is no help in a normal talk. `ollama rm agentmaster-mine` in Terminal removes it again.
+"""
+picture = ["trained model with LoRA: test", "merge into one model: test", "fewer bits for each number: test", "Modelfile: folder, system text, template", "ollama create, in Terminal", "in Ollama: the same test again"]
+change = "Set BITS to (6, 5). Both still get 12 of 12 in our run. So for this model and this way of rounding, the fall begins at 4 bits, and at 3 bits nothing is left. Look for this edge before you choose a size, and stay away from it."
+[predict]
+question = "You make the numbers of the model coarser: 8 bits, then 4 bits, then 3 bits. The full model gets 12 of 12. What happens?"
+options = ["It loses about the same number of answers with each step", "Nothing for a long time, and then it suddenly fails completely", "It fails at once, because every number has changed"]
+answer = 1
+why = "Small errors in many numbers partly cancel out, so the best answer stays the best one. When the errors get too large, all layers pass them on, and nothing sensible is left."
+[run]
+code = '''
+import copy, random, shutil
+from pathlib import Path
+import ollama, torch
+from langchain_ollama import ChatOllama
+from peft import LoraConfig, get_peft_model
+from transformers import AutoModelForCausalLM, AutoTokenizer
+from smallmodels import CHAT, own, where
+
+BITS = (8, 4, 3)
+THINGS = ["lamp", "chair", "clock", "table", "fan", "mirror"]
+SAID = {"repair": ["My {} is broken.", "The {} stopped working today.", "Can you fix my {}?", "The {} makes a strange noise."],
+        "money": ["I want my money back for the {}.", "You charged me twice for the {}.", "The bill for my {} is wrong.", "Please refund the {}."],
+        "delivery": ["Where is my {}?", "The {} has not arrived.", "When will the {} come?", "Can you bring the {} on Friday?"]}
+TEST = {"The kettle makes a strange noise.": "repair", "My radio is broken since Monday.": "repair", "Can you fix this old bicycle?": "repair", "The door bell stopped working.": "repair",
+        "You charged me twice for one shelf.": "money", "I want my money back.": "money", "The bill for my sofa is wrong.": "money", "Please refund the carpet.": "money",
+        "Where is my parcel?": "delivery", "The cups have not arrived.": "delivery", "When will the sofa come?": "delivery", "Can you bring the bed on Monday?": "delivery"}
+torch.manual_seed(1)
+random.seed(1)
+tokenizer = AutoTokenizer.from_pretrained(where(CHAT))
+model = AutoModelForCausalLM.from_pretrained(where(CHAT), dtype=torch.float32)
+
+def chat(message):
+    return tokenizer.apply_chat_template([{"role": "user", "content": message}], tokenize=False, add_generation_prompt=True)
+
+def ask(model, message):
+    x = tokenizer(chat(message), return_tensors="pt")
+    new = model.generate(**x, max_new_tokens=8, do_sample=False)[0][x["input_ids"].shape[1]:]
+    return tokenizer.decode(new, skip_special_tokens=True).strip()
+
+def right(ask_one):
+    return f"{sum(ask_one(message) == kind for message, kind in TEST.items())} of {len(TEST)}"
+
+# 1. train with LoRA, as before
+model = get_peft_model(model, LoraConfig(r=8, target_modules=["q_proj", "v_proj"], task_type="CAUSAL_LM"))
+optimizer = torch.optim.AdamW([p for p in model.parameters() if p.requires_grad], lr=1e-3)
+examples = [(line.format(thing), kind) for kind, lines in SAID.items() for line in lines for thing in THINGS]
+for _ in range(4):
+    random.shuffle(examples)
+    for start in range(0, len(examples), 8):
+        rows = [(tokenizer(chat(m))["input_ids"], tokenizer(k + "<|im_end|>")["input_ids"]) for m, k in examples[start:start + 8]]
+        longest = max(len(q) + len(a) for q, a in rows)
+        fill = [longest - len(q) - len(a) for q, a in rows]
+        x = torch.tensor([q + a + [2] * n for (q, a), n in zip(rows, fill)])
+        y = torch.tensor([[-100] * len(q) + a + [-100] * n for (q, a), n in zip(rows, fill)])
+        model(input_ids=x, labels=y).loss.backward()
+        optimizer.step()
+        optimizer.zero_grad()
+
+print("trained:", right(lambda m: ask(model, m)))
+
+# 2. merge: add the thin tables into the large ones, so that one normal model is left
+merged = model.merge_and_unload()
+print("merged:", right(lambda m: ask(merged, m)))
+
+# 3. what would fewer bits do?
+def shrink(table, bits):
+    """Each group of 32 numbers keeps one step. Every number becomes a whole number of steps."""
+    groups = table.reshape(-1, 32)
+    step = groups.abs().max(dim=1, keepdim=True).values / (2 ** (bits - 1) - 1)
+    return ((groups / step).round() * step).reshape(table.shape)
+
+row = merged.model.layers[0].mlp.up_proj.weight[0, :32].detach()
+print("four of its numbers:", [round(n, 3) for n in row[:4].tolist()])
+for bits in BITS:
+    small = copy.deepcopy(merged)
+    with torch.no_grad():
+        for table in small.parameters():
+            if table.dim() == 2:
+                table.copy_(shrink(table, bits))
+    print(f"{bits} bits:", [round(n, 3) for n in shrink(row, bits)[:4].tolist()], "|", right(lambda m: ask(small, m)))
+
+# 4. save it, with the recipe for Ollama beside it
+folder = Path(own("agentmaster-mine"))
+merged.to(torch.bfloat16).save_pretrained(folder)          # bfloat16: 16 bits for each number
+tokenizer.save_pretrained(folder)
+Q = '"' * 3          # three quotes. In a text with f before it, {{ gives one {, so {{{{ gives two
+(folder / "Modelfile").write_text(f"""FROM .
+TEMPLATE {Q}{{{{ range .Messages }}}}<|im_start|>{{{{ .Role }}}}
+{{{{ .Content }}}}<|im_end|>
+{{{{ end }}}}<|im_start|>assistant
+{Q}
+SYSTEM You are a helpful AI assistant named SmolLM, trained by Hugging Face
+""")
+print("model.safetensors:", (folder / "model.safetensors").stat().st_size // 1_000_000, "MB")
+
+# 5. after you ran the line in Terminal: the same test again
+try:
+    there = "agentmaster-mine:latest" in [m.model for m in ollama.list().models]
+except Exception:
+    there = False
+if there:
+    mine = ChatOllama(model="agentmaster-mine", temperature=0, num_predict=8)
+    print("in Ollama:", right(lambda m: mine.invoke(m).content.strip()))
+    message = "Where is my parcel?"
+    print("tokens in training:", len(tokenizer(chat(message))["input_ids"]), "| tokens in Ollama:", mine.invoke(message).usage_metadata["input_tokens"])
+else:
+    program = shutil.which("ollama") or "/Applications/Ollama.app/Contents/Resources/ollama"
+    print(f'Now copy this line into Terminal, and then run again:\ncd "{folder}" && {program} create agentmaster-mine -q int8')
+'''
+[break]
+code = '''
+message = "Where is my parcel?"
+SYSTEM = "You are a helpful AI assistant named SmolLM, trained by Hugging Face"
+
+def in_training(text):
+    return f"<|im_start|>system\n{SYSTEM}<|im_end|>\n<|im_start|>user\n{text}<|im_end|>\n<|im_start|>assistant\n"
+
+modelfile = "FROM ."                     # no TEMPLATE. Then Ollama uses the shortest one: {{ .Prompt }}, only the message
+template = "{{ .Prompt }}"
+
+read_now = template.replace("{{ .Prompt }}", message)
+print("the model learned with:", repr(in_training(message)))
+print("the model now reads:   ", repr(read_now))
+print("the same text:", read_now == in_training(message))
+'''
+expect = "WrongResult"
+shows = "the same text: False"
+why = "Without a TEMPLATE the marks for system, user and assistant are missing, and also the place where the answer begins. Ollama reports no error, because every text is allowed. We tried it with the model of this lesson: 0 of 12, and most answers were empty. With the right template it was 12 of 12. If a moved model behaves strangely, compare the text that it reads, or at least the number of tokens."
+[exercise]
+task = """
+Write quantization by hand, in plain Python, and let a measurement choose the number of bits.
+
+`shrink(numbers, bits, size=32)` cuts a list of numbers into groups of size. The last group may be shorter. For each group return `{"step": ..., "whole": [...]}`, all of them in one list. The largest whole number that fits is 2 ** (bits - 1) - 1, so 7 for 4 bits. The step of a group is its largest distance from 0, divided by this number. whole holds each number divided by the step and rounded, as int. If all numbers of a group are 0, the step is 1 and all whole numbers are 0.
+
+`grow(groups)` turns such a list back into one list of numbers.
+
+`fewest_bits(numbers, allowed, size=32)` tries 2, 3 and so on up to 8 bits. It returns the first number of bits where no single number is off by more than allowed after shrink and grow. If even 8 bits are not enough, return None.
+"""
+starter = '''
+def shrink(numbers, bits, size=32):
+    return [{"step": 1, "whole": [round(n) for n in numbers]}]
+
+def grow(groups):
+    return []
+
+def fewest_bits(numbers, allowed, size=32):
+    return 8
+
+# Try it: the largest number is 0.7, and 4 bits allow 7 steps. So the step should be 0.1.
+print(shrink([0.7, -0.32, 0.04], 4))
+'''
+solution = '''
+def shrink(numbers, bits, size=32):
+    """Each group keeps one step, and every number becomes a whole number of steps."""
+    most, groups = 2 ** (bits - 1) - 1, []
+    for start in range(0, len(numbers), size):
+        group = numbers[start:start + size]
+        step = max(abs(n) for n in group) / most or 1        # 0 counts as False, so a group of zeros gets the step 1
+        groups.append({"step": step, "whole": [round(n / step) for n in group]})
+    return groups
+
+def grow(groups):
+    return [n * group["step"] for group in groups for n in group["whole"]]
+
+def fewest_bits(numbers, allowed, size=32):
+    for bits in range(2, 9):
+        back = grow(shrink(numbers, bits, size))
+        if all(abs(a - b) <= allowed for a, b in zip(numbers, back)):
+            return bits
+    return None
+'''
+tests = '''
+import random
+shrink, grow, fewest_bits = ns["shrink"], ns["grow"], ns["fewest_bits"]
+def close(a, b):
+    return len(a) == len(b) and all(abs(x - y) < 1e-6 for x, y in zip(a, b))
+def groups(numbers, bits, want, about, **more):
+    got = shrink(numbers, bits, **more)
+    assert isinstance(got, list) and all(isinstance(g, dict) and set(g) == {"step", "whole"} for g in got), f"shrink should return a list of dictionaries with step and whole. It returned {got!r}."
+    ok = len(got) == len(want) and all(abs(g["step"] - s) < 1e-6 and list(g["whole"]) == w for g, (s, w) in zip(got, want))
+    assert ok, f"shrink({numbers}, {bits}{', size=' + str(more['size']) if more else ''}) should give {[dict(step=s, whole=w) for s, w in want]}: {about}. It gave {got}."
+    assert all(type(n) is int for g in got for n in g["whole"]), f"The numbers in whole should be of type int. They were {got}."
+groups([0.7, -0.32, 0.04], 4, [(0.1, [7, -3, 0])], "0.7 divided by 7 is a step of 0.1")
+groups([-1.27, 0.5, 0.013], 8, [(0.01, [-127, 50, 1])], "the number that is farthest from 0 is -1.27, and 8 bits allow 127 steps")
+groups([0.3, -0.3, 0.1], 2, [(0.3, [1, -1, 0])], "2 bits allow only one step to each side")
+groups([70.0, 0.4, 0.7, -0.2, 0.3], 4, [(10.0, [7, 0]), (0.1, [7, -2]), (0.3 / 7, [7])], "with size=2 each group has its own step, and the last group is shorter", size=2)
+groups([0.0, 0.0, 0.7, 0.1], 4, [(1, [0, 0]), (0.1, [7, 1])], "a group with only zeros gets the step 1", size=2)
+groups([0.7] * 33, 4, [(0.1, [7] * 32), (0.1, [7])], "without size, a group has 32 numbers")
+assert shrink([], 4) == [], f"Without numbers there are no groups. shrink([], 4) gave {shrink([], 4)!r}."
+
+got = grow([{"step": 0.1, "whole": [7, -3]}, {"step": 2, "whole": [1, 0]}])
+assert isinstance(got, list) and close(got, [0.7, -0.3, 2, 0]), f"grow should give [0.7, -0.3, 2, 0]: each whole number times the step of its group. It gave {got}."
+random.seed(5)
+many = [random.gauss(0, 0.1) for _ in range(100)]
+back = grow(shrink(many, 4, size=10))
+assert len(back) == 100, f"After shrink and grow, 100 numbers should still be 100. There were {len(back)}."
+for start in range(0, 100, 10):
+    half = max(abs(n) for n in many[start:start + 10]) / 7 / 2
+    off = max(abs(a - b) for a, b in zip(many[start:start + 10], back[start:start + 10]))
+    assert off <= half + 1e-9, f"No number may be off by more than half a step, here {half:.4f}. One was off by {off:.4f}. Is each number rounded, and not cut off?"
+
+for numbers, allowed, more, want, about in [
+    ([1.0, 0.5, 0.0], 0.17, {}, 3, "with 2 bits, 0.5 is off by 0.5. With 3 bits the step is 1/3, and it is off by 0.167"),
+    ([1.0, -1.0, 0.0], 0.001, {}, 2, "2 bits hold these three numbers exactly"),
+    ([1.0, 0.503], 0.004, {}, 8, "only with 8 bits is 0.503 close enough: 64 steps of 1/127 are 0.5039"),
+    ([1.0, 0.503], 0.0001, {}, None, "even 8 bits are not close enough"),
+    ([100.0, 0.3, 0.6, 0.3], 0.31, {"size": 2}, 2, "the average error does not matter, but the largest one does: 0.3 becomes 0, which is off by 0.3"),
+    ([100.0, 100.0, 0.6, 0.6], 0.01, {"size": 2}, 2, "with size=2 the large numbers do not disturb the small ones"),
+    ([100.0, 100.0, 0.6, 0.6], 0.01, {"size": 4}, None, "in one group with 100, the step is too large for 0.6"),
+]:
+    got = fewest_bits(numbers, allowed, **more)
+    assert got == want, f"fewest_bits({numbers}, {allowed}{', size=' + str(more['size']) if more else ''}) should return {want!r}: {about}. It returned {got!r}."
+'''
+hints = ["Begin with shrink for one single group. The step is the largest abs(n) of the group divided by the largest whole number. Then add the loop over the groups.", "range(0, len(numbers), size) gives the start of each group, and numbers[start:start + size] cuts it out. Take care of a group that has only zeros before you divide by the step.", "fewest_bits is a loop from 2 to 8. Shrink, grow, and compare each number with what came back. Return the bits as soon as all differences are small enough, and None after the loop."]
+[[recall]]
+q = "What does quantization store in place of each number?"
+a = "A small whole number of steps. The size of the step is kept once for each group."
+[[recall]]
+q = "A moved model loads without an error but gives useless answers. What do you check first?"
+a = "The chat template and the system text. The model must read exactly the same kind of text as in training. The number of tokens on both sides shows quickly if something differs."
+[[recall]]
+q = "Why run the same test after each step?"
+a = "Merging, fewer bits and moving can each break the model without an error. If you test after each one, you know which step did it."

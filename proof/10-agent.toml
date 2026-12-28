@@ -1,0 +1,395 @@
+id = "agent"
+name = "Build one small agent from a description"
+lessons = ["s2-08", "s2-10", "s2-14", "s4-05"]
+
+[a]
+task = '''
+Build the help desk of a library. Write `make_desk(model, books, loans)`. It returns an agent made with `create_agent`.
+
+books is a dictionary with titles in small letters and the number of free copies, such as `{"dune": 2}`. loans is a list.
+
+The agent has two tools. `free_copies(title: str)` returns the number as text, and `0` for an unknown title. `borrow(title: str)` lowers the number by one, adds the title in small letters to loans and returns a text with `borrowed`. If no copy is free, it changes nothing and returns a text with `not free`. Both accept capital letters.
+
+The agent remembers a talk by its thread_id. In one run the model is called at most 4 times, and then the run ends without an error.
+'''
+starter = '''
+from langchain.agents import create_agent
+
+def make_desk(model, books, loans):
+    return create_agent(model, tools=[])
+'''
+solution = '''
+from langchain.agents import create_agent
+from langchain.agents.middleware import ModelCallLimitMiddleware
+from langchain.tools import tool
+from langgraph.checkpoint.memory import InMemorySaver
+
+def make_desk(model, books, loans):
+    @tool
+    def free_copies(title: str) -> str:
+        """Return how many copies of a title are free."""
+        return str(books.get(title.lower(), 0))
+
+    @tool
+    def borrow(title: str) -> str:
+        """Borrow one copy of a title for the user."""
+        name = title.lower()
+        if books.get(name, 0) < 1:
+            return "not free"
+        books[name] -= 1
+        loans.append(name)
+        return f"borrowed {name}"
+
+    return create_agent(model, tools=[free_copies, borrow], checkpointer=InMemorySaver(),
+                        middleware=[ModelCallLimitMiddleware(run_limit=4, exit_behavior="end")])
+'''
+tests = '''
+from scripted import ScriptedModel, call_tool
+def run(replies, books, loans, texts=("hi",)):
+    model = ScriptedModel(replies=replies)
+    desk = ns["make_desk"](model, books, loans)
+    for text in texts:
+        out = desk.invoke({"messages": [("human", text)]}, {"configurable": {"thread_id": "t"}})
+    return model, [str(m.content) for m in out["messages"] if m.type == "tool"], out
+books, loans = {"dune": 1, "emma": 3}, []
+model, said, out = run([call_tool("free_copies", "c2", title="Emma"), call_tool("borrow", "c3", title="DUNE"), call_tool("borrow", "c4", title="dune"), "done"], books, loans)
+assert len(said) == 3, f"Three tool calls should give three results. There were {said}."
+assert "3" in said[0], f"free_copies for Emma should answer 3. It answered {said[0]!r}."
+assert "borrowed" in said[1].lower() and books == {"dune": 0, "emma": 3} and loans == ["dune"], f"After one loan of the last copy, books should be {{'dune': 0, 'emma': 3}} and loans ['dune']. They are {books} and {loans}, and the tool said {said[1]!r}."
+assert "not free" in said[2].lower(), f"A second loan should answer 'not free'. It answered {said[2]!r}."
+books, loans = {"dune": 1}, []
+model, said, out = run([call_tool("free_copies", "c5", title="nothing"), call_tool("borrow", "c6", title="nothing"), "done"], books, loans)
+assert len(said) == 2 and "0" in said[0] and "not free" in said[1].lower() and books == {"dune": 1} and loans == [], f"An unknown title has 0 free copies and cannot be borrowed. The tools said {said}, and books is {books}."
+model, said, out = run(["hello Asha", "Asha"], {}, [], ("I am Asha", "who am I?"))
+seen = [m.content for m in model.seen[-1] if m.type == "human"]
+assert seen == ["I am Asha", "who am I?"], f"In the second message the model should also see the first. It saw {seen}."
+model, said, out = run([f"answer {n}" for n in range(6)], {}, [], ["hi"] * 6)
+last = out["messages"][-1].content
+assert last == "answer 5", f"The limit counts the calls of one run, so message 6 of a talk should still get the model's answer. It got {last!r}."
+try:
+    model, said, out = run([call_tool("free_copies", f"c{n}", title="dune") for n in range(9)], {"dune": 1}, [])
+except Exception as error:
+    raise AssertionError(f"A model that never stops should end the run without an error, but it raised {type(error).__name__}.")
+assert len(model.seen) == 4, f"The model should be called at most 4 times in one run. It was called {len(model.seen)} times."
+'''
+wrong = [
+'''
+from langchain.agents import create_agent
+from langchain.agents.middleware import ModelCallLimitMiddleware
+from langchain.tools import tool
+from langgraph.checkpoint.memory import InMemorySaver
+
+def make_desk(model, books, loans):
+    @tool
+    def free_copies(title: str) -> str:
+        """Return how many copies of a title are free."""
+        return str(books.get(title.lower(), 0))
+
+    @tool
+    def borrow(title: str) -> str:
+        """Borrow one copy of a title for the user."""
+        name = title.lower()
+        if books.get(name, 0) < 1:
+            return "not free"
+        books[name] -= 1
+        loans.append(name)
+        return f"borrowed {name}"
+
+    return create_agent(model, tools=[free_copies, borrow],
+                        middleware=[ModelCallLimitMiddleware(run_limit=4, exit_behavior="end")])
+''',
+'''
+from langchain.agents import create_agent
+from langchain.agents.middleware import ModelCallLimitMiddleware
+from langchain.tools import tool
+from langgraph.checkpoint.memory import InMemorySaver
+
+def make_desk(model, books, loans):
+    @tool
+    def free_copies(title: str) -> str:
+        """Return how many copies of a title are free."""
+        return str(books.get(title.lower(), 0))
+
+    @tool
+    def borrow(title: str) -> str:
+        """Borrow one copy of a title for the user."""
+        name = title.lower()
+        if books.get(name, 0) < 1:
+            return "not free"
+        books[name] -= 1
+        loans.append(name)
+        return f"borrowed {name}"
+
+    return create_agent(model, tools=[free_copies, borrow], checkpointer=InMemorySaver())
+''',
+'''
+from langchain.agents import create_agent
+from langchain.agents.middleware import ModelCallLimitMiddleware
+from langchain.tools import tool
+from langgraph.checkpoint.memory import InMemorySaver
+
+def make_desk(model, books, loans):
+    @tool
+    def free_copies(title: str) -> str:
+        """Return how many copies of a title are free."""
+        return str(books.get(title.lower(), 0))
+
+    @tool
+    def borrow(title: str) -> str:
+        """Borrow one copy of a title for the user."""
+        name = title.lower()
+        if books.get(name, 0) < 1:
+            return "not free"
+        loans.append(name)
+        return f"borrowed {name}"
+
+    return create_agent(model, tools=[free_copies, borrow], checkpointer=InMemorySaver(),
+                        middleware=[ModelCallLimitMiddleware(run_limit=4, exit_behavior="end")])
+''',
+'''
+from langchain.agents import create_agent
+from langchain.agents.middleware import ModelCallLimitMiddleware
+from langchain.tools import tool
+from langgraph.checkpoint.memory import InMemorySaver
+
+def make_desk(model, books, loans):
+    @tool
+    def free_copies(title: str) -> str:
+        """Return how many copies of a title are free."""
+        return str(books.get(title.lower(), 0))
+
+    @tool
+    def borrow(title: str) -> str:
+        """Borrow one copy of a title for the user."""
+        name = title
+        if books.get(name, 0) < 1:
+            return "not free"
+        books[name] -= 1
+        loans.append(name)
+        return f"borrowed {name}"
+
+    return create_agent(model, tools=[free_copies, borrow], checkpointer=InMemorySaver(),
+                        middleware=[ModelCallLimitMiddleware(run_limit=4, exit_behavior="end")])
+''',
+'''
+from langchain.agents import create_agent
+from langchain.agents.middleware import ModelCallLimitMiddleware
+from langchain.tools import tool
+from langgraph.checkpoint.memory import InMemorySaver
+
+def make_desk(model, books, loans):
+    @tool
+    def free_copies(title: str) -> str:
+        """Return how many copies of a title are free."""
+        return str(books.get(title.lower(), 0))
+
+    @tool
+    def borrow(title: str) -> str:
+        """Borrow one copy of a title for the user."""
+        name = title.lower()
+        if books.get(name, 0) < 1:
+            return "not free"
+        books[name] -= 1
+        loans.append(name)
+        return f"borrowed {name}"
+
+    return create_agent(model, tools=[free_copies, borrow], checkpointer=InMemorySaver(),
+                        middleware=[ModelCallLimitMiddleware(thread_limit=4, exit_behavior="end")])
+''',
+]
+
+[b]
+task = '''
+Build the help counter of a tool shop that lends tools. Write `make_counter(model, tools_here, taken)`. It returns an agent made with `create_agent`.
+
+tools_here is a dictionary with names in small letters and how many are free, such as `{"drill": 2}`. taken is a list.
+
+The agent has two tools. `free_count(item: str)` returns the number as text, and `0` for an unknown name. `take(item: str)` lowers the number by one, adds the name in small letters to taken and returns a text with `handed out`. If none is free, it changes nothing and returns a text with `not free`. Both accept capital letters.
+
+The agent remembers a talk by its thread_id. In one run the model is called at most 5 times, and then the run ends without an error.
+'''
+starter = '''
+from langchain.agents import create_agent
+
+def make_counter(model, tools_here, taken):
+    return create_agent(model, tools=[])
+'''
+solution = '''
+from langchain.agents import create_agent
+from langchain.agents.middleware import ModelCallLimitMiddleware
+from langchain.tools import tool
+from langgraph.checkpoint.memory import InMemorySaver
+
+def make_counter(model, tools_here, taken):
+    @tool
+    def free_count(item: str) -> str:
+        """Return how many pieces of a tool are free."""
+        return str(tools_here.get(item.lower(), 0))
+
+    @tool
+    def take(item: str) -> str:
+        """Borrow one piece of a tool for the user."""
+        name = item.lower()
+        if tools_here.get(name, 0) < 1:
+            return "not free"
+        tools_here[name] -= 1
+        taken.append(name)
+        return f"handed out {name}"
+
+    return create_agent(model, tools=[free_count, take], checkpointer=InMemorySaver(),
+                        middleware=[ModelCallLimitMiddleware(run_limit=5, exit_behavior="end")])
+'''
+tests = '''
+from scripted import ScriptedModel, call_tool
+def run(replies, tools_here, taken, texts=("hi",)):
+    model = ScriptedModel(replies=replies)
+    counter = ns["make_counter"](model, tools_here, taken)
+    for text in texts:
+        out = counter.invoke({"messages": [("human", text)]}, {"configurable": {"thread_id": "t"}})
+    return model, [str(m.content) for m in out["messages"] if m.type == "tool"], out
+tools_here, taken = {"drill": 1, "saw": 3}, []
+model, said, out = run([call_tool("free_count", "c2", item="Saw"), call_tool("take", "c3", item="DRILL"), call_tool("take", "c4", item="drill"), "done"], tools_here, taken)
+assert len(said) == 3, f"Three tool calls should give three results. There were {said}."
+assert "3" in said[0], f"free_count for Saw should answer 3. It answered {said[0]!r}."
+assert "handed out" in said[1].lower() and tools_here == {"drill": 0, "saw": 3} and taken == ["drill"], f"After one hand-out of the last one, tools_here should be {{'drill': 0, 'saw': 3}} and taken ['drill']. They are {tools_here} and {taken}, and the tool said {said[1]!r}."
+assert "not free" in said[2].lower(), f"A second hand-out should answer 'not free'. It answered {said[2]!r}."
+tools_here, taken = {"drill": 1}, []
+model, said, out = run([call_tool("free_count", "c5", item="nothing"), call_tool("take", "c6", item="nothing"), "done"], tools_here, taken)
+assert len(said) == 2 and "0" in said[0] and "not free" in said[1].lower() and tools_here == {"drill": 1} and taken == [], f"An unknown name has 0 free ones and cannot be handed out. The tools said {said}, and tools_here is {tools_here}."
+model, said, out = run(["hello Omar", "Omar"], {}, [], ("I am Omar", "who am I?"))
+seen = [m.content for m in model.seen[-1] if m.type == "human"]
+assert seen == ["I am Omar", "who am I?"], f"In the second message the model should also see the first. It saw {seen}."
+model, said, out = run([f"answer {n}" for n in range(7)], {}, [], ["hi"] * 7)
+last = out["messages"][-1].content
+assert last == "answer 6", f"The limit counts the calls of one run, so message 7 of a talk should still get the model's answer. It got {last!r}."
+try:
+    model, said, out = run([call_tool("free_count", f"c{n}", item="drill") for n in range(9)], {"drill": 1}, [])
+except Exception as error:
+    raise AssertionError(f"A model that never stops should end the run without an error, but it raised {type(error).__name__}.")
+assert len(model.seen) == 5, f"The model should be called at most 5 times in one run. It was called {len(model.seen)} times."
+'''
+wrong = [
+'''
+from langchain.agents import create_agent
+from langchain.agents.middleware import ModelCallLimitMiddleware
+from langchain.tools import tool
+from langgraph.checkpoint.memory import InMemorySaver
+
+def make_counter(model, tools_here, taken):
+    @tool
+    def free_count(item: str) -> str:
+        """Return how many pieces of a tool are free."""
+        return str(tools_here.get(item.lower(), 0))
+
+    @tool
+    def take(item: str) -> str:
+        """Borrow one piece of a tool for the user."""
+        name = item.lower()
+        if tools_here.get(name, 0) < 1:
+            return "not free"
+        tools_here[name] -= 1
+        taken.append(name)
+        return f"handed out {name}"
+
+    return create_agent(model, tools=[free_count, take],
+                        middleware=[ModelCallLimitMiddleware(run_limit=5, exit_behavior="end")])
+''',
+'''
+from langchain.agents import create_agent
+from langchain.agents.middleware import ModelCallLimitMiddleware
+from langchain.tools import tool
+from langgraph.checkpoint.memory import InMemorySaver
+
+def make_counter(model, tools_here, taken):
+    @tool
+    def free_count(item: str) -> str:
+        """Return how many pieces of a tool are free."""
+        return str(tools_here.get(item.lower(), 0))
+
+    @tool
+    def take(item: str) -> str:
+        """Borrow one piece of a tool for the user."""
+        name = item.lower()
+        if tools_here.get(name, 0) < 1:
+            return "not free"
+        tools_here[name] -= 1
+        taken.append(name)
+        return f"handed out {name}"
+
+    return create_agent(model, tools=[free_count, take], checkpointer=InMemorySaver())
+''',
+'''
+from langchain.agents import create_agent
+from langchain.agents.middleware import ModelCallLimitMiddleware
+from langchain.tools import tool
+from langgraph.checkpoint.memory import InMemorySaver
+
+def make_counter(model, tools_here, taken):
+    @tool
+    def free_count(item: str) -> str:
+        """Return how many pieces of a tool are free."""
+        return str(tools_here.get(item.lower(), 0))
+
+    @tool
+    def take(item: str) -> str:
+        """Borrow one piece of a tool for the user."""
+        name = item.lower()
+        if tools_here.get(name, 0) < 1:
+            return "not free"
+        taken.append(name)
+        return f"handed out {name}"
+
+    return create_agent(model, tools=[free_count, take], checkpointer=InMemorySaver(),
+                        middleware=[ModelCallLimitMiddleware(run_limit=5, exit_behavior="end")])
+''',
+'''
+from langchain.agents import create_agent
+from langchain.agents.middleware import ModelCallLimitMiddleware
+from langchain.tools import tool
+from langgraph.checkpoint.memory import InMemorySaver
+
+def make_counter(model, tools_here, taken):
+    @tool
+    def free_count(item: str) -> str:
+        """Return how many pieces of a tool are free."""
+        return str(tools_here.get(item.lower(), 0))
+
+    @tool
+    def take(item: str) -> str:
+        """Borrow one piece of a tool for the user."""
+        name = item
+        if tools_here.get(name, 0) < 1:
+            return "not free"
+        tools_here[name] -= 1
+        taken.append(name)
+        return f"handed out {name}"
+
+    return create_agent(model, tools=[free_count, take], checkpointer=InMemorySaver(),
+                        middleware=[ModelCallLimitMiddleware(run_limit=5, exit_behavior="end")])
+''',
+'''
+from langchain.agents import create_agent
+from langchain.agents.middleware import ModelCallLimitMiddleware
+from langchain.tools import tool
+from langgraph.checkpoint.memory import InMemorySaver
+
+def make_counter(model, tools_here, taken):
+    @tool
+    def free_count(item: str) -> str:
+        """Return how many pieces of a tool are free."""
+        return str(tools_here.get(item.lower(), 0))
+
+    @tool
+    def take(item: str) -> str:
+        """Borrow one piece of a tool for the user."""
+        name = item.lower()
+        if tools_here.get(name, 0) < 1:
+            return "not free"
+        tools_here[name] -= 1
+        taken.append(name)
+        return f"handed out {name}"
+
+    return create_agent(model, tools=[free_count, take], checkpointer=InMemorySaver(),
+                        middleware=[ModelCallLimitMiddleware(thread_limit=5, exit_behavior="end")])
+''',
+]

@@ -1,0 +1,149 @@
+id = "s3-09"
+stage = 3
+title = "Surviving a restart"
+needs = "nothing"
+terms = ["SQLite", "SqliteSaver"]
+problem = "At night the server restarts for an update. In the morning, every customer's conversation is gone, and forty refunds were waiting for approval."
+explain = """
+`InMemorySaver` forgets when the program ends. `SqliteSaver` writes the same checkpoints to a file. SQLite is a small database that lives in one file and needs no server.
+
+`with SqliteSaver.from_conn_string("shop.db") as saver:` opens it. `with` makes sure the file is closed again when the lines under it are finished, even after an error.
+
+The file holds the state of each thread. It does not hold the graph. After a restart, your code builds the graph again, opens the same file, and uses the same thread_id.
+
+That means the code may have changed in between. If you rename a step that somebody is waiting at, the old run cannot find it. You will practise that in the next stage.
+
+SQLite suits one computer. When several servers must share the same threads, use a database made for that, such as PostgreSQL, with its own checkpointer.
+"""
+picture = ["program 1 saves", "shop.db", "restart", "program 2 continues"]
+change = 'In the last line, ask for another thread: `{"configurable": {"thread_id": "order-2"}}` instead of settings. The file is the same, but that thread is empty.'
+[predict]
+question = "After a restart you build the graph again and open the same file. What else do you need?"
+options = ["The same thread_id", "A copy of the old graph object"]
+answer = 0
+why = "The file holds many threads. The thread_id says which one to continue."
+[run]
+code = '''
+import operator
+from typing import Annotated, TypedDict
+from langgraph.checkpoint.sqlite import SqliteSaver
+from langgraph.graph import StateGraph, START, END
+
+class Case(TypedDict):
+    notes: Annotated[list, operator.add]
+
+def build(saver):
+    def stamp(state: Case):
+        return {"notes": [f"note {len(state['notes'])} saved"]}
+    plan = StateGraph(Case)
+    plan.add_node("stamp", stamp)
+    plan.add_edge(START, "stamp")
+    plan.add_edge("stamp", END)
+    return plan.compile(checkpointer=saver)
+
+settings = {"configurable": {"thread_id": "order-1"}}
+
+with SqliteSaver.from_conn_string("shop.db") as saver:
+    build(saver).invoke({"notes": ["lamp is broken"]}, settings)
+print("--- everything is closed, as after a restart")
+
+with SqliteSaver.from_conn_string("shop.db") as saver:
+    print(build(saver).get_state(settings).values)
+'''
+[break]
+code = '''
+from typing import TypedDict
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.graph import StateGraph, START, END
+
+class Case(TypedDict):
+    note: str
+
+def build():
+    plan = StateGraph(Case)
+    plan.add_node("keep", lambda state: {"note": state["note"]})   # lambda is a function in one line
+    plan.add_edge(START, "keep")
+    plan.add_edge("keep", END)
+    return plan.compile(checkpointer=InMemorySaver())
+
+settings = {"configurable": {"thread_id": "order-1"}}
+build().invoke({"note": "lamp is broken"}, settings)
+print("after rebuilding:", build().get_state(settings).values)
+'''
+expect = "WrongResult"
+shows = "after rebuilding: {}"
+why = "Each build made a new, empty memory. Nothing warned you. A restart does the same."
+[exercise]
+task = """
+Write two functions that keep notes for customers in a file.
+
+`add_note(path, customer, text)` adds one note and returns how many notes the customer now has. `read_notes(path, customer)` returns their notes as a list, oldest first, or an empty list.
+
+Use a graph with SqliteSaver, and one thread for each customer. Open the file in each call and close it before you return, so that nothing depends on the program staying alive.
+"""
+starter = '''
+import operator
+from typing import Annotated, TypedDict
+from langgraph.checkpoint.sqlite import SqliteSaver
+from langgraph.graph import StateGraph, START, END
+
+class Case(TypedDict):
+    notes: Annotated[list, operator.add]
+
+def add_note(path, customer, text):
+    return 0
+
+def read_notes(path, customer):
+    return []
+'''
+solution = '''
+import operator
+from typing import Annotated, TypedDict
+from langgraph.checkpoint.sqlite import SqliteSaver
+from langgraph.graph import StateGraph, START, END
+
+class Case(TypedDict):
+    notes: Annotated[list, operator.add]
+
+def build(saver):
+    plan = StateGraph(Case)
+    plan.add_node("keep", lambda state: {"notes": []})
+    plan.add_edge(START, "keep")
+    plan.add_edge("keep", END)
+    return plan.compile(checkpointer=saver)
+
+def add_note(path, customer, text):
+    """Save one note and return how many there are."""
+    settings = {"configurable": {"thread_id": customer}}
+    with SqliteSaver.from_conn_string(path) as saver:
+        return len(build(saver).invoke({"notes": [text]}, settings)["notes"])
+
+def read_notes(path, customer):
+    """Return the customer's notes, oldest first."""
+    settings = {"configurable": {"thread_id": customer}}
+    with SqliteSaver.from_conn_string(path) as saver:
+        return build(saver).get_state(settings).values.get("notes", [])
+'''
+tests = '''
+import sqlite3
+import subprocess, sys
+from pathlib import Path
+add, read = ns["add_note"], ns["read_notes"]
+assert read("n.db", "asha") == [], "A new customer should have no notes."
+got = [add("n.db", "asha", "one"), add("n.db", "asha", "two"), add("n.db", "ravi", "mine")]
+assert got == [1, 2, 1], f"add_note should return 1, 2 and then 1 for Ravi. It returned {got}."
+assert read("n.db", "asha") == ["one", "two"], f"Asha's notes should be ['one', 'two']. They are {read('n.db', 'asha')}."
+assert read("n.db", "ravi") == ["mine"], f"Ravi's notes should be ['mine']. They are {read('n.db', 'ravi')}."
+assert read("other.db", "asha") == [], "Another file should have its own notes."
+assert "checkpoints" in {r[0] for r in sqlite3.connect("n.db").execute("SELECT name FROM sqlite_master")}, "The notes should be kept by SqliteSaver in the file."
+Path("again.py").write_text(code + "\nprint('NOTES', read_notes('n.db', 'asha'))")
+out = subprocess.run([sys.executable, "again.py"], capture_output=True, text=True).stdout
+assert "NOTES ['one', 'two']" in out, "In a completely new program the notes were gone."
+'''
+hints = ["Both functions need the same graph, so write a build(saver) helper.", "The graph hardly does anything: the reducer adds the note when you invoke. A node may return {\"notes\": []}.", "add_note invokes with [text] and counts the result. read_notes uses get_state(...).values.get(\"notes\", [])."]
+[[recall]]
+q = "What is saved in the file, and what is not?"
+a = "The state of each thread is saved. The graph is not; your code builds it again."
+[[recall]]
+q = "When is SQLite not enough?"
+a = "When several servers must share the same threads."

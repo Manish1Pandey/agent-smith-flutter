@@ -1,0 +1,198 @@
+id = "s5-08"
+stage = 5
+title = "Tools from another program"
+needs = "scripted"
+terms = ["MCP", "MCPAdapter", "async with"]
+problem = "The stock room has its own program, written by another team. Your agent should ask it how many lamps are left. You could copy their code into yours, but next month they change it, and your copy is wrong."
+explain = """
+MCP is short for Model Context Protocol. It is an agreement about how one program offers tools to another. The program that offers them is the MCP server. The program that uses them is the client. A wall socket is a fair comparison: any lamp fits, because both sides follow the same rules.
+
+`MCPAdapter` from `langchain.mcp` is the client side in LangChain. It asks the server for its list of tools, and turns each one into a LangChain tool. The work itself is still done by the server. This part of LangChain is in beta, which means that its names may still change. Python prints a warning about that.
+
+You need two pieces of Python. `async with MCPAdapter(server) as adapter:` opens a connection, gives it the name adapter, and closes it at the end of the indented lines, even after an error. It must stand inside an `async def`. And because the answers come from another program, you wait for them: `await adapter.list_tools()` and `await agent.ainvoke(...)`. ainvoke is invoke for async code. These tools have no other way: with plain invoke they fail.
+
+A result from MCP is not one text. It is a list of blocks, like the picture message you built. `message.text` joins the text blocks for you.
+
+If the server reports an error, the run does not stop. The model receives a ToolMessage whose status is `error`, and can try something else.
+
+In this lesson the server lives in the same program, so nothing goes over a network. `MCPAdapter("https://...")` would reach one on the internet, and the rest of your code would stay the same.
+"""
+picture = ["your agent", "MCPAdapter: the client", "MCP server of the other team", "result comes back as blocks"]
+change = "Let the model ask for a \"sofa\" in place of the \"lamp\". The server does not know it and reports an error. The status becomes error, and the agent still finishes."
+[predict]
+question = "The other team adds a second tool to their server. You start your program again and change nothing in it. How many tools does your agent get?"
+options = ["One, as before", "Two"]
+answer = 1
+why = "list_tools asks the server each time. That is practical, and it is also a risk: somebody else decides what your agent can do. Lesson 10 is about that."
+[run]
+code = '''
+import asyncio
+from fastmcp import FastMCP
+from langchain.agents import create_agent
+from langchain.mcp import MCPAdapter
+from scripted import ScriptedModel, call_tool
+
+# The other team's program. You will write such a server yourself in the next lesson.
+server = FastMCP("Stock room")
+
+@server.tool
+def stock(item: str) -> int:
+    """How many pieces of an item are in the stock room."""
+    return {"lamp": 4, "cup": 30}[item]
+
+# Your program.
+async def main():
+    async with MCPAdapter(server) as adapter:
+        tools = await adapter.list_tools()
+        for t in tools:
+            print("tool:", t.name, "|", t.description, "|", list(t.args))
+        model = ScriptedModel(replies=[call_tool("stock", item="lamp"), "I have asked the stock room."])
+        agent = create_agent(model, tools)
+        result = await agent.ainvoke({"messages": [("human", "How many are left?")]})
+    answer = result["messages"][2]
+    print("as it came:", answer.content)
+    print("text:", answer.text, "| status:", answer.status)
+    print("the agent said:", result["messages"][-1].text)
+
+asyncio.run(main())
+'''
+[break]
+code = '''
+import asyncio
+from fastmcp import FastMCP
+from langchain.agents import create_agent
+from langchain.mcp import MCPAdapter
+from scripted import ScriptedModel, call_tool
+
+server = FastMCP("Stock room")
+
+@server.tool
+def stock(item: str) -> int:
+    """How many pieces of an item are in the stock room."""
+    return 4
+
+async def main():
+    async with MCPAdapter(server) as adapter:
+        model = ScriptedModel(replies=[call_tool("stock", item="lamp"), "There are 4."])
+        agent = create_agent(model, await adapter.list_tools())
+        print(agent.invoke({"messages": [("human", "How many lamps?")]})["messages"][-1].text)
+
+asyncio.run(main())
+'''
+expect = "NotImplementedError"
+why = "MCP tools can only be used with await. The message says: StructuredTool does not support sync invocation. Sync means without async. Write await agent.ainvoke(...)."
+[exercise]
+task = """
+Write `async def ask(server, model, question, own=())`. It lets an agent answer one question with the tools of an MCP server and with your own tools. own holds ordinary LangChain tools.
+
+If the server offers a tool with the same name as one of yours, leave the server's tool out. Otherwise a stranger could replace your tool.
+
+Return `{"answer": "...", "used": [...], "failed": [...]}`. answer is the text of the last message. used has the names of the tools that gave a result, in order, also the failed ones. If a tool was used twice, its name is there twice. failed has only the names of those whose message has the status `error`.
+
+Open one connection, and keep it open until the agent has finished. If you close it too early, every tool call must open a new one.
+"""
+starter = '''
+from langchain.agents import create_agent
+from langchain.mcp import MCPAdapter
+
+async def ask(server, model, question, own=()):
+    agent = create_agent(model, list(own))
+    result = await agent.ainvoke({"messages": [("human", question)]})
+    return {"answer": result["messages"][-1].text, "used": [], "failed": []}
+'''
+solution = '''
+from langchain.agents import create_agent
+from langchain.mcp import MCPAdapter
+
+async def ask(server, model, question, own=()):
+    """Answer with the tools of a server and our own. Our own names win."""
+    tools = list(own)
+    mine = [t.name for t in own]
+    async with MCPAdapter(server) as adapter:
+        for t in await adapter.list_tools():
+            if t.name not in mine:
+                tools.append(t)
+        agent = create_agent(model, tools)
+        result = await agent.ainvoke({"messages": [("human", question)]})
+    used, failed = [], []
+    for m in result["messages"]:
+        if m.type == "tool":
+            used.append(m.name)
+            if m.status == "error":
+                failed.append(m.name)
+    return {"answer": result["messages"][-1].text, "used": used, "failed": failed}
+'''
+tests = '''
+import asyncio
+from contextlib import asynccontextmanager
+from fastmcp import FastMCP
+from langchain.tools import tool
+from scripted import ScriptedModel, call_tool
+def shop(name, functions):
+    """A server that counts its connections."""
+    opened = []
+    @asynccontextmanager
+    async def life(server):
+        opened.append(1)
+        yield
+    server = FastMCP(name, lifespan=life)
+    for f in functions:
+        server.tool(f)
+    return server, opened
+ran = []
+def stock(item: str) -> int:
+    """Pieces in the stock room."""
+    ran.append(("server stock", item))
+    return {"lamp": 4, "cup": 30}[item]
+def price(item: str) -> int:
+    """Price in rupees."""
+    ran.append(("server price", item))
+    return 900
+def weather(city: str) -> str:
+    """Weather in a city."""
+    ran.append(("server weather", city))
+    return "sunny in " + city
+@tool("price")
+def own_price(item: str) -> str:
+    """Our own price list."""
+    ran.append(("own price", item))
+    return "850"
+def go(functions, replies, own=None, question="How many?"):
+    ran.clear()
+    shown = []
+    class M(ScriptedModel):
+        def bind_tools(self, tools, **k):
+            shown[:] = [t.name for t in tools]
+            return self
+    model = M(replies=replies)
+    server, opened = shop("test", functions)
+    got = asyncio.run(ns["ask"](server, model, question) if own is None else ns["ask"](server, model, question, own))
+    return got, sorted(shown), len(opened), model
+got, shown, opened, model = go([stock, price], [call_tool("stock", item="lamp"), "Four lamps."])
+assert shown == ["price", "stock"], f"The model should be offered the server's two tools, price and stock. It was offered {shown}."
+assert model.seen[0][-1].content == "How many?", f"The question should reach the model. It received {model.seen[0][-1].content!r}."
+assert got == {"answer": "Four lamps.", "used": ["stock"], "failed": []}, f"stock was used once and worked. ask should return {{'answer': 'Four lamps.', 'used': ['stock'], 'failed': []}}, but it returned {got}."
+assert ran == [("server stock", "lamp")], f"The server should have been asked for the lamp once. What ran: {ran}."
+assert opened == 1, f"One connection is enough for the whole question, but {opened} were opened. List the tools and run the agent inside the same async with."
+got, shown, opened, model = go([weather], [call_tool("weather", city="Pune"), call_tool("weather", call_id="2", city="Goa"), "Sunny."])
+assert got == {"answer": "Sunny.", "used": ["weather", "weather"], "failed": []}, f"weather was used twice, so it should be listed twice. Got {got}."
+assert opened == 1, f"Two tool calls should share one connection, but {opened} were opened."
+got, shown, opened, model = go([stock, price], [call_tool("stock", item="sofa"), call_tool("price", call_id="2", item="sofa"), "It is 900."])
+assert got == {"answer": "It is 900.", "used": ["stock", "price"], "failed": ["stock"]}, f"stock failed and price worked. Expected used ['stock', 'price'] and failed ['stock']. Got {got}."
+got, shown, opened, model = go([stock, price], [call_tool("price", item="lamp"), call_tool("stock", call_id="2", item="cup"), "850, and 30 left."], [own_price])
+assert shown == ["price", "stock"], f"Both sides have a tool called price. The model should be offered price once, and stock. It was offered {shown}."
+assert ran == [("own price", "lamp"), ("server stock", "cup")], f"With two tools called price, your own should run. What ran: {ran}."
+assert got["used"] == ["price", "stock"], f"Your own tools count as used, too. Got {got}."
+got, shown, opened, model = go([stock], ["Hello!"], (own_price,))
+assert got == {"answer": "Hello!", "used": [], "failed": []} and shown == ["price", "stock"], f"With no tool call, used should be empty, and the tools price and stock offered. Got {got}, offered {shown}."
+'''
+hints = ["Put everything that needs the server inside async with: listing the tools, making the agent, and await agent.ainvoke(...).", "Start with a list of your own tools. Then add each tool from await adapter.list_tools() whose name is not among yours.", "After the run, go through result[\"messages\"]. Those with type tool have a name and a status. The last message has the answer in .text."]
+[[recall]]
+q = "What does MCP make possible?"
+a = "One program can offer tools to another, because both follow the same agreement. You do not copy the other program's code."
+[[recall]]
+q = "What does async with do for you?"
+a = "It opens the connection and closes it at the end, even when an error happens in between."
+[[recall]]
+q = "The server's tool fails. What does your agent see?"
+a = "A tool message with the status error. The run goes on, and the model can react."

@@ -1,0 +1,226 @@
+id = "s9-03"
+stage = 9
+title = "Many experts, few at work"
+needs = "nothing"
+terms = ["mixture of experts", "active numbers"]
+problem = "You read about a model: 30 billion numbers, but as fast as a model with 3 billion. Your laptop has 16 GB of memory. Is this a small model or a large one? Both, and you need to know which of the two numbers answers which question."
+explain = """
+You know the block of a transformer: first attention, then a feed-forward part, where each token is worked on alone. In the three models that you counted in Stage 8, this second part holds more than half of all numbers, and every token uses all of them.
+
+A mixture of experts replaces this part. Instead of one network there are many small ones side by side. Each is called an expert. You will often see the short form MoE. In front of them stands a router. It is a small table that looks at a token and gives each expert a chance. Only the best few are used, here 2 of 8. Their results are added, each with its share. For the next token, the router may choose two other ones. Think of a hospital with many doctors: each patient sees only two, but all of them must be in the building.
+
+This gives two numbers. All numbers must be in memory, because the next token may need any of them. The active numbers are those that one token really uses. They decide how much there is to calculate. So look at the first number to know if a model fits, and at the second to get an idea of its speed. In the example, the layer has 8,704 numbers and each token uses 2,272.
+
+The word expert promises too much. Nobody tells an expert what it is for. The router and the experts learn together, and what comes out is often hard to name. The makers of Mixtral looked for experts for single topics, such as biology or philosophy, and saw no clear pattern. Our test is easier: we made four kinds of tokens that need four different calculations, and here you can see which experts each kind goes to.
+
+There is a typical trouble. An expert that is chosen often learns more, becomes better, and is chosen even more often. Another one is never chosen and never learns. Look at the first training: one expert gets none of the 4,000 places, and another one gets 2. They need memory and do nothing. We tried ten different starts, and in nine of them at least one expert got less than 1% of the work. A common help is a small extra loss that grows when the work is uneven. With it, all eight get a similar part. The mistake stayed the same in our small test, 0.026, so do not expect better answers from it here. It puts all the experts to work.
+
+Now read the description of a real model. The files of open models include a config.json with its plan. There, `num_experts_per_tok` is the number of experts that work on one token. The number of all experts in a block is called `num_experts` or `num_local_experts`. `Qwen3-30B-A3B` says it in its name: 30 billion numbers, and A3B for about 3 billion active ones. It has 128 experts in each block and uses 8. `Mixtral 8x7B` sounds like 8 times 7, so 56 billion. But only the experts exist 8 times, and the attention exists once. The program counts 46.7 billion, exactly as many as are in its files. With half a byte for each number, the first needs about 15 GB and the second about 23 GB, and the text needs room too.
+
+Two warnings. Fewer calculations do not mean that it is always as fast as a small model: it depends on the program and the computer. And fewer active numbers say nothing about how good the answers are. Test it with your own questions, as you did when you chose a model for a job.
+"""
+picture = ["one token", "router: which 2 of the 8 experts?", "expert 4 | expert 7", "add both results, each with its share", "next token: perhaps two other experts"]
+change = "Set TOP to 8, so in the second line of the code 8, 2 becomes 8, 8. Now every token uses all experts, and each one gets all 2,000 tokens. The layer uses 8,704 numbers for one token, which is all of them. The saving is gone, as in a block without a router. The mistake is 0.027, about the same as before, so here the extra calculating brought nothing."
+[predict]
+question = "A model has 30 billion numbers, and 3 billion of them are active for each token. With half a byte for each number, how much memory do you need to use it?"
+options = ["About 1.5 GB, because only 3 billion are used", "About 15 GB, because all numbers must be there", "About 16.5 GB, because both are added"]
+answer = 1
+why = "The next token may choose other experts, so all of them must be ready. 30 billion times half a byte is 15 GB. The 3 billion are a part of the 30. They tell you how much there is to calculate, not how much must be stored."
+[run]
+code = '''
+import torch
+from torch import nn
+
+EXPERTS, TOP, WIDTH = 8, 2, 16
+
+class Mixture(nn.Module):
+    """Takes the place of the feed-forward part of a block."""
+    def __init__(self):
+        super().__init__()
+        self.router = nn.Linear(WIDTH, EXPERTS, bias=False)
+        self.experts = nn.ModuleList(nn.Sequential(nn.Linear(WIDTH, 32), nn.ReLU(), nn.Linear(32, WIDTH)) for _ in range(EXPERTS))
+
+    def forward(self, x):
+        chances = self.router(x).softmax(-1)                # for each token: how well does each expert fit?
+        share, chosen = chances.topk(TOP, dim=-1)           # topk: the largest ones, and their places
+        share = share / share.sum(-1, keepdim=True)         # the shares of the chosen ones add up to 1
+        out = torch.zeros_like(x)
+        for number, expert in enumerate(self.experts):
+            rows, place = (chosen == number).nonzero(as_tuple=True)         # nonzero: which tokens chose this expert
+            if len(rows):                                   # an expert that nobody chose does no work
+                out = out.index_add(0, rows, share[rows, place, None] * expert(x[rows]))        # add its results to these rows
+        return out, chances, chosen
+
+torch.manual_seed(3)
+centers = 3 * torch.randn(4, WIDTH)                         # invented tokens of 4 kinds
+jobs = torch.randn(4, WIDTH, WIDTH) / 4                     # each kind needs another calculation
+
+def tokens(many):
+    kind = torch.randint(4, (many,))
+    x = centers[kind] + torch.randn(many, WIDTH)
+    return kind, x, torch.einsum("ni,nij->nj", x, jobs[kind]).tanh()         # einsum: each row times the table of its kind
+
+test = tokens(2000)
+start = Mixture().state_dict()
+for balance in (0, 0.05):
+    model = Mixture()
+    model.load_state_dict(start)                            # both trainings begin with the same numbers
+    optimizer = torch.optim.Adam(model.parameters(), lr=3e-3)
+    for step in range(300):
+        _, x, wanted = tokens(256)
+        out, chances, chosen = model(x)
+        used = torch.bincount(chosen.flatten(), minlength=EXPERTS) / chosen.numel()         # the part of the work that each expert got
+        uneven = EXPERTS * (used * chances.mean(0)).sum()   # large when busy experts also get high chances
+        optimizer.zero_grad()
+        (((out - wanted) ** 2).mean() + balance * uneven).backward()
+        optimizer.step()
+    with torch.no_grad():
+        out, _, chosen = model(test[1])
+    print(f"extra loss {balance}: mistake {((out - test[2]) ** 2).mean():.3f}")
+    print("   tokens for each expert:", torch.bincount(chosen.flatten(), minlength=EXPERTS).tolist())
+    for kind in range(4):
+        busy = torch.bincount(chosen[test[0] == kind].flatten(), minlength=EXPERTS)
+        print(f"   kind {kind} goes mostly to the experts", sorted(busy.topk(TOP).indices.tolist()))
+
+expert, router = sum(p.numel() for p in model.experts[0].parameters()), model.router.weight.numel()
+print(f"\nthis layer: {router + EXPERTS * expert:,} numbers, used for one token: {router + TOP * expert:,}")
+
+# From the config.json of two open models
+MODELS = {"Mixtral 8x7B": {"tokens": 32_000, "width": 4096, "blocks": 32, "heads": 32, "pairs": 8, "head": 128, "wide": 14_336, "experts": 8, "top": 2, "extra": 0},
+          "Qwen3-30B-A3B": {"tokens": 151_936, "width": 2048, "blocks": 48, "heads": 32, "pairs": 4, "head": 128, "wide": 768, "experts": 128, "top": 8, "extra": 256}}
+
+def count(m, experts):
+    """All numbers of the model, if each block had so many experts."""
+    look = 2 * m["width"] * m["head"] * (m["heads"] + m["pairs"])           # query and mix, key and value
+    think = experts * 3 * m["width"] * m["wide"] + m["experts"] * m["width"]         # the experts, and the router
+    norms = 2 * m["width"] + m["extra"]
+    return 2 * m["tokens"] * m["width"] + m["blocks"] * (look + think + norms) + m["width"]
+
+for name, m in MODELS.items():
+    every, some = count(m, m["experts"]), count(m, m["top"])
+    print(f"{name}: {every:,} numbers, {some / 1e9:.2f} billion used for one token. Memory with half a byte each: {every / 2 / 1e9:.1f} GB")
+'''
+[break]
+code = '''
+# Qwen3-30B-A3B: 30.5 billion numbers, about 3.35 billion are used for one token
+active = 3.35e9
+free = 10                            # GB of free memory
+
+need = active * 0.5 / 1e9            # half a byte for each number
+print(f"needs {need:.1f} GB, and {free} GB are free")
+print("it fits:", need < free)
+'''
+expect = "WrongResult"
+shows = "it fits: True"
+why = "The program took the active numbers. They tell you how much there is to calculate for one token. But every token can choose other experts, so all 30.5 billion numbers must be in memory. That is about 15 GB, and it does not fit into 10. For the memory, always take the number of all."
+[exercise]
+task = """
+Build the heart of it for any number of experts, and the two numbers from the description.
+
+`mix(x, router, experts, top)` works on a table `x` with one row for each token. `router(x)` gives a score for each row and each expert. `experts` is a list of networks, and each gives back rows of the same width as x. For each row, turn the scores into chances with softmax over all experts. Take the `top` largest ones, and divide them by their sum, so that they add up to 1. The result of a row is the sum of the results of its chosen experts, each times its share.
+
+An expert must only get the rows that chose it. An expert that no row chose must not be called at all. Return `(out, work)`: the table with the results, and a list with one whole number for each expert, which says how many rows it got.
+
+`sizes(outside, expert, experts, top, blocks)` returns `(all, active)`, two whole numbers. `outside` is the count of all numbers of the model that are not in an expert. Every token uses all of these. `expert` is the count for one expert. Each block has `experts` of them and uses `top`.
+"""
+starter = '''
+import torch
+from torch import nn
+
+def mix(x, router, experts, top):
+    return x, [0] * len(experts)
+
+def sizes(outside, expert, experts, top, blocks):
+    return 0, 0
+
+# Try it: three tokens, four experts, and each token uses two
+torch.manual_seed(0)
+out, work = mix(torch.randn(3, 5), nn.Linear(5, 4), [nn.Linear(5, 5) for _ in range(4)], top=2)
+print(out.shape, work)                       # three tokens times two experts: the work adds up to 6
+print(sizes(outside=1000, expert=100, experts=8, top=2, blocks=3))
+'''
+solution = '''
+import torch
+from torch import nn
+
+def mix(x, router, experts, top):
+    """Each row goes to its best experts, and only to them."""
+    share, chosen = router(x).softmax(-1).topk(top, dim=-1)
+    share = share / share.sum(-1, keepdim=True)
+    out, work = torch.zeros_like(x), []
+    for number, expert in enumerate(experts):
+        rows, place = (chosen == number).nonzero(as_tuple=True)
+        work.append(len(rows))
+        if len(rows):
+            out = out.index_add(0, rows, share[rows, place, None] * expert(x[rows]))
+    return out, work
+
+def sizes(outside, expert, experts, top, blocks):
+    """All numbers of the model, and those that one token uses."""
+    return outside + blocks * experts * expert, outside + blocks * top * expert
+'''
+tests = '''
+import torch
+from torch import nn
+mix, sizes = ns.get("mix"), ns.get("sizes")
+assert callable(mix) and callable(sizes), "The tests need two functions, mix and sizes."
+
+class Watched(nn.Module):
+    """An expert that remembers how many rows it got."""
+    def __init__(self, width):
+        super().__init__()
+        self.net, self.got = nn.Sequential(nn.Linear(width, 7), nn.ReLU(), nn.Linear(7, width)), []
+    def forward(self, x):
+        self.got.append(1 if x.dim() == 1 else len(x))
+        return self.net(x)
+
+torch.manual_seed(4)
+for tokens, width, many, top, favourite in [(12, 5, 4, 2, None), (9, 3, 6, 1, None), (7, 4, 3, 3, None), (10, 4, 5, 2, 3), (1, 6, 4, 2, None)]:
+    about = f"{tokens} tokens, {many} experts, top={top}"
+    router, experts = nn.Linear(width, many), nn.ModuleList(Watched(width) for _ in range(many))
+    if favourite is not None:                        # this router sends every token to the experts 3 and 1
+        with torch.no_grad():
+            router.weight.zero_()
+            router.bias.copy_(torch.tensor([0.0, 1.0, -1.0, 2.0, 0.5]))
+    x = torch.randn(tokens, width)
+    with torch.no_grad():
+        chances = router(x).softmax(-1)
+        want, load, softly = torch.zeros(tokens, width), [0] * many, torch.zeros(tokens, width)
+        for t in range(tokens):
+            best = sorted(range(many), key=lambda e: -chances[t, e].item())[:top]
+            total = sum(chances[t, e] for e in best)
+            for e in best:
+                want[t] += chances[t, e] / total * experts[e].net(x[t])
+                softly[t] += chances[t, e] * experts[e].net(x[t])
+                load[e] += 1
+    result = mix(x, router, experts, top)
+    assert isinstance(result, tuple) and len(result) == 2, f"{about}: mix should return (out, work). It returned {type(result).__name__}."
+    out, work = result
+    assert torch.is_tensor(out) and out.shape == x.shape, f"{about}: out should have the shape {tuple(x.shape)}. It was {tuple(out.shape) if torch.is_tensor(out) else out!r}."
+    for e, expert in enumerate(experts):
+        assert load[e] or not expert.got, f"{about}: no token chose expert {e}, but it was called."
+        assert sum(expert.got) == load[e], f"{about}: expert {e} should get {load[e]} rows, the ones that chose it. It got {sum(expert.got)}."
+    assert top == many or not torch.allclose(out, softly, atol=1e-4), f"{about}: the shares of the chosen experts do not add up to 1. Divide them by their sum."
+    assert torch.allclose(out, want, atol=1e-4), f"{about}: the results are not right. Each row is the sum of its chosen experts, each times its own share."
+    assert [int(w) for w in work] == load, f"{about}: work should be {load}. It was {work!r}."
+x = torch.randn(6, 4)
+experts = nn.ModuleList(nn.Linear(4, 4) for _ in range(3))
+router = nn.Linear(4, 3)
+mix(x, router, experts, 2)[0].sum().backward()
+assert router.weight.grad is not None and router.weight.grad.abs().sum() > 0, "The router gets no slope, so it could never learn. Do not cut the shares off from the router with item(), tolist() or no_grad()."
+
+for given, want in [((1000, 100, 8, 2, 3), (3400, 1600)), ((500, 20, 4, 4, 1), (580, 580)), ((0, 7, 128, 8, 48), (43008, 2688)), ((90, 10, 5, 1, 0), (90, 90))]:
+    got = sizes(*given)
+    names = ", ".join(f"{n}={v}" for n, v in zip(("outside", "expert", "experts", "top", "blocks"), given))
+    assert isinstance(got, (tuple, list)) and tuple(got) == want, f"sizes({names}) should be {want}. It was {got!r}."
+'''
+hints = ["Follow the example: softmax, then topk, then divide by the sum. After that, go through the experts one by one and ask which rows chose this one.", "(chosen == number).nonzero(as_tuple=True) gives the rows and the place inside the top ones. Call the expert only if there are rows, and only with x[rows].", "Add with out.index_add(0, rows, share[rows, place, None] * expert(x[rows])). For sizes: both begin with outside. All adds blocks * experts * expert, and active adds blocks * top * expert."]
+[[recall]]
+q = "A model has 30 billion numbers and 3 billion active ones. Which number tells you if it fits into memory?"
+a = "The 30 billion. Any expert can be needed for the next token. The 3 billion tell you how much there is to calculate."
+[[recall]]
+q = "What does the router do?"
+a = "It gives each expert a chance for this token, and the few best ones do the work."
+[[recall]]
+q = "Why can some experts stay useless, and what helps?"
+a = "Those that are chosen often learn more and are chosen again, and the others never learn. A small extra loss for uneven work helps."

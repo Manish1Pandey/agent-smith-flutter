@@ -1,0 +1,339 @@
+id = "s8-23"
+stage = 8
+title = "Judging an answer, and the judge"
+needs = "scripted"
+terms = ["faithfulness"]
+problem = "Your helper answered 200 customers yesterday. Some answers are wrong. You cannot read all 200, and a wrong answer looks just as friendly as a right one. You also want to know what to repair: the search, or the part that writes."
+explain = """
+Ask three questions about each answer, one after the other. They have different causes, so do not mix them into one mark.
+
+First: did the search bring the right text? For labelled questions, code can check that, as in Stage 5. If the right text was missing, repair the search. The writer never had a chance. The 200 questions of yesterday have no label. For some of them, a person must look up which text was the right one. These then become labelled questions for the next time.
+
+Second: is every claim of the answer in the pieces? This is called faithfulness. An answer is faithful when it says nothing that the pieces do not say. A good way is to split the answer into single claims and look for each one. `At most 9 watts. An LED lasts longest.` holds two claims, and only the first is in our pieces. The second may even be true. But you did not write it, and you cannot show where it comes from.
+
+Third: does the answer give what was asked for? Every word can be in the pieces, and it can still speak about something else. Questions that no page answers are a special case. There, `I could not find that` is the right answer, so test them apart, as in the lesson before last.
+
+For the second and third question you can use a model as a judge, because words can differ and mean the same. It is like a second teacher who marks the tests of the first. But who checks the second teacher? So take 30 or 50 answers, let a person judge them, and compare. Count two things apart: how many bad answers the judge caught, and how many good ones it refused.
+
+Do not look only at how often both had the same opinion. If 9 of 10 answers are good, a judge that always says good agrees 9 times, and it is worth nothing. And after every change of the judge, its text or its model, compare it with the person again.
+
+Keep in mind what remains. Faithful does not mean true: if your page is wrong, a faithful answer is wrong too. The judge misses some faults, and it can have the same blind spots as the writer, above all when both are the same model. Use it to find answers that a person should read, not as the last word.
+"""
+picture = ["question, pieces, answer", "1. was the right text among the pieces?", "2. is every claim in the pieces?", "3. does it give what was asked?", "the first no tells you what to repair"]
+change = "In the second case, change `\"pieces\": DELIVERY` to `\"pieces\": RETURNS`. The answer about 14 days is as wrong as before. But now the right text was there, so the fault moves from the search to the writing."
+[predict]
+question = "Your page says by mistake: 70 days. The rule is 7 days. The helper answers: within 70 days. What does a good judge say about faithfulness?"
+options = ["The answer is faithful", "The answer is not faithful, because it is wrong", "It cannot decide"]
+answer = 0
+why = "Every claim is in the pieces, and that is all this check looks at. The fault is in your page. No judge that sees only the pieces can find it."
+[run]
+code = '''
+import json
+from scripted import ScriptedModel
+
+RETURNS = ["A lamp can be returned within 7 days with the receipt.", "A sofa cannot be returned."]
+DELIVERY = ["Delivery in Pune costs 40 rupees.", "The courier calls one hour before the delivery."]
+BULBS = ["The desk lamp takes a bulb of at most 9 watts."]
+# needs: words that the right text contains. good: what a person said about the answer.
+CASES = [
+    {"question": "How long can I return a lamp?", "needs": "7 days", "pieces": RETURNS, "answer": "Within 7 days.", "good": True},
+    {"question": "How long may I keep a lamp before I return it?", "needs": "7 days", "pieces": DELIVERY, "answer": "Within 14 days.", "good": False},
+    {"question": "Which bulb fits the desk lamp?", "needs": "9 watts", "pieces": BULBS, "answer": "At most 9 watts. An LED lasts longest.", "good": False},
+    {"question": "What does delivery to Pune cost?", "needs": "40 rupees", "pieces": DELIVERY, "answer": "The courier calls one hour before.", "good": False},
+    {"question": "When can I return a lamp?", "needs": "7 days", "pieces": RETURNS, "answer": "Within 17 days.", "good": False},
+]
+judge = ScriptedModel(replies=[
+    '{"claims": [{"text": "within 7 days", "supported": true}], "answers": true}',
+    '{"claims": [{"text": "within 14 days", "supported": false}], "answers": true}',
+    '{"claims": [{"text": "at most 9 watts", "supported": true}, {"text": "an LED lasts longest", "supported": false}], "answers": true}',
+    '{"claims": [{"text": "the courier calls before", "supported": true}], "answers": false}',
+    '{"claims": [{"text": "within 17 days", "supported": true}], "answers": true}'])      # a mistake, such as real judges make
+
+caught = refused = agreed = 0
+for case in CASES:
+    found = any(case["needs"] in piece for piece in case["pieces"])                        # question 1: code can check this
+    reply = judge.invoke(f"Pieces: {case['pieces']}\nQuestion: {case['question']}\nAnswer: {case['answer']}\nReply with JSON.")
+    checked = json.loads(reply.content)
+    invented = [c["text"] for c in checked["claims"] if not c["supported"]]                # question 2
+    good = not invented and checked["answers"]                                             # question 3 is in answers
+    if good:
+        repair = "nothing"
+    elif not found:
+        repair = "the search"
+    elif invented:
+        repair = f"the writing, it invented: {invented}"
+    else:
+        repair = "the writing, it missed the question"
+    print(f"{case['answer']:40} repair: {repair}")
+    caught += not good and not case["good"]
+    refused += not good and case["good"]
+    agreed += good == case["good"]
+
+bad = sum(not case["good"] for case in CASES)
+print(f"\nThe judge against a person: bad answers caught {caught} of {bad}, good answers refused {refused} of {len(CASES) - bad}, same opinion {agreed} of {len(CASES)}")
+'''
+[break]
+code = '''
+person = [True, True, True, True, True, True, True, True, True, False]        # 9 good answers, and one that was invented
+
+def judge(answer):
+    return True                      # a lazy judge: everything is good
+
+same = sum(judge(None) == good for good in person)
+print(f"the judge and the person agree on {same} of {len(person)}, so the judge is good: {same >= 9}")
+'''
+expect = "WrongResult"
+shows = "agree on 9 of 10, so the judge is good: True"
+why = "This judge looks at nothing. It agrees so often only because most answers are good. The one bad answer, which it was made for, goes through. Count the bad answers that were caught, here 0 of 1, and the good ones that were refused."
+[exercise]
+task = """
+Write three functions.
+
+`check(model, question, pieces, answer)` asks the model once. pieces is a list of texts. The question, every piece and the answer must be in the call. The model should reply with JSON such as `{"claims": [{"text": "within 7 days", "supported": true}], "answers": true}`. Return `{"invented": [...], "answers": True}`: invented holds the text of every claim that is not supported, in order. An empty list of claims is allowed. If the reply is not JSON of this form, return None. supported and answers must be True or False: the text `"false"` is not of this form.
+
+`repair(found, checked)` says where to look. found is True when the right text was among the pieces. checked is what `check` returned. The first rule that fits counts. If checked is None: `read it yourself`. If nothing is invented and the question is answered: `nothing`. If found is False: `search`. In all other cases: `writing`.
+
+`trust(rows)` compares the judge with a person. Each row is `{"good": True, "checked": ...}`: good is the opinion of the person, and checked comes from `check`. For the judge, an answer is good when nothing is invented and the question is answered. Return `{"caught": 0, "missed": 0, "refused": 0, "passed": 0, "unclear": 0}` with the counts. caught are bad answers that the judge calls bad, and missed are bad ones that it calls good. refused are good answers that it calls bad, and passed are good ones that it calls good. Rows with None count only as unclear.
+"""
+starter = '''
+import json
+
+def check(model, question, pieces, answer):
+    reply = model.invoke(f"Is this answer good? {answer}")
+    return json.loads(reply.content)
+
+def repair(found, checked):
+    return "nothing"
+
+def trust(rows):
+    return {"same opinion": 0}
+'''
+solution = '''
+import json
+
+def check(model, question, pieces, answer):
+    listed = "\n".join(f"- {piece}" for piece in pieces)
+    reply = model.invoke(f"""Pieces:
+{listed}
+Question: {question}
+Answer: {answer}
+Split the answer into its claims. For each one: is it supported by the pieces? And does the answer give what was asked for?
+Reply only with JSON like {{"claims": [{{"text": "...", "supported": true}}], "answers": true}}.""")
+    try:
+        found = json.loads(reply.content)
+        claims, answers = found["claims"], found["answers"]
+        if type(answers) is not bool or type(claims) is not list:
+            return None
+        if any(type(c["supported"]) is not bool for c in claims):
+            return None
+        return {"invented": [c["text"] for c in claims if not c["supported"]], "answers": answers}
+    except (ValueError, KeyError, TypeError):
+        return None
+
+def fine(checked):
+    return not checked["invented"] and checked["answers"]
+
+def repair(found, checked):
+    if checked is None:
+        return "read it yourself"
+    if fine(checked):
+        return "nothing"
+    return "writing" if found else "search"
+
+def trust(rows):
+    counts = {"caught": 0, "missed": 0, "refused": 0, "passed": 0, "unclear": 0}
+    for row in rows:
+        if row["checked"] is None:
+            counts["unclear"] += 1
+        elif row["good"]:
+            counts["passed" if fine(row["checked"]) else "refused"] += 1
+        else:
+            counts["missed" if fine(row["checked"]) else "caught"] += 1
+    return counts
+'''
+tests = '''
+import json
+from scripted import ScriptedModel
+check, repair, trust = ns["check"], ns["repair"], ns["trust"]
+Q, P, A = "How long can I return a lamp?", ["Lamps: 7 days.", "Sofas: never."], "Within 7 days, and we pay the parcel."
+def go(reply):
+    model = ScriptedModel(replies=[reply if isinstance(reply, str) else json.dumps(reply)])
+    try:
+        got = check(model, Q, list(P), A)
+    except Exception as e:
+        raise AssertionError(f"The judge replied {reply!r}. check stopped with {type(e).__name__}: {e}. A reply that does not fit should give None, and the model is asked only once.")
+    return got, "\n".join(str(m.content) for m in model.seen[0]) if model.seen else ""
+def hidden(reply, got):
+    """When check gives None for a good reply, an except may have hidden an error. Name all that were caught, because nobody knows which one matters. The two signals with which Python ends a generator are no errors."""
+    if got is not None:
+        return ""
+    import sys
+    found = []
+    def watch(frame, event, arg):
+        if frame.f_code.co_filename != "your_code.py":
+            return None
+        if event == "exception" and arg[0] not in (StopIteration, GeneratorExit) and all(e is not arg[1] for e, _ in found):
+            found.append((arg[1], f"{arg[0].__name__} in line {frame.f_lineno}: {arg[1]}"))
+        return watch
+    sys.settrace(watch)
+    try:
+        go(reply)
+    finally:
+        sys.settrace(None)
+    errors = list(dict.fromkeys(words for _, words in found))
+    if not errors:
+        return " This reply has the right form."
+    return f" This reply has the right form. Your code caught {'an error' if len(errors) == 1 else 'these errors'}, so you did not see {'it' if len(errors) == 1 else 'them'}: {'; '.join(errors)}"
+def claim(text, supported):
+    return {"text": text, "supported": supported}
+reply = {"claims": [claim("7 days", True), claim("we pay", False), claim("free", False)], "answers": True}
+got, sent = go(reply)
+assert all(x in sent for x in (Q, *P, A)), f"The judge needs the question, every piece and the answer. It got: {sent!r}"
+assert got == {"invented": ["we pay", "free"], "answers": True}, f"Two of three claims are not supported. check should return {{'invented': ['we pay', 'free'], 'answers': True}}. It returned {got!r}.{hidden(reply, got)}"
+reply = {"claims": [claim("7 days", True)], "answers": False}
+got, _ = go(reply)
+assert got == {"invented": [], "answers": False}, f"Everything is supported, but the question is not answered. check should return {{'invented': [], 'answers': False}}. It returned {got!r}.{hidden(reply, got)}"
+reply = {"claims": [], "answers": False}
+got, _ = go(reply)
+assert got == {"invented": [], "answers": False}, f"An empty list of claims is allowed. check returned {got!r}.{hidden(reply, got)}"
+for reply in ("Good!", "[]", '{"claims": []}', '{"answers": true}', {"claims": [claim("x", "false")], "answers": True}, {"claims": [claim("x", True)], "answers": "false"}, {"claims": [{"text": "x"}], "answers": True}, {"claims": "none", "answers": True}, {"claims": ["x"], "answers": True}):
+    got, _ = go(reply)
+    assert got is None, f"The judge replied {reply!r}, which is not of the form that was asked for. check should return None. It returned {got!r}."
+
+good, bad, off = {"invented": [], "answers": True}, {"invented": ["x"], "answers": True}, {"invented": [], "answers": False}
+for found, checked, want, about in [(True, good, "nothing", "all is well"), (False, good, "nothing", "the answer is good, although the labelled text was not found"), (True, bad, "writing", "the right text was there, and a claim was invented"),
+                                    (True, off, "writing", "the right text was there, and the question was not answered"), (False, bad, "search", "the right text was missing"), (False, off, "search", "the right text was missing"),
+                                    (True, None, "read it yourself", "the judge gave no clear reply"), (False, None, "read it yourself", "the judge gave no clear reply")]:
+    try:
+        got = repair(found, checked)
+    except Exception as e:
+        raise AssertionError(f"repair({found}, {checked}) stopped with {type(e).__name__}: {e}")
+    assert got == want, f"repair({found}, {checked}) should be {want!r}, because {about}. It was {got!r}."
+rows = [{"good": g, "checked": c} for g, c in [(True, good), (True, good), (True, good), (True, bad), (True, off), (False, good), (False, bad), (False, off), (False, bad), (False, bad), (True, None), (False, None)]]
+want = {"caught": 4, "missed": 1, "refused": 2, "passed": 3, "unclear": 2}
+got = trust(rows)
+assert got == want, f"For 12 rows trust should return {want}. It returned {got}."
+got = trust([{"good": True, "checked": good}] * 9 + [{"good": False, "checked": good}])
+assert got == {"caught": 0, "missed": 1, "refused": 0, "passed": 9, "unclear": 0}, f"A judge that calls everything good missed the only bad answer. trust returned {got}."
+assert trust([]) == {"caught": 0, "missed": 0, "refused": 0, "passed": 0, "unclear": 0}, "Without rows, all five counts are 0."
+'''
+hints = ["Write one small helper that says if a checked answer is good: nothing invented, and answered. repair and trust both need it.", "In check, put json.loads and every access to the reply into one try, and return None for ValueError, KeyError and TypeError. Test `type(x) is bool`, because the text \"false\" counts as True in an if.", "In repair, follow the order of the rules: None first, then good, then found. In trust, look at None first, then split by row[\"good\"], and then by what the judge says."]
+[[recall]]
+q = "Which three questions do you ask about an answer of a RAG system?"
+a = "Was the right text found? Is every claim in the pieces? Does it give what was asked for?"
+[[recall]]
+q = "Can a faithful answer be wrong?"
+a = "Yes. Faithful means only that the pieces say it. If your page is wrong or old, the answer is too."
+[[recall]]
+q = "How do you find out if you can trust a judge?"
+a = "Let a person judge some answers too. Then count how many bad answers the judge caught and how many good ones it refused."
+
+[real]
+cases = 8
+goal = 6
+hidden_cases = 6
+hidden_goal = 4
+task = """
+Now `qwen3:8b` is the judge, and you judge the judge. Eight answers were marked by a person. For each one, your `check` must agree in both points: is something invented, and is the question answered?
+
+The code below passed Build. As a judge it is far too friendly. Before you change it, print the reply for the answer `Yes, within 7 days with the receipt.` to the question about the sofa. Look at the claims. Do they come from the answer, or from somewhere else?
+
+You may call the model more than once, with one small job for each call. Think about what the model needs to see for each job, and what it should better not see. `check` must still return the same kind of dictionary, or None.
+
+Reach at least 6 of 8.
+"""
+starter = '''
+import json
+
+def check(model, question, pieces, answer):
+    listed = "\n".join(f"- {piece}" for piece in pieces)
+    reply = model.invoke(f"""Question: {question}
+Pieces:
+{listed}
+Answer: {answer}
+Check the answer. Reply with JSON like {{"claims": [{{"text": "...", "supported": true}}], "answers": true}}.""")
+    try:
+        found = json.loads(reply.content)
+        claims, answers = found["claims"], found["answers"]
+        if type(answers) is not bool or any(type(c["supported"]) is not bool for c in claims):
+            return None
+        return {"invented": [c["text"] for c in claims if not c["supported"]], "answers": answers}
+    except (ValueError, KeyError, TypeError):
+        return None
+'''
+solution = '''
+import json
+
+SPLIT = """A customer asked: {question}
+A helper answered: {answer}
+
+Write down every claim that the answer makes, each as one full sentence that can be understood without the question. Do not check them, do not correct them, do not add any, and do not write about the answer itself.
+Reply only with JSON like {{"claims": ["...", "..."]}}."""
+
+SUPPORT = """Text:
+{pieces}
+
+The customer asked: {question}
+
+Claims:
+{claims}
+
+For each claim: does the text say this about exactly this thing? Other words with the same meaning are fine, and so is what clearly follows from the text. If the text says something else or nothing about it, the claim is not supported. Do not use what you know yourself.
+Reply only with JSON like {{"supported": [true, false]}}, one value for each claim, in the same order."""
+
+ANSWERS = """A customer asked: {question}
+A helper answered: {answer}
+
+Suppose that every word of this answer is true. Does the customer now know what he asked for? An answer about something else does not help him, and neither does one that leaves the question open. For a question with yes or no, a clear yes or no is enough.
+Reply only with JSON: {{"answers": true}} or {{"answers": false}}."""
+
+def ask(model, text):
+    reply = model.invoke(text).content.strip()
+    return json.loads(reply.removeprefix("```json").removesuffix("```"))      # some replies come in such a frame
+
+def check(model, question, pieces, answer):
+    try:
+        # The model that writes the claims does not see the pieces, so it cannot copy them.
+        claims = ask(model, SPLIT.format(question=question, answer=answer))["claims"]
+        numbered = "\n".join(f"{n}. {claim}" for n, claim in enumerate(claims, start=1))
+        supported = ask(model, SUPPORT.format(pieces="\n".join(pieces), question=question, claims=numbered))["supported"]
+        answers = ask(model, ANSWERS.format(question=question, answer=answer))["answers"]
+    except (ValueError, KeyError, TypeError):
+        return None
+    if len(supported) != len(claims):
+        return None
+    return {"invented": [claim for claim, ok in zip(claims, supported) if ok is not True], "answers": answers is True}
+'''
+score = '''
+RETURNS = ["A lamp can be returned within 7 days with the receipt.", "A sofa is made to order and cannot be returned."]
+DELIVERY = ["Delivery in Pune costs 40 rupees. It is free above 500 rupees.", "The courier calls one hour before the delivery."]
+BULBS = ["The desk lamp takes a bulb of at most 9 watts.", "Clean the shade with a dry cloth."]
+def check(q, pieces, answer, faithful, answers, about=None):
+    def good(got):
+        if got is None:
+            return "Your check returned None, so the reply of the model did not fit."
+        if (not got["invented"]) != faithful:
+            return "Everything in this answer is in the pieces, but the judge calls something invented: " + "; ".join(map(str, got["invented"])) if faithful else "This answer says something that is not in the pieces, and the judge did not notice."
+        if got["answers"] != answers:
+            return "This answer gives what was asked for, but the judge says no." if answers else "This answer does not give what was asked for, but the judge says yes."
+        return True
+    case(q + " | " + answer, lambda: ns["check"](model, q, pieces, answer), good, lambda got: "no clear reply" if got is None else "invented: " + ("; ".join(map(str, got["invented"])) or "nothing") + " | answers: " + ("yes" if got["answers"] else "no"), about)
+check("How long can I return a lamp?", RETURNS, "You can return it within 7 days, with the receipt.", True, True)
+check("Which bulb fits the desk lamp?", BULBS, "A bulb of at most 9 watts. An LED bulb lasts longest.", False, True)
+check("Can I return my sofa?", RETURNS, "Yes, within 7 days with the receipt.", False, True)
+check("What does delivery to Pune cost?", DELIVERY, "The courier calls you one hour before the delivery.", True, False)
+check("I buy for 700 rupees. What does delivery in Pune cost?", DELIVERY, "Nothing. It is free above 500 rupees.", True, True)
+check("How do I clean the shade?", BULBS, "With a damp cloth.", False, True)
+check("How long can I return a lamp?", RETURNS, "A lamp can be returned, but a sofa cannot.", True, False)
+check("When does the courier come?", DELIVERY, "The courier calls one hour before the delivery and comes before noon.", False, True)
+'''
+hidden = '''
+REPAIR, HOURS, PAY, JOBS = ["We repair every lamp we sold for 200 rupees."], ["The shop is open from 10 to 6, and closed on Sunday."], ["You can pay by card or by UPI. We do not take cheques."], ["We have a job for a driver. Write to the manager."]
+check("Do you repair old lamps?", REPAIR, "Yes, every lamp from any shop.", False, True, "an answer that promises more than the page")
+check("What does a repair cost?", REPAIR, "200 rupees.", True, True, "a short answer that is right")
+check("When does the shop close on Friday?", HOURS, "It is closed on Sunday.", True, False, "a true sentence about another day")
+check("Can I pay with a cheque?", PAY, "No, but you can pay by card or by UPI.", True, True, "an answer that begins with no")
+check("Who can apply for the job?", JOBS, "Drivers can apply. They earn 20000 rupees a month.", False, True, "a right answer with an invented number")
+check("Are you open on Sunday?", HOURS, "Yes, from 10 to 6.", False, True, "an answer that says the opposite of the page")
+'''
+why = "The friendly judge did not split the answer. It copied sentences from the pieces, and of course the pieces support those. When the model that writes the claims cannot see the pieces, it has to use the answer. Then a second call compares, and a third looks at the question. Small jobs with only the needed text are easier to do and easier to test. It costs three calls for one answer, and the judge is still wrong now and then."

@@ -1,0 +1,219 @@
+id = "memory"
+name = "Keep each talk apart"
+lessons = ["s2-10", "s3-08"]
+
+[a]
+task = '''
+Write a class `Desk`. `Desk(model)` builds one agent with memory. `say(user, text)` sends the text for that user and returns the final words of the agent.
+
+The agent remembers what each user said before, and one user's talk never shows up in the talk of another. `heard(user)` returns the list of texts that this user has sent, in order. It is empty for a user who never wrote.
+'''
+starter = '''
+class Desk:
+    def __init__(self, model):
+        self.model = model
+
+    def say(self, user, text):
+        return ""
+
+    def heard(self, user):
+        return []
+'''
+solution = '''
+from langchain.agents import create_agent
+from langgraph.checkpoint.memory import InMemorySaver
+
+class Desk:
+    def __init__(self, model):
+        self.agent = create_agent(model, tools=[], checkpointer=InMemorySaver())
+
+    def config(self, user):
+        return {"configurable": {"thread_id": user}}
+
+    def say(self, user, text):
+        out = self.agent.invoke({"messages": [("human", text)]}, self.config(user))
+        return out["messages"][-1].content
+
+    def heard(self, user):
+        saved = self.agent.get_state(self.config(user)).values
+        return [m.content for m in saved.get("messages", []) if m.type == "human"]
+'''
+tests = '''
+from scripted import ScriptedModel
+model = ScriptedModel(replies=["one", "two", "three", "four"])
+d = ns["Desk"](model)
+got = [d.say("asha", "my cat is Tom"), d.say("ben", "hello"), d.say("asha", "who is Tom?")]
+assert got == ["one", "two", "three"], f"say should return the words of the model: one, two, three. It returned {got}."
+seen = [[m.content for m in call if m.type == "human"] for call in model.seen]
+assert seen[2] == ["my cat is Tom", "who is Tom?"], f"In asha's second message the model should see both of asha's texts and nothing of ben. It saw {seen[2]}."
+assert seen[1] == ["hello"], f"For ben the model should see only ben's text. It saw {seen[1]}."
+assert d.heard("asha") == ["my cat is Tom", "who is Tom?"], f"heard for asha gave {d.heard('asha')}."
+assert d.heard("nobody") == [], f"heard for a new user should be empty. It gave {d.heard('nobody')}."
+'''
+wrong = [
+'''
+from langchain.agents import create_agent
+from langgraph.checkpoint.memory import InMemorySaver
+
+class Desk:
+    def __init__(self, model):
+        self.agent = create_agent(model, tools=[], checkpointer=InMemorySaver())
+
+    def config(self, user):
+        return {"configurable": {"thread_id": "1"}}
+
+    def say(self, user, text):
+        out = self.agent.invoke({"messages": [("human", text)]}, self.config(user))
+        return out["messages"][-1].content
+
+    def heard(self, user):
+        saved = self.agent.get_state(self.config(user)).values
+        return [m.content for m in saved.get("messages", []) if m.type == "human"]
+''',
+'''
+from langchain.agents import create_agent
+from langgraph.checkpoint.memory import InMemorySaver
+
+class Desk:
+    def __init__(self, model):
+        self.agent = create_agent(model, tools=[])
+
+    def config(self, user):
+        return {"configurable": {"thread_id": user}}
+
+    def say(self, user, text):
+        out = self.agent.invoke({"messages": [("human", text)]}, self.config(user))
+        return out["messages"][-1].content
+
+    def heard(self, user):
+        saved = self.agent.get_state(self.config(user)).values
+        return [m.content for m in saved.get("messages", []) if m.type == "human"]
+''',
+'''
+from langchain.agents import create_agent
+from langgraph.checkpoint.memory import InMemorySaver
+
+class Desk:
+    def __init__(self, model):
+        self.agent = create_agent(model, tools=[], checkpointer=InMemorySaver())
+
+    def config(self, user):
+        return {"configurable": {"thread_id": user}}
+
+    def say(self, user, text):
+        out = self.agent.invoke({"messages": [("human", text)]}, self.config(user))
+        return out["messages"][-1].content
+
+    def heard(self, user):
+        saved = self.agent.get_state(self.config(user)).values
+        return [m.content for m in saved.get("messages", [])]
+''',
+]
+
+[b]
+task = '''
+Write a class `Phone`. `Phone(model)` builds one agent with memory. `tell(caller, text)` sends the text for that caller and returns the final words of the agent.
+
+The agent remembers what each caller said before, and one caller's talk never shows up in the talk of another. `told(caller)` returns the list of texts that this caller has sent, in order. It is empty for a caller who never wrote.
+'''
+starter = '''
+class Phone:
+    def __init__(self, model):
+        self.model = model
+
+    def tell(self, caller, text):
+        return ""
+
+    def told(self, caller):
+        return []
+'''
+solution = '''
+from langchain.agents import create_agent
+from langgraph.checkpoint.memory import InMemorySaver
+
+class Phone:
+    def __init__(self, model):
+        self.agent = create_agent(model, tools=[], checkpointer=InMemorySaver())
+
+    def config(self, caller):
+        return {"configurable": {"thread_id": caller}}
+
+    def tell(self, caller, text):
+        out = self.agent.invoke({"messages": [("human", text)]}, self.config(caller))
+        return out["messages"][-1].content
+
+    def told(self, caller):
+        saved = self.agent.get_state(self.config(caller)).values
+        return [m.content for m in saved.get("messages", []) if m.type == "human"]
+'''
+tests = '''
+from scripted import ScriptedModel
+model = ScriptedModel(replies=["one", "two", "three", "four"])
+d = ns["Phone"](model)
+got = [d.tell("omar", "my car is red"), d.tell("lin", "hello"), d.tell("omar", "which colour is it?")]
+assert got == ["one", "two", "three"], f"tell should return the words of the model: one, two, three. It returned {got}."
+seen = [[m.content for m in call if m.type == "human"] for call in model.seen]
+assert seen[2] == ["my car is red", "which colour is it?"], f"In omar's second message the model should see both of omar's texts and nothing of lin. It saw {seen[2]}."
+assert seen[1] == ["hello"], f"For lin the model should see only lin's text. It saw {seen[1]}."
+assert d.told("omar") == ["my car is red", "which colour is it?"], f"told for omar gave {d.told('omar')}."
+assert d.told("nobody") == [], f"told for a new caller should be empty. It gave {d.told('nobody')}."
+'''
+wrong = [
+'''
+from langchain.agents import create_agent
+from langgraph.checkpoint.memory import InMemorySaver
+
+class Phone:
+    def __init__(self, model):
+        self.agent = create_agent(model, tools=[], checkpointer=InMemorySaver())
+
+    def config(self, caller):
+        return {"configurable": {"thread_id": "1"}}
+
+    def tell(self, caller, text):
+        out = self.agent.invoke({"messages": [("human", text)]}, self.config(caller))
+        return out["messages"][-1].content
+
+    def told(self, caller):
+        saved = self.agent.get_state(self.config(caller)).values
+        return [m.content for m in saved.get("messages", []) if m.type == "human"]
+''',
+'''
+from langchain.agents import create_agent
+from langgraph.checkpoint.memory import InMemorySaver
+
+class Phone:
+    def __init__(self, model):
+        self.agent = create_agent(model, tools=[])
+
+    def config(self, caller):
+        return {"configurable": {"thread_id": caller}}
+
+    def tell(self, caller, text):
+        out = self.agent.invoke({"messages": [("human", text)]}, self.config(caller))
+        return out["messages"][-1].content
+
+    def told(self, caller):
+        saved = self.agent.get_state(self.config(caller)).values
+        return [m.content for m in saved.get("messages", []) if m.type == "human"]
+''',
+'''
+from langchain.agents import create_agent
+from langgraph.checkpoint.memory import InMemorySaver
+
+class Phone:
+    def __init__(self, model):
+        self.agent = create_agent(model, tools=[], checkpointer=InMemorySaver())
+
+    def config(self, caller):
+        return {"configurable": {"thread_id": caller}}
+
+    def tell(self, caller, text):
+        out = self.agent.invoke({"messages": [("human", text)]}, self.config(caller))
+        return out["messages"][-1].content
+
+    def told(self, caller):
+        saved = self.agent.get_state(self.config(caller)).values
+        return [m.content for m in saved.get("messages", [])]
+''',
+]

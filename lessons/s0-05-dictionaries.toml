@@ -1,0 +1,60 @@
+id = "s0-05"
+stage = 0
+title = "Values with labels"
+needs = "nothing"
+terms = ["dictionary"]
+problem = "An order has a customer, an item and a price. In a list you must remember that position 2 is the price. Six months later, nobody remembers."
+explain = """
+A dictionary keeps values under labels, inside curly brackets: `{"item": "lamp", "price": 900}`.
+
+Read a value by its label: `order["price"]`. Add or change one the same way: `order["paid"] = True`.
+
+If a label may be missing, use `order.get("phone", "none")`. It gives you the second value instead of an error.
+
+`{**order, "price": 800}` makes a copy with one change and leaves the original alone. The shared information in LangGraph is a dictionary, so this is worth learning well.
+"""
+picture = ["item: lamp", "price: 900", "paid: True"]
+picture_kind = "list"
+change = "Ask for order.get(\"phone\") without the second value. Python answers None, which means nothing is there."
+[predict]
+question = "After the copy is made with price 800, what is the price in the original order?"
+options = ["900", "800"]
+answer = 0
+why = "The copy got the new price. The original was not touched."
+[run]
+code = '''
+order = {"item": "lamp", "price": 900}
+sale = {**order, "price": 800}
+print(order["price"])
+print(sale["price"])
+print(order.get("phone", "no phone given"))
+'''
+[break]
+code = '''
+order = {"item": "lamp", "price": 900}
+print(order["Price"])
+'''
+expect = "KeyError"
+why = "Labels must match exactly. Price with a capital P is a different label from price."
+[exercise]
+task = "Make a new dictionary called done. It is a copy of ticket, with status changed to `closed` and a new label note set to `refund sent`. Do not change ticket."
+starter = '''
+ticket = {"id": 7, "status": "open"}
+done = {}
+'''
+solution = '''
+ticket = {"id": 7, "status": "open"}
+done = {**ticket, "status": "closed", "note": "refund sent"}
+'''
+tests = '''
+done = ns["done"]
+assert done == {"id": 7, "status": "closed", "note": "refund sent"}, f"done should have the id 7, the status 'closed' and the note 'refund sent', and nothing else. It is {done!r}."
+assert ns.get("ticket") == {"id": 7, "status": "open"}, f"ticket should stay as it was, but it is now {ns.get('ticket')!r}. Make the changes only in the copy."
+'''
+hints = ["Start from a copy, then add your changes.", "Two stars unpack a dictionary: {**ticket, ...}", "After **ticket, write the two labels and their values, separated by commas."]
+[[recall]]
+q = "What is the difference between a list and a dictionary?"
+a = "A list finds values by position. A dictionary finds them by label."
+[[recall]]
+q = "When should you use get instead of square brackets?"
+a = "When the label may be missing and you want a safe answer instead of an error."

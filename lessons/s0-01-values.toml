@@ -1,0 +1,62 @@
+id = "s0-01"
+stage = 0
+title = "Your first program"
+needs = "nothing"
+terms = ["variable"]
+problem = "You buy 3 cups of tea at 15 rupees each. You could work out the total yourself, but tomorrow the price changes and you must do it again. A program does the sum for you every time."
+explain = """
+A program is a list of instructions. Python follows them from top to bottom, one line at a time.
+
+A variable is a name you give to a value so you can use it later. `price = 15` means: remember 15, and call it price. The = sign means "store this", not "is equal to".
+
+`print(...)` shows something on the screen. Text goes inside quotes. Numbers and variable names do not. The * sign means multiply.
+
+Python skips everything after a # sign. It is a note for people. Write your own code on a new line under it.
+"""
+picture = ["price = 15", "cups = 3", "total = price * cups", "print shows 45"]
+change = "Change price to 20 and run it again. You changed one line, and the total followed."
+[predict]
+question = "What will the last line show?"
+options = ["price * cups", "45", "153"]
+answer = 1
+why = "Python replaces each name with its stored value, so it works out 15 * 3."
+[run]
+code = '''
+price = 15
+cups = 3
+total = price * cups
+print(total)
+'''
+[break]
+code = '''
+price = 15
+print(prise)
+'''
+expect = "NameError"
+why = "prise was never created. To Python, one wrong letter makes a completely different name."
+[exercise]
+task = "A film ticket costs 250 rupees and you are buying 4. Store the total in a variable called total, then print it."
+starter = '''
+ticket = 250
+people = 4
+# write two lines below
+'''
+solution = '''
+ticket = 250
+people = 4
+total = ticket * people
+print(total)
+'''
+tests = '''
+assert "total" in ns, "There is no variable called total yet."
+assert not isinstance(ns["total"], str), f"total should be the number 1000, but it is the text {ns['total']!r}."
+assert ns["total"] == 1000, f"total should be 1000, but it is {ns['total']}."
+assert "1000" in output, f"total is right, but 1000 was not printed. The program printed: {output.strip() or 'nothing'}"
+'''
+hints = ["You need the same idea as the tea example: one name times another.", "The first line starts with total = ", "total = ticket * people, then print the name total."]
+[[recall]]
+q = "What does the = sign do in Python?"
+a = "It stores the value on the right under the name on the left."
+[[recall]]
+q = "Why does text need quotes?"
+a = "Without quotes, Python thinks the word is the name of something you stored."

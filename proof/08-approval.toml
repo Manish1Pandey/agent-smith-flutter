@@ -1,0 +1,281 @@
+id = "approval"
+name = "Ask a person before a risky step"
+lessons = ["s3-10"]
+
+[a]
+task = '''
+Build a graph that pays back money and call it `app`. It has a memory, so that it can wait. The input is `{"amount": 500}`.
+
+Up to 1000 it pays at once. Above 1000 it pauses with `interrupt` and passes on a dictionary that contains the amount under the name `amount`. The person answers with True or False.
+
+At the end `result` is `paid` or `refused`. Each payment is added to the list `payments`, which is already in the starter, exactly once. Nothing is paid before the person has said yes.
+'''
+starter = '''
+from typing import TypedDict
+from langgraph.graph import StateGraph, START, END
+
+payments = []
+
+class State(TypedDict):
+    amount: int
+    result: str
+
+app = None
+'''
+solution = '''
+from typing import TypedDict
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.graph import StateGraph, START, END
+from langgraph.types import interrupt
+
+payments = []
+
+class State(TypedDict):
+    amount: int
+    result: str
+
+def pay(state):
+    if state["amount"] > 1000 and not interrupt({"amount": state["amount"]}):
+        return {"result": "refused"}
+    payments.append(state["amount"])
+    return {"result": "paid"}
+
+plan = StateGraph(State)
+plan.add_node("pay", pay)
+plan.add_edge(START, "pay")
+plan.add_edge("pay", END)
+app = plan.compile(checkpointer=InMemorySaver())
+'''
+tests = '''
+from langgraph.types import Command
+app, done = ns["app"], ns["payments"]
+assert hasattr(app, "invoke"), "app should be the compiled graph."
+def go(amount, thread):
+    return app.invoke({"amount": amount}, {"configurable": {"thread_id": thread}})
+for amount in (500, 1000):
+    done.clear()
+    out = go(amount, f"small{amount}")
+    assert "__interrupt__" not in out and out.get("result") == "paid" and done == [amount], f"{amount} should be paid at once and once. result was {out.get('result')!r}, and the list was {done}."
+for yes, result, want in ((True, "paid", [1001]), (False, "refused", [])):
+    done.clear()
+    out = go(1001, f"big{yes}")
+    assert "__interrupt__" in out, "1001 should pause and wait for a person."
+    assert isinstance(out["__interrupt__"][0].value, dict) and out["__interrupt__"][0].value.get("amount") == 1001, f"The person should see the amount. They saw {out['__interrupt__'][0].value!r}."
+    assert done == [], f"Nothing may happen before the answer, but the list was {done}."
+    out = app.invoke(Command(resume=yes), {"configurable": {"thread_id": f"big{yes}"}})
+    assert out.get("result") == result and done == want, f"After the answer {yes}, result should be {result!r} and the list {want}. They were {out.get('result')!r} and {done}."
+'''
+wrong = [
+'''
+from typing import TypedDict
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.graph import StateGraph, START, END
+from langgraph.types import interrupt
+
+payments = []
+
+class State(TypedDict):
+    amount: int
+    result: str
+
+def pay(state):
+    if state["amount"] >= 1000 and not interrupt({"amount": state["amount"]}):
+        return {"result": "refused"}
+    payments.append(state["amount"])
+    return {"result": "paid"}
+
+plan = StateGraph(State)
+plan.add_node("pay", pay)
+plan.add_edge(START, "pay")
+plan.add_edge("pay", END)
+app = plan.compile(checkpointer=InMemorySaver())
+''',
+'''
+from typing import TypedDict
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.graph import StateGraph, START, END
+from langgraph.types import interrupt
+
+payments = []
+
+class State(TypedDict):
+    amount: int
+    result: str
+
+def pay(state):
+    payments.append(state["amount"])
+    if state["amount"] > 1000 and not interrupt({"amount": state["amount"]}):
+        return {"result": "refused"}
+    payments.append(state["amount"])
+    return {"result": "paid"}
+
+plan = StateGraph(State)
+plan.add_node("pay", pay)
+plan.add_edge(START, "pay")
+plan.add_edge("pay", END)
+app = plan.compile(checkpointer=InMemorySaver())
+''',
+'''
+from typing import TypedDict
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.graph import StateGraph, START, END
+from langgraph.types import interrupt
+
+payments = []
+
+class State(TypedDict):
+    amount: int
+    result: str
+
+def pay(state):
+    if state["amount"] > 1000 and interrupt({"amount": state["amount"]}) is None:
+        return {"result": "refused"}
+    payments.append(state["amount"])
+    return {"result": "paid"}
+
+plan = StateGraph(State)
+plan.add_node("pay", pay)
+plan.add_edge(START, "pay")
+plan.add_edge("pay", END)
+app = plan.compile(checkpointer=InMemorySaver())
+''',
+]
+
+[b]
+task = '''
+Build a graph that deletes old files and call it `app`. It has a memory, so that it can wait. The input is `{"files": 5}`.
+
+Up to 50 files it deletes at once. Above 50 it pauses with `interrupt` and passes on a dictionary that contains the number under the name `files`. The person answers with True or False.
+
+At the end `result` is `cleaned` or `kept`. The number of files of each run is added to the list `deleted`, which is already in the starter, exactly once. Nothing is deleted before the person has said yes.
+'''
+starter = '''
+from typing import TypedDict
+from langgraph.graph import StateGraph, START, END
+
+deleted = []
+
+class State(TypedDict):
+    files: int
+    result: str
+
+app = None
+'''
+solution = '''
+from typing import TypedDict
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.graph import StateGraph, START, END
+from langgraph.types import interrupt
+
+deleted = []
+
+class State(TypedDict):
+    files: int
+    result: str
+
+def clean(state):
+    if state["files"] > 50 and not interrupt({"files": state["files"]}):
+        return {"result": "kept"}
+    deleted.append(state["files"])
+    return {"result": "cleaned"}
+
+plan = StateGraph(State)
+plan.add_node("clean", clean)
+plan.add_edge(START, "clean")
+plan.add_edge("clean", END)
+app = plan.compile(checkpointer=InMemorySaver())
+'''
+tests = '''
+from langgraph.types import Command
+app, done = ns["app"], ns["deleted"]
+assert hasattr(app, "invoke"), "app should be the compiled graph."
+def go(number, thread):
+    return app.invoke({"files": number}, {"configurable": {"thread_id": thread}})
+for number in (5, 50):
+    done.clear()
+    out = go(number, f"small{number}")
+    assert "__interrupt__" not in out and out.get("result") == "cleaned" and done == [number], f"{number} should be deleted at once and once. result was {out.get('result')!r}, and the list was {done}."
+for yes, result, want in ((True, "cleaned", [51]), (False, "kept", [])):
+    done.clear()
+    out = go(51, f"big{yes}")
+    assert "__interrupt__" in out, "51 should pause and wait for a person."
+    assert isinstance(out["__interrupt__"][0].value, dict) and out["__interrupt__"][0].value.get("files") == 51, f"The person should see the number of files. They saw {out['__interrupt__'][0].value!r}."
+    assert done == [], f"Nothing may happen before the answer, but the list was {done}."
+    out = app.invoke(Command(resume=yes), {"configurable": {"thread_id": f"big{yes}"}})
+    assert out.get("result") == result and done == want, f"After the answer {yes}, result should be {result!r} and the list {want}. They were {out.get('result')!r} and {done}."
+'''
+wrong = [
+'''
+from typing import TypedDict
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.graph import StateGraph, START, END
+from langgraph.types import interrupt
+
+deleted = []
+
+class State(TypedDict):
+    files: int
+    result: str
+
+def clean(state):
+    if state["files"] >= 50 and not interrupt({"files": state["files"]}):
+        return {"result": "kept"}
+    deleted.append(state["files"])
+    return {"result": "cleaned"}
+
+plan = StateGraph(State)
+plan.add_node("clean", clean)
+plan.add_edge(START, "clean")
+plan.add_edge("clean", END)
+app = plan.compile(checkpointer=InMemorySaver())
+''',
+'''
+from typing import TypedDict
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.graph import StateGraph, START, END
+from langgraph.types import interrupt
+
+deleted = []
+
+class State(TypedDict):
+    files: int
+    result: str
+
+def clean(state):
+    deleted.append(state["files"])
+    if state["files"] > 50 and not interrupt({"files": state["files"]}):
+        return {"result": "kept"}
+    deleted.append(state["files"])
+    return {"result": "cleaned"}
+
+plan = StateGraph(State)
+plan.add_node("clean", clean)
+plan.add_edge(START, "clean")
+plan.add_edge("clean", END)
+app = plan.compile(checkpointer=InMemorySaver())
+''',
+'''
+from typing import TypedDict
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.graph import StateGraph, START, END
+from langgraph.types import interrupt
+
+deleted = []
+
+class State(TypedDict):
+    files: int
+    result: str
+
+def clean(state):
+    if state["files"] > 50 and interrupt({"files": state["files"]}) is None:
+        return {"result": "kept"}
+    deleted.append(state["files"])
+    return {"result": "cleaned"}
+
+plan = StateGraph(State)
+plan.add_node("clean", clean)
+plan.add_edge(START, "clean")
+plan.add_edge("clean", END)
+app = plan.compile(checkpointer=InMemorySaver())
+''',
+]

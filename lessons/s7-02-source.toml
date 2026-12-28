@@ -1,0 +1,130 @@
+id = "s7-02"
+stage = 7
+title = "Asking the library itself"
+needs = "nothing"
+terms = ["signature"]
+problem = "One article says that a timeout is retried automatically. Another says it is not. Both are a year old, and the library has changed five times since."
+explain = """
+Articles, courses and AI models describe the version they saw. The code on your computer is the version you run. When they disagree, the code is right. That also applies to this course.
+
+Python helps you look. `importlib.metadata.version("langgraph")` tells you which version you have. `inspect.signature(thing)` shows what it accepts, and what happens when you say nothing. That list is its signature. `inspect.getsource(thing)` shows the code, and `thing.__doc__` its explanation.
+
+Reading a big library is easier with a question. Do not start at the top. Ask one thing, such as "which errors are retried?", find the name, and follow only that.
+
+Then confirm it with the smallest possible experiment, as in the example. Two lines that you ran are worth more than ten pages that you read.
+
+A name that begins with an underscore is private: it may change at any time. Read it to understand, but do not build on it.
+"""
+picture = ["one question", "which version?", "read that one place", "two-line experiment"]
+change = "Ask about ValueError and about OSError. Guess first."
+[predict]
+question = "A tutorial and the installed code disagree. Which describes what your program will do?"
+options = ["The tutorial, it was written by an expert", "The installed code"]
+answer = 1
+why = "Your program runs the installed code and has never read the tutorial."
+[run]
+code = '''
+import importlib.metadata
+import inspect
+from langgraph.types import RetryPolicy
+
+print("version:", importlib.metadata.version("langgraph"))
+print("accepts:", inspect.signature(RetryPolicy))
+
+decide = RetryPolicy().retry_on        # the function that decides by default
+for error in (ConnectionError(), TimeoutError(), KeyError()):
+    print(type(error).__name__, "is retried:", decide(error))
+'''
+[break]
+code = '''
+from langgraph.types import RetryPolicy
+
+believed = "RetryPolicy retries a TimeoutError by itself"
+print("believed:", believed, "| real:", RetryPolicy().retry_on(TimeoutError("slow")))
+'''
+expect = "WrongResult"
+shows = "| real: False"
+why = "It sounds obvious, and it is wrong for this version. Anyone who relied on it has no retry for timeouts, and will learn that on a bad day."
+[exercise]
+task = """
+Write two small tools for reading code.
+
+`settings(thing)` returns a dictionary from the names of everything thing accepts to its default value, or to the text `required` when there is none. Leave out self, and also inputs such as *args and **more.
+
+`find_lines(thing, word)` returns a list of `(number, text)` for each line of thing's source code that contains word, in capital or small letters. Numbers start at 1 for the first line of thing. Texts have no outside spaces. If the source cannot be read, as for `len`, return an empty list.
+
+`inspect.signature(thing).parameters` is a dictionary. Each value has .default and .kind. Compare them with `inspect.Parameter.empty`, `inspect.Parameter.VAR_POSITIONAL` and `inspect.Parameter.VAR_KEYWORD`.
+"""
+starter = '''
+import inspect
+
+def settings(thing):
+    return {}
+
+def find_lines(thing, word):
+    return []
+'''
+solution = '''
+import inspect
+
+def settings(thing):
+    """What a function or class accepts, with its defaults."""
+    P = inspect.Parameter
+    result = {}
+    for name, p in inspect.signature(thing).parameters.items():
+        if name == "self" or p.kind in (P.VAR_POSITIONAL, P.VAR_KEYWORD):
+            continue
+        result[name] = "required" if p.default is P.empty else p.default
+    return result
+
+def find_lines(thing, word):
+    """Lines of the source that mention a word."""
+    try:
+        source = inspect.getsource(thing)
+    except (OSError, TypeError):
+        return []
+    return [(number, line.strip()) for number, line in enumerate(source.splitlines(), start=1) if word.lower() in line.lower()]
+'''
+tests = '''
+import inspect
+import textwrap
+from langchain.agents.middleware import ModelRetryMiddleware
+settings, find_lines = ns["settings"], ns["find_lines"]
+def sample(a, b=2, *rest, c, d=None, **more):
+    return a
+got = settings(sample)
+assert got == {"a": "required", "b": 2, "c": "required", "d": None}, f"For sample(a, b=2, *rest, c, d=None, **more) settings should return {{'a': 'required', 'b': 2, 'c': 'required', 'd': None}}. It returned {got}."
+class Box:
+    def open(self, key="k"):
+        return key
+assert settings(Box.open) == {"key": "k"}, f"self should be left out. Got {settings(Box.open)}."
+got = settings(ModelRetryMiddleware)
+assert got.get("max_retries") == 2 and got.get("on_failure") == "continue" and "self" not in got, f"For ModelRetryMiddleware, max_retries should be 2, on_failure should be 'continue', and self should be left out. settings returned {got}."
+got = find_lines(textwrap.dedent, "RETURN")
+def really(word):
+    return [(n, t.strip()) for n, t in enumerate(inspect.getsource(textwrap.dedent).splitlines(), start=1) if word in t.lower()]
+assert isinstance(got, list) and all(isinstance(g, (tuple, list)) and len(g) == 2 for g in got), f"find_lines should return a list of pairs, (number, text). It returned {got!r}."
+assert got and all(isinstance(n, int) and "return" in t.lower() and t == t.strip() for n, t in got), f"find_lines(textwrap.dedent, 'RETURN') should return {really('return')}. Capital and small letters do not matter, and the texts have no outside spaces. It returned {got}."
+for word in ("remove", "REMOVE"):
+    assert find_lines(textwrap.dedent, word), f"The source contains Remove, but {word} was not found. Capital and small letters should not matter."
+got = find_lines(textwrap.dedent, "def dedent")
+assert len(got) == 1 and got[0][0] == 1 and got[0][1].startswith("def dedent"), f"The first line should have the number 1. Got {got}."
+got = find_lines(textwrap.dedent, "text")
+assert len(got) == len(really("text")), f"{len(really('text'))} lines of textwrap.dedent contain the word text, but find_lines returned {len(got)}: {got}."
+for want, pair in zip(really("text"), got):
+    assert tuple(pair) == want, f"find_lines(textwrap.dedent, 'text') should contain {want}, but it has {tuple(pair)} there."
+assert find_lines(textwrap.dedent, "zebra-word") == [], "A word that is not there should give an empty list."
+for thing in (len, 5):
+    try:
+        got = find_lines(thing, "a")
+    except Exception as e:
+        raise AssertionError(f"When the source cannot be read, return an empty list. It stopped with {type(e).__name__}.")
+    assert got == [], f"For {thing!r} it returned {got}."
+'''
+hints = ["Try inspect.signature(...).parameters on a small function of your own, and print what is inside.", "Skip three things: the name self, and the two kinds for *args and **more. A default of inspect.Parameter.empty means required.", "getsource raises OSError or TypeError when there is no source. source.splitlines() with enumerate(..., start=1) gives the numbers."]
+[[recall]]
+q = "What do you trust when an article and the library disagree?"
+a = "The installed code, confirmed by a small experiment."
+[[recall]]
+q = "Why start reading with one question?"
+a = "A big library is too large to read from the top. A question tells you which part matters."

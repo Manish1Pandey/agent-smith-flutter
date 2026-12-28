@@ -1,0 +1,190 @@
+id = "s5-01"
+stage = 5
+title = "Meaning as numbers"
+needs = "model"
+models = ["embeddinggemma"]
+terms = ["cosine similarity", "OllamaEmbeddings", "embeddinggemma"]
+problem = "A customer writes: my light is broken, can you fix it? Your page says: we repair every lamp we sold. Not one word is the same, so a search that compares words finds nothing."
+explain = """
+In Stage 2 you searched with `WordVectors`, which counts words. Now you use a real embedding model. It has one job: it turns a text into a list of numbers. It cannot chat. It has read a great deal of text, so sentences that mean nearly the same get nearly the same numbers, even with other words.
+
+`OllamaEmbeddings(model="embeddinggemma")` reaches such a model on this computer. `embed_documents([...])` takes a list of texts and returns one list of numbers for each. `embed_query("...")` does it for one question. With embeddinggemma, each list has 768 numbers. One number alone tells you nothing. Only comparing whole lists does.
+
+To compare two lists, we use cosine similarity. Multiply the numbers at the same places and add up the results. Then divide by the size of both lists, so that only the direction counts. The size of a list is the square root of all its numbers multiplied by themselves and added up. A result of 1 means the same direction. A result near 0 means that the texts have little in common.
+
+The model is good, but it is not a person. It knows that two texts are about the same thing. It does not know which one answers the question. In the example, `I want my money back` finds the rule about sofas first, by a very small amount. And a question about bread still gets a score, because every text gets one.
+
+There is one firm rule. Compare only numbers that came from the same model. Each model has its own way of placing texts. If you change the model, turn all your texts into numbers again.
+"""
+picture = ["text", "embedding model", "768 numbers", "compare the directions", "score: 1 is the closest"]
+change = "Add a question in Hindi: `मुझे लैंप वापस करना है` (I want to return a lamp). Your page is in English, and the real model still finds the rule about returning a lamp. Then try your own language."
+[predict]
+question = "Your pages say nothing about bread. A customer asks: Do you sell bread? What score does the closest page get from the real model?"
+options = ["0, because no page is about bread", "Well above 0, near the score of some good answers"]
+answer = 1
+why = "It got 0.44 for the opening hours. `Can I come in the evening?` got 0.46 for the same page, and there the page is right. So one lowest score cannot separate all good results from bad ones."
+[run]
+code = '''
+import math
+from langchain_ollama import OllamaEmbeddings
+from wordvectors import WordVectors
+
+PAGES = ["A lamp can be returned within 7 days.", "A sofa cannot be returned.", "We repair every lamp we sold for 200 rupees.",
+         "Delivery to Pune takes 3 days.", "The shop opens at 10 and closes at 6."]
+QUESTIONS = ["How do I send back a lamp?", "My light is broken, can you fix it?", "When will my parcel arrive?",
+             "Can I come in the evening?", "I want my money back", "Do you sell bread?"]
+
+def size(a):
+    return math.sqrt(sum(x * x for x in a))        # math.sqrt is the square root
+
+def closeness(a, b):
+    """The cosine similarity of two lists of numbers."""
+    return sum(x * y for x, y in zip(a, b)) / (size(a) * size(b))    # zip takes one number from each list at a time
+
+real = OllamaEmbeddings(model="embeddinggemma")
+numbers = real.embed_query("A lamp")
+print(len(numbers), "numbers. The first three:", [round(n, 3) for n in numbers[:3]])
+
+for name, model in [("WORDS", WordVectors()), ("MEANING", real)]:
+    print("\n" + name)
+    pages = model.embed_documents(PAGES)
+    for question in QUESTIONS:
+        asked = model.embed_query(question)
+        scores = [closeness(asked, page) for page in pages]
+        best = scores.index(max(scores))           # the place of the highest score
+        found = PAGES[best] if max(scores) > 0 else "nothing"
+        print(f"{max(scores):.2f}  {question}  ->  {found}")
+'''
+[break]
+code = '''
+from recorded import RecordedEmbeddings    # real numbers from two models, recorded earlier, so this needs no model now
+
+PAGES = ["A lamp can be returned within 7 days.", "Delivery to Pune takes 3 days.", "The shop opens at 10 and closes at 6."]
+old = RecordedEmbeddings(model="nomic-embed-text")
+new = RecordedEmbeddings(model="embeddinggemma")
+
+stored = old.embed_documents(PAGES)                         # last year
+asked = new.embed_query("How do I send back a lamp?")       # today, with a newer model
+print("numbers in each list:", len(stored[0]), len(asked))
+scores = [sum(x * y for x, y in zip(asked, page)) for page in stored]    # these lists have size 1, so there is nothing to divide by
+print("best page:", PAGES[scores.index(max(scores))], "score", round(max(scores), 2))
+'''
+expect = "WrongResult"
+shows = "best page: Delivery"
+why = "The pages were turned into numbers by one model and the question by another. Both lists have 768 numbers, so nothing fails. But the numbers mean different things, every score is near 0, and the best page is an accident. Write down which model made your numbers, and make all of them again when you change it."
+[exercise]
+task = """
+Many customers ask the same few things in different words. Write a class ReadyAnswers that finds the known question with the same meaning and gives its ready answer.
+
+`ReadyAnswers(embeddings, known)` gets an embedding model and a dictionary from known questions to answers. Turn the known questions into numbers here, with one single call of `embed_documents`. It must not be called again for each customer.
+
+`reply(question, lowest, gap)` compares by cosine similarity and returns the answer of the closest known question. It returns None in three cases:
+
+First, there are no known questions. Second, the best score is below lowest. Third, it is too close to call: a known question with a different answer has a score less than gap below the best one. Two known questions with the same answer never make it unsure.
+
+The numbers of a model can have any size, so do divide by the sizes. No list has only zeros. A score can also be below 0, down to -1. We check with recorded numbers from the real model and with small made-up ones, so no model is needed.
+"""
+starter = '''
+import math
+
+class ReadyAnswers:
+    def __init__(self, embeddings, known):
+        self.embeddings = embeddings
+        self.known = known
+
+    def reply(self, question, lowest, gap):
+        return self.known.get(question)
+
+# Try it. RecordedEmbeddings knows only a few texts. For your own, use OllamaEmbeddings(model="embeddinggemma").
+from recorded import RecordedEmbeddings
+helper = ReadyAnswers(RecordedEmbeddings(), {"How long can I return a lamp?": "Within 7 days.", "What does delivery cost?": "40 rupees."})
+print(helper.reply("How much is shipping?", lowest=0.5, gap=0.05))
+'''
+solution = '''
+import math
+
+def closeness(a, b):
+    size = math.sqrt(sum(x * x for x in a)) * math.sqrt(sum(y * y for y in b))
+    return sum(x * y for x, y in zip(a, b)) / size
+
+class ReadyAnswers:
+    """Gives the ready answer of the known question that means the same."""
+
+    def __init__(self, embeddings, known):
+        self.embeddings = embeddings
+        self.answers = list(known.values())
+        self.vectors = embeddings.embed_documents(list(known)) if known else []
+
+    def reply(self, question, lowest, gap):
+        if not self.vectors:
+            return None
+        asked = self.embeddings.embed_query(question)
+        scores = [closeness(asked, vector) for vector in self.vectors]
+        best = max(scores)
+        answer = self.answers[scores.index(best)]
+        if best < lowest:
+            return None
+        for score, other in zip(scores, self.answers):
+            if other != answer and best - score < gap:
+                return None
+        return answer
+'''
+tests = '''
+from langchain_core.embeddings import Embeddings
+from recorded import RecordedEmbeddings
+Ready = ns["ReadyAnswers"]
+known = {"How long can I return a lamp?": "Within 7 days.", "Can I return a sofa?": "No, it is made to order.", "What does delivery cost?": "40 rupees.",
+         "When do you open?": "At 10.", "What are your opening hours?": "At 10."}
+helper = Ready(RecordedEmbeddings(), known)
+for q, want, about in [("How many days do I have to send a lamp back?", "Within 7 days.", "means the same as the question about returning a lamp"), ("How much is shipping?", "40 rupees.", "means the same as the question about delivery"),
+                       ("Is my couch returnable?", "No, it is made to order.", "means the same as the question about a sofa"), ("What time does the shop open in the morning?", "At 10.", "is close to two known questions, but both have the same answer"),
+                       ("Who won the cricket match?", None, "has a best score of 0.27, which is below lowest"), ("Can I give something back?", None, "scores 0.60 for the sofa and 0.57 for the lamp, which is too close to call")]:
+    got = helper.reply(q, lowest=0.5, gap=0.05)
+    assert got == want, f"{q!r} {about}. With lowest=0.5 and gap=0.05 the reply should be {want!r}. It was {got!r}."
+got = helper.reply("Can I give something back?", lowest=0.5, gap=0.01)
+assert got == "No, it is made to order.", f"With gap=0.01 the two scores 0.60 and 0.57 are far enough apart, so the best one should win. The reply was {got!r}."
+got = helper.reply("How much is shipping?", lowest=0.9, gap=0.05)
+assert got is None, f"The best score for shipping is 0.79. With lowest=0.9 the reply should be None. It was {got!r}."
+
+class Made(Embeddings):
+    """Small made-up numbers, and a count of the calls."""
+    def __init__(self, table):
+        self.table, self.calls = table, []
+    def embed_documents(self, texts):
+        self.calls.append(list(texts))
+        return [list(self.table[t]) for t in texts]
+    def embed_query(self, text):
+        return list(self.table[text])
+made = Made({"long": [30.0, 40.0], "right": [0.0, 1.0], "q": [0.0, 2.0]})
+h = Ready(made, {"long": "A", "right": "B"})
+assert made.calls == [["long", "right"]], f"Creating ReadyAnswers should call embed_documents once, with all known questions. The calls were {made.calls}."
+got = h.reply("q", 0.5, 0.1)
+assert got == "B", f"The question [0, 2] has the same direction as [0, 1], and [30, 40] only has bigger numbers. The reply should be 'B'. It was {got!r}. Did you divide by the size of both lists?"
+assert h.reply("q", 1.0, 0.1) == "B", "A score of exactly lowest is good enough. Here the best score is 1 and lowest is 1."
+got = h.reply("q", 0.5, 0.3)
+assert got is None, f"The scores are 1.0 for B and 0.8 for A. With gap=0.3 that is too close to call, so the reply should be None. It was {got!r}."
+assert len(made.calls) == 1, f"embed_documents should not be called again for each customer. It was called {len(made.calls)} times."
+three = Made({"a": [1.0, 0.0], "b": [0.99, 0.1], "c": [0.98, 0.15], "q": [1.0, 0.0]})
+got = Ready(three, {"a": "same", "b": "same", "c": "other"}).reply("q", 0.5, 0.05)
+assert got is None, f"The second known question has the same answer, but the third has a different one and is also very close. The reply should be None. It was {got!r}."
+minus = Made({"a": [-1.0, 0.0], "q": [1.0, 0.0]})
+got = Ready(minus, {"a": "A"}).reply("q", 0.0, 0.1)
+assert got is None, f"A score can also be below 0. Here it is -1 and lowest is 0, so the reply should be None. It was {got!r}."
+got = Ready(minus, {"a": "A"}).reply("q", -1.0, 0.1)
+assert got == "A", f"The only score is -1 and lowest is also -1, so the reply should be 'A'. It was {got!r}. Does your search for the best score start at 0?"
+try:
+    got = Ready(Made({"q": [1.0]}), {}).reply("q", 0.5, 0.1)
+except Exception as e:
+    raise AssertionError(f"Without known questions the reply should be None. It stopped with {type(e).__name__}.")
+assert got is None, f"Without known questions the reply should be None. It was {got!r}."
+'''
+hints = ["Split the work. When the object is made: numbers for the known questions. For each customer: numbers for one question, then a score for every known one.", "Keep the answers in a list in the same order as the numbers. Then the place of the best score is also the place of its answer.", "Find the best score and its answer first. Then go through all scores with zip(scores, answers). If an answer is different and best - score is less than gap, return None."]
+[[recall]]
+q = "What does a real embedding model see that counting words does not?"
+a = "That two texts mean nearly the same, even when they share no words."
+[[recall]]
+q = "Why must the pages and the question go through the same model?"
+a = "Each model places texts in its own way. Numbers from two models can be compared without an error, but the scores mean nothing."
+[[recall]]
+q = "Does a high score mean that a page answers the question?"
+a = "No. It means that both are about something similar. A rule about sofas can score above the rule about lamps."

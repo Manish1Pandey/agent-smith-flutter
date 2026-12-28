@@ -1,0 +1,116 @@
+id = "s4-05"
+stage = 4
+title = "Knowing what it costs"
+needs = "scripted"
+terms = ["usage_metadata", "budget"]
+problem = "One customer has a chat that never ends. Each question sends the whole history again. At the end of the month, that single chat cost more than all the others together."
+explain = """
+Paid models charge for what you send and for what they write, and writing usually costs more. A model that runs on your own computer has no bill per question, but it has the same limits of time and room.
+
+Many providers report the count with each reply, in `reply.usage_metadata`: input_tokens, output_tokens and total_tokens. It may be None, so your code must cope with that.
+
+In an agent, one question can mean many model calls, and each one sends everything again. Costs therefore grow faster than the length of the chat. That is why limits, summaries and short tool results save money.
+
+Give every run a budget, and stop when it is used up. You know the exact cost only after a call, so you may go slightly over. If that is not acceptable, also limit how long an answer may be.
+
+Measure first. Then cut what is largest. Often that is an old history or a tool that returns a whole page.
+"""
+picture = ["each call reports usage", "add it up", "budget used?", "stop and say so"]
+change = "In the first loop, change 11 to 21, so that the chat has twice as many questions. The total becomes almost four times as large."
+[predict]
+question = "A chat has 10 rounds, and each adds the same amount of text. The whole history is sent each time. How does the 10th question compare with the 1st?"
+options = ["It costs about the same", "It sends about ten times as much"]
+answer = 1
+why = "The last question carries all the rounds before it."
+[run]
+code = '''
+round_size = 100      # tokens added by each question with its answer
+
+sent_in_total = 0
+for number in range(1, 11):
+    history = round_size * (number - 1)
+    sent_in_total += history + round_size
+print("sending everything each time:", sent_in_total)
+
+sent_in_total = 0
+for number in range(1, 11):
+    history = min(round_size * (number - 1), 200)     # min takes the smaller of the two: keep only the last 200
+    sent_in_total += history + round_size
+print("keeping only 200 of history:", sent_in_total)
+'''
+[break]
+code = '''
+from scripted import ScriptedModel
+
+reply = ScriptedModel(replies=["Hello"]).invoke("Hi")
+print(reply.usage_metadata["total_tokens"])
+'''
+expect = "TypeError"
+why = "This model reports no usage, so usage_metadata is None. Real ones may also leave it out, for example while streaming. Check before you use it."
+[exercise]
+task = """
+Write `ask_within(model, questions, budget)`. Ask each question in its own call, in order, and keep count of the tokens used.
+
+Return a dictionary. `answers` is a list as long as questions, with the reply's words, or None for a question that was not asked. `used` is the total number of tokens. `stopped` is True if a question was not asked because of the budget.
+
+Before each question, stop if used has already reached budget. Do not skip a question and ask a later one.
+
+If a reply has no usage_metadata, estimate it: the letters in the question and in the answer together, divided by 4, rounded up. `-(-n // 4)` divides n by 4 and rounds up.
+"""
+starter = '''
+def ask_within(model, questions, budget):
+    answers = [model.invoke(q).content for q in questions]
+    return {"answers": answers, "used": 0, "stopped": False}
+'''
+solution = '''
+def tokens(question, reply):
+    if reply.usage_metadata:
+        return reply.usage_metadata["total_tokens"]
+    return -(-(len(question) + len(reply.content)) // 4)
+
+def ask_within(model, questions, budget):
+    """Ask in order until the budget is used up."""
+    answers, used, stopped = [], 0, False
+    for question in questions:
+        if stopped or used >= budget:
+            stopped = True
+            answers.append(None)
+            continue
+        reply = model.invoke(question)
+        used += tokens(question, reply)
+        answers.append(reply.content)
+    return {"answers": answers, "used": used, "stopped": stopped}
+'''
+tests = '''
+from langchain.messages import AIMessage
+from scripted import ScriptedModel
+def r(text, n=None):
+    if n is None:
+        return AIMessage(text)
+    return AIMessage(text, usage_metadata={"input_tokens": n - 1, "output_tokens": 1, "total_tokens": n})
+def go(replies, questions, budget):
+    model = ScriptedModel(replies=replies)
+    try:
+        return ns["ask_within"](model, questions, budget), len(model.seen)
+    except TypeError:
+        raise AssertionError("A reply without usage_metadata caused a TypeError.")
+for name, replies, questions, budget, want, calls in [
+    ("there is enough budget", [r("a", 10), r("b", 20)], ["1", "2"], 100, {"answers": ["a", "b"], "used": 30, "stopped": False}, 2),
+    ("the budget is reached exactly", [r("a", 10), r("b", 20), r("c", 5)], ["1", "2", "3"], 30, {"answers": ["a", "b", None], "used": 30, "stopped": True}, 2),
+    ("the budget is passed by one call", [r("a", 99), r("b", 1)], ["1", "2", "3"], 50, {"answers": ["a", None, None], "used": 99, "stopped": True}, 1),
+    ("the budget is used up by the last question", [r("a", 50)], ["1"], 50, {"answers": ["a"], "used": 50, "stopped": False}, 1),
+    ("the budget is 0", [r("a", 1)], ["1"], 0, {"answers": [None], "used": 0, "stopped": True}, 0),
+    ("there is no usage", [r("abcd"), r("a")], ["wxyz", "b"], 100, {"answers": ["abcd", "a"], "used": 3, "stopped": False}, 2),
+    ("there are no questions", [], [], 10, {"answers": [], "used": 0, "stopped": False}, 0),
+]:
+    got, made = go(replies, questions, budget)
+    assert got == want, f"When {name}, the result should be {want}, but it was {got}."
+    assert made == calls, f"When {name}, the model should be called {calls} times, but it was called {made} times."
+'''
+hints = ["Write a small helper that gives the tokens for one question and its reply.", "In the loop, look at the budget before you call the model, not after.", "When you stop, still add None for this question and all later ones, so that the list has the full length."]
+[[recall]]
+q = "Why do long chats get so expensive?"
+a = "Every question sends the whole history again."
+[[recall]]
+q = "Why can a run go slightly over its budget?"
+a = "You learn the exact cost only after the call."

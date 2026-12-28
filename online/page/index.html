@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shop helper</title>
+<link rel="stylesheet" href="/page/page.css">
+<script src="/page/page.js" defer></script>
+</head>
+<body>
+<main>
+  <h1>Shop helper</h1>
+  <form id="login">
+    <label for="token">Your token</label>
+    <div class="row"><input id="token" type="password" autocomplete="current-password" required><button>Log in</button></div>
+  </form>
+  <section id="room" hidden>
+    <div class="row top">
+      <label for="chat">Conversation</label>
+      <input id="chat" value="main" maxlength="50" pattern="[A-Za-z0-9_\-]+">
+      <button id="open" type="button">Open</button>
+      <button id="delete" type="button">Delete</button>
+      <button id="leave" type="button">Log out</button>
+    </div>
+    <p id="about"></p>
+    <ol id="messages" aria-label="Messages"></ol>
+    <form id="ask">
+      <label for="text">Your question</label>
+      <div class="row"><textarea id="text" rows="2" maxlength="2000" required></textarea><button id="send">Send</button></div>
+    </form>
+  </section>
+  <p id="status" role="status"></p>
+</main>
+</body>
+</html>

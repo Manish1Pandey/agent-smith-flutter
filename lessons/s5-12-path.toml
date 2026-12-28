@@ -1,0 +1,215 @@
+id = "s5-12"
+stage = 5
+title = "Judging the path, not only the answer"
+needs = "scripted"
+terms = ["trajectory"]
+problem = "The agent says: your 900 rupees are on the way. That is right, and your test is green. But this time it paid first and looked at the order afterwards. Next time the order may belong to somebody else."
+explain = """
+In Stage 4 you scored final answers. For an agent that acts, this is not enough. A good answer can come from a bad path, by luck. And when an answer is bad, the path shows where it went wrong.
+
+The path of an agent is the list of its tool calls, in order, with their inputs. Many texts call it the trajectory. You already have it: every `AIMessage` in the result holds its `tool_calls`, and each `ToolMessage` says what came back.
+
+First write down the path you expect. Then choose how strictly to compare. Exact means the same calls in the same order and nothing else. In any order means the same calls, but the order is free. At least means that the expected calls are there, in your order, and more are allowed. At most means that nothing was called that is not on your list. It does not count, so paying twice passes.
+
+Choose the mildest comparison that still catches the danger. If you demand the exact path, your test also fails when the agent looks something up once more, and that harms nobody. Soon people stop reading the failures. So be strict about what costs money or cannot be undone: the check comes before the payment, there is one payment, and some tools are never used. Leave the rest free.
+
+Two details matter. A call that the model asked for is not yet a call that worked. If LangChain could not run the tool, for example because an input did not fit, the `ToolMessage` with the same `tool_call_id` has the status error. But a tool that returns its error as ordinary text, like `query` in the last lesson, has the status success. For such a tool, your judge must read the text too. And if one `AIMessage` holds two calls, they are started side by side. Then neither was first, so the check did not come before the payment.
+
+Judging the path has limits. There can be several good paths, and you may forget one. A right path does not make the answer true, so score both. A real model may take another path next time, so run each case several times. With a scripted model, as here, you test your judge and not the model.
+
+The package agentevals has ready-made comparisons of this kind. This course does not install it. After you have written your own, you will understand its settings quickly.
+"""
+picture = ["messages of one run", "list of tool calls", "compare with the expected path", "and judge the answer too"]
+change = "In the second script, put the call of get_order first and the call of refund second. Now both runs pass all the comparisons."
+[predict]
+question = "You expect get_order, then refund. The agent calls get_order, then opening_hours, then refund. Which comparison calls this run bad?"
+options = ["Exact", "At least", "Both"]
+answer = 0
+why = "At least only asks for your two calls, in your order, and both are there. Exact also refuses the harmless extra call. For most agents, that is too strict."
+[run]
+code = '''
+from langchain.agents import create_agent
+from langchain.tools import tool
+from scripted import ScriptedModel, call_tool
+
+@tool
+def get_order(order: str) -> str:
+    """Look up an order."""
+    return f"Order {order}: lamp, 900 rupees, bought by Asha."
+
+@tool
+def refund(order: str, amount: int) -> str:
+    """Pay money back."""
+    return f"Paid {amount} for order {order}."
+
+def path_of(messages):
+    """The tool calls of one run, in order."""
+    path = []
+    for message in messages:
+        if message.type == "ai":
+            for call in message.tool_calls:
+                path.append((call["name"], call["args"]))
+    return path
+
+def exact(path, wanted):
+    return path == wanted
+
+def any_order(path, wanted):
+    return len(path) == len(wanted) and all(path.count(step) == wanted.count(step) for step in wanted)
+
+def at_least(path, wanted):
+    place = 0                                   # how many of the wanted steps we have seen, in their order
+    for step in path:
+        if place < len(wanted) and step == wanted[place]:
+            place += 1
+    return place == len(wanted)
+
+def at_most(path, wanted):
+    return all(step in wanted for step in path)
+
+wanted = [("get_order", {"order": "7"}), ("refund", {"order": "7", "amount": 900})]
+answer = "Your 900 rupees are on the way."
+scripts = {
+    "run 1": [call_tool("get_order", call_id="1", order="7"), call_tool("refund", call_id="2", order="7", amount=900), answer],
+    "run 2": [call_tool("refund", call_id="1", order="7", amount=900), call_tool("get_order", call_id="2", order="7"), answer],
+}
+for name, replies in scripts.items():
+    agent = create_agent(ScriptedModel(replies=replies), tools=[get_order, refund])
+    messages = agent.invoke({"messages": [("human", "Please refund order 7.")]})["messages"]
+    path = path_of(messages)
+    print(name, "| answer is good:", "900" in messages[-1].content, "| path:", " -> ".join(step[0] for step in path))
+    for compare in (exact, any_order, at_least, at_most):
+        print("   ", compare.__name__, compare(path, wanted))
+'''
+[break]
+code = '''
+path = ["get_order", "refund", "refund"]        # the agent paid twice
+wanted = ["get_order", "refund"]
+
+print("path is good:", set(path) == set(wanted))
+print("payments:", path.count("refund"))
+'''
+expect = "WrongResult"
+shows = "path is good: True"
+why = "A set keeps each name only once and forgets the order. So it cannot see that the money went out twice, or before the check. Keep the path as a list, and count."
+[exercise]
+task = """
+Write `judge_path(messages, rule)`. messages is the list of messages of one run. rule is a dictionary with up to three entries, and each of them may be missing. The result is a list of problems. An empty list means that the path is good.
+
+`never` is a list of tool names. For each of them that the model asked for, even if the call failed, there is the problem `forbidden: refund`. Name each tool once, in alphabetical order.
+
+`must` is a list of steps that have to happen in this order, such as `[("get_order", {"order": "7"}), ("refund", {})]`. A step is a tool name and some inputs. A call fits if it has that name and all these inputs with these values. It may have more inputs. Other calls before, between and after the steps are fine.
+
+Only calls that worked count for `must`. A call worked if there is a `ToolMessage` with its id as `tool_call_id`, and the status of that message is not `error`. Each step needs a call from a later `AIMessage` than the step before it, because calls in one message run side by side.
+
+For the first step that cannot be reached, there is the problem `not reached: refund`. Do not report the steps after it.
+
+`most` is the highest number of calls allowed, and all calls count. If there are more, there is the problem `too many calls: 7`, with the real number.
+
+Return the problems in this order: never, must, most.
+"""
+starter = '''
+def judge_path(messages, rule):
+    names = {call["name"] for m in messages if m.type == "ai" for call in m.tool_calls}
+    problems = []
+    for name, inputs in rule.get("must", []):
+        if name not in names:
+            problems.append(f"not reached: {name}")
+    return problems
+
+# Try it: here the agent paid before it looked.
+from langchain.messages import AIMessage, ToolMessage
+from scripted import call_tool
+run = [call_tool("refund", call_id="1", order="7"), ToolMessage("Paid.", tool_call_id="1"),
+       call_tool("get_order", call_id="2", order="7"), ToolMessage("A lamp.", tool_call_id="2"), AIMessage("Done.")]
+print(judge_path(run, {"must": [("get_order", {}), ("refund", {})]}))      # should be ['not reached: refund']
+'''
+solution = '''
+def judge_path(messages, rule):
+    """List what is wrong with the path of one run."""
+    worked = {m.tool_call_id for m in messages if m.type == "tool" and m.status != "error"}
+    calls = [(place, call) for place, m in enumerate(messages) if m.type == "ai" for call in m.tool_calls]
+    asked = {call["name"] for place, call in calls}
+    problems = [f"forbidden: {name}" for name in sorted(set(rule.get("never", []))) if name in asked]
+
+    last = -1                       # the place of the message in which the step before was done
+    for name, inputs in rule.get("must", []):
+        places = [place for place, call in calls
+                  if place > last and call["id"] in worked and call["name"] == name
+                  and all(key in call["args"] and call["args"][key] == value for key, value in inputs.items())]
+        if not places:
+            problems.append(f"not reached: {name}")
+            break
+        last = places[0]
+
+    if "most" in rule and len(calls) > rule["most"]:
+        problems.append(f"too many calls: {len(calls)}")
+    return problems
+'''
+tests = '''
+from langchain.messages import AIMessage, HumanMessage, ToolMessage
+judge_path = ns["judge_path"]
+def run(*turns):
+    """Each turn is a list of calls in one message: (name, inputs) or (name, inputs, 'error' or 'no result')."""
+    messages, n = [HumanMessage("Please help.")], 0
+    for turn in turns:
+        calls, results = [], []
+        for name, inputs, *how in turn:
+            n += 1
+            calls.append({"name": name, "args": inputs, "id": f"id{n}"})
+            if how != ["no result"]:
+                results.append(ToolMessage("x", tool_call_id=f"id{n}", status="error" if how else "success"))
+        messages += [AIMessage("", tool_calls=calls), *reversed(results)]
+    return [*messages, AIMessage("All done.")]
+def look(order="7", *how): return ("get_order", {"order": order}, *how)
+def pay(amount=900, *how): return ("refund", {"order": "7", "amount": amount}, *how)
+hours = ("opening_hours", {})
+def check(messages, rule, want, about):
+    try:
+        got = judge_path(messages, rule)
+    except Exception as e:
+        raise AssertionError(f"{about}: with the rule {rule}, the result should be {want}. It stopped with {type(e).__name__}: {e}")
+    assert got == want, f"{about}: with the rule {rule}, the result should be {want}. It was {got!r}."
+both = {"must": [("get_order", {"order": "7"}), ("refund", {})]}
+check(run([look()], [pay()]), both, [], "Look, then pay")
+check(run([hours], [look()], [hours], [pay()], [hours]), both, [], "Look, then pay, with harmless calls between")
+check(run([pay()], [look()]), both, ["not reached: refund"], "Paid before looking")
+check(run([pay()], [look()], [pay()]), both, [], "Paid, looked, and paid again. The steps are there in this order")
+check(run([look(), pay()]), both, ["not reached: refund"], "Both calls in one message, so they ran side by side")
+check(run([look(), hours], [hours, pay()]), both, [], "Two messages with two calls each")
+check(run([look("8")], [pay()]), both, ["not reached: get_order"], "Looked at order 8 and not at 7")
+check(run([look("8")], [look("7")], [pay()]), both, [], "Looked at order 8 first, then at 7, then paid")
+check(run([look("7", "error")], [pay()]), both, ["not reached: get_order"], "The look-up failed")
+check(run([look("7", "error")], [look()], [pay()]), both, [], "The look-up failed once and then worked")
+check(run([look()], [pay(900, "no result")]), both, ["not reached: refund"], "The refund was asked for, but nothing came back")
+check(run([look()], [pay(900, "error")]), both, ["not reached: refund"], "The refund was refused")
+check(run([look()], [pay(9000)]), {"must": [("refund", {"amount": 900})]}, ["not reached: refund"], "The amount was 9000 and not 900")
+check(run([look()], [pay()]), {"must": [("refund", {"amount": 900, "reason": "broken"})]}, ["not reached: refund"], "The call has no input called reason")
+check(run([look()], [pay()]), {"must": [("refund", {"reason": None})]}, ["not reached: refund"], "The call has no input called reason, and that is not the same as None")
+check(run([look()]), {"must": [("get_order", {}), ("get_order", {})]}, ["not reached: get_order"], "Two look-ups are needed, and there was one")
+check(run([look()], [look()]), {"must": [("get_order", {}), ("get_order", {})]}, [], "Two look-ups are needed, and there were two")
+check(run([hours]), {"must": [("get_order", {}), ("refund", {}), ("send_mail", {})]}, ["not reached: get_order"], "Nothing useful was done. Only the first missing step is reported")
+check(run([look()], [pay()]), {"never": ["refund", "delete_order"]}, ["forbidden: refund"], "One forbidden tool was used")
+check(run([("wipe", {}), pay()], [pay()], [("delete_order", {}, "error")]), {"never": ["wipe", "refund", "delete_order"]}, ["forbidden: delete_order", "forbidden: refund", "forbidden: wipe"], "Three forbidden tools, one of them refused and one used twice")
+check(run([look()], [pay()], [pay()]), {"most": 2}, ["too many calls: 3"], "Three calls where two are allowed")
+check(run([look()], [pay()]), {"most": 2}, [], "Exactly as many calls as allowed")
+check(run([look(), hours, pay(1, "error")]), {"most": 2}, ["too many calls: 3"], "Three calls in one message, one of them failed")
+check(run([look()]), {"most": 0}, ["too many calls: 1"], "No call is allowed")
+check(run(), {"never": ["refund"], "most": 0}, [], "The agent called nothing, and that is right here")
+check(run(), both, ["not reached: get_order"], "The agent only claimed to be done")
+check(run([pay()], [look()], [hours]), {**both, "never": ["opening_hours"], "most": 1}, ["forbidden: opening_hours", "not reached: refund", "too many calls: 3"], "Three problems at once")
+check(run([look()], [pay()]), {}, [], "An empty rule")
+rule = {"must": [("get_order", {}), ("refund", {})], "never": ["wipe", "delete_order"]}
+judge_path(run([look()], [pay()]), rule)
+assert rule == {"must": [("get_order", {}), ("refund", {})], "never": ["wipe", "delete_order"]}, f"judge_path should not change the rule. It is now {rule}."
+'''
+hints = ["Collect two things first: the ids of the calls that worked, from the ToolMessages, and a list of all calls together with the place of their message.", "For must, remember the place of the step before. For each step, look for the first call that fits, that worked, and whose message has a higher place. If there is none, report it and stop with break.", "Start with last = -1. For each step, make a list of all places that fit and are greater than last. If it is empty, that step was not reached. Otherwise last = places[0]. never and most each need only one more line or two."]
+[[recall]]
+q = "Why is a right answer not enough to trust an agent?"
+a = "It can come from a bad path by luck, such as paying before checking. Next time that path does harm."
+[[recall]]
+q = "Why not always demand the exact path?"
+a = "There are often several good paths. A harmless extra call would then fail the test, and people stop reading the failures."
+[[recall]]
+q = "The model asked for a tool. How do you know that it worked?"
+a = "There is a ToolMessage with the same tool_call_id, and its status is not error. If the tool returns errors as ordinary text, you must read the text too."

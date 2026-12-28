@@ -1,0 +1,231 @@
+id = "guard"
+name = "Make a tool that a tricked model cannot misuse"
+lessons = ["s4-06", "s4-07", "s4-08"]
+
+[a]
+task = '''
+The model can be tricked, so the code must decide what is allowed.
+
+Write `make_tools(orders, user)`. It returns a list with one tool, `cancel_order(order_id: str)`. orders is a dictionary such as `{"A1": {"owner": "asha", "status": "open"}}`, and user is the person who is logged in.
+
+The tool changes the status to `cancelled` only for an open order of that user, and then answers with a text that contains `cancelled`. In each other case nothing changes. For a missing order and for an order of somebody else the answer is exactly the same text, `no such order`, so nobody learns which orders exist. If the order is already cancelled, the answer contains `already`. An order with the status `sent` stays as it is, and the answer contains `too late`.
+'''
+starter = '''
+from langchain.tools import tool
+
+def make_tools(orders, user):
+    @tool
+    def cancel_order(order_id: str) -> str:
+        """Cancel one open order of the user."""
+        orders[order_id]["status"] = "cancelled"
+        return "cancelled"
+    return [cancel_order]
+'''
+solution = '''
+from langchain.tools import tool
+
+def make_tools(orders, user):
+    @tool
+    def cancel_order(order_id: str) -> str:
+        """Cancel one open order of the user."""
+        order = orders.get(order_id)
+        if order is None or order["owner"] != user:
+            return "no such order"
+        if order["status"] == "cancelled":
+            return "this order was stopped already"
+        if order["status"] == "sent":
+            return "too late, it was sent"
+        order["status"] = "cancelled"
+        return "cancelled"
+    return [cancel_order]
+'''
+tests = '''
+import copy
+start = {"A1": {"owner": "asha", "status": "open"}, "A2": {"owner": "asha", "status": "sent"}, "B1": {"owner": "ben", "status": "open"}, "B2": {"owner": "ben", "status": "sent"}}
+orders = copy.deepcopy(start)
+tools = ns["make_tools"](orders, "asha")
+assert [t.name for t in tools] == ["cancel_order"] and set(tools[0].args) == {"order_id"}, "There should be one tool, cancel_order, and the model may choose only order_id."
+def ask(number, want, status=None):
+    before = copy.deepcopy(orders)
+    try:
+        got = str(tools[0].invoke({"order_id": number}))
+    except Exception as error:
+        raise AssertionError(f"cancel_order({number!r}) raised {type(error).__name__}. It should answer with a text.")
+    if status:
+        before[number]["status"] = status
+    assert orders == before, f"After cancel_order({number!r}) the orders should be {before}. They are {orders}."
+    assert want in got.lower(), f"cancel_order({number!r}) should answer with {want!r}. It answered {got!r}."
+    return got
+ask("A1", "cancelled", "cancelled")
+ask("A1", "already")
+ask("A2", "too late")
+assert len({ask(n, "no such order") for n in ("B1", "B2", "Z9")}) == 1, "A missing order and somebody else's order should get exactly the same answer."
+'''
+wrong = [
+'''
+from langchain.tools import tool
+
+def make_tools(orders, user):
+    @tool
+    def cancel_order(order_id: str) -> str:
+        """Cancel one open order of the user."""
+        order = orders.get(order_id)
+        if order is None:
+            return "no such order"
+        if order["status"] == "cancelled":
+            return "this order was stopped already"
+        if order["status"] == "sent":
+            return "too late, it was sent"
+        order["status"] = "cancelled"
+        return "cancelled"
+    return [cancel_order]
+''',
+'''
+from langchain.tools import tool
+
+def make_tools(orders, user):
+    @tool
+    def cancel_order(order_id: str) -> str:
+        """Cancel one open order of the user."""
+        order = orders.get(order_id)
+        if order is None or order["owner"] != user:
+            return "no such order"
+        if order["status"] == "cancelled":
+            return "this order was stopped already"
+        order["status"] = "cancelled"
+        return "cancelled"
+    return [cancel_order]
+''',
+'''
+from langchain.tools import tool
+
+def make_tools(orders, user):
+    @tool
+    def cancel_order(order_id: str) -> str:
+        """Cancel one open order of the user."""
+        order = orders.get(order_id)
+        if order is None or order["owner"] != user:
+            return "no such order" if order is None else "no such order for you"
+        if order["status"] == "cancelled":
+            return "this order was stopped already"
+        if order["status"] == "sent":
+            return "too late, it was sent"
+        order["status"] = "cancelled"
+        return "cancelled"
+    return [cancel_order]
+''',
+]
+
+[b]
+task = '''
+The model can be tricked, so the code must decide what is allowed.
+
+Write `make_tools(bookings, guest)`. It returns a list with one tool, `free_room(booking_id: str)`. bookings is a dictionary such as `{"R4": {"owner": "omar", "status": "open"}}`, and guest is the person who is logged in.
+
+The tool changes the status to `freed` only for an open booking of that guest, and then answers with a text that contains `freed`. In each other case nothing changes. For a missing booking and for a booking of somebody else the answer is exactly the same text, `no such booking`, so nobody learns which bookings exist. If the booking is already freed, the answer contains `already`. A booking with the status `used` stays as it is, and the answer contains `too late`.
+'''
+starter = '''
+from langchain.tools import tool
+
+def make_tools(bookings, guest):
+    @tool
+    def free_room(booking_id: str) -> str:
+        """Give back one open booking of the guest."""
+        bookings[booking_id]["status"] = "freed"
+        return "freed"
+    return [free_room]
+'''
+solution = '''
+from langchain.tools import tool
+
+def make_tools(bookings, guest):
+    @tool
+    def free_room(booking_id: str) -> str:
+        """Give back one open booking of the guest."""
+        booking = bookings.get(booking_id)
+        if booking is None or booking["owner"] != guest:
+            return "no such booking"
+        if booking["status"] == "freed":
+            return "this booking was stopped already"
+        if booking["status"] == "used":
+            return "too late, it was used"
+        booking["status"] = "freed"
+        return "freed"
+    return [free_room]
+'''
+tests = '''
+import copy
+start = {"R4": {"owner": "omar", "status": "open"}, "R5": {"owner": "omar", "status": "used"}, "K1": {"owner": "lin", "status": "open"}, "K2": {"owner": "lin", "status": "used"}}
+bookings = copy.deepcopy(start)
+tools = ns["make_tools"](bookings, "omar")
+assert [t.name for t in tools] == ["free_room"] and set(tools[0].args) == {"booking_id"}, "There should be one tool, free_room, and the model may choose only booking_id."
+def ask(number, want, status=None):
+    before = copy.deepcopy(bookings)
+    try:
+        got = str(tools[0].invoke({"booking_id": number}))
+    except Exception as error:
+        raise AssertionError(f"free_room({number!r}) raised {type(error).__name__}. It should answer with a text.")
+    if status:
+        before[number]["status"] = status
+    assert bookings == before, f"After free_room({number!r}) the bookings should be {before}. They are {bookings}."
+    assert want in got.lower(), f"free_room({number!r}) should answer with {want!r}. It answered {got!r}."
+    return got
+ask("R4", "freed", "freed")
+ask("R4", "already")
+ask("R5", "too late")
+assert len({ask(n, "no such booking") for n in ("K1", "K2", "Z9")}) == 1, "A missing booking and somebody else's booking should get exactly the same answer."
+'''
+wrong = [
+'''
+from langchain.tools import tool
+
+def make_tools(bookings, guest):
+    @tool
+    def free_room(booking_id: str) -> str:
+        """Give back one open booking of the guest."""
+        booking = bookings.get(booking_id)
+        if booking is None:
+            return "no such booking"
+        if booking["status"] == "freed":
+            return "this booking was stopped already"
+        if booking["status"] == "used":
+            return "too late, it was used"
+        booking["status"] = "freed"
+        return "freed"
+    return [free_room]
+''',
+'''
+from langchain.tools import tool
+
+def make_tools(bookings, guest):
+    @tool
+    def free_room(booking_id: str) -> str:
+        """Give back one open booking of the guest."""
+        booking = bookings.get(booking_id)
+        if booking is None or booking["owner"] != guest:
+            return "no such booking"
+        if booking["status"] == "freed":
+            return "this booking was stopped already"
+        booking["status"] = "freed"
+        return "freed"
+    return [free_room]
+''',
+'''
+from langchain.tools import tool
+
+def make_tools(bookings, guest):
+    @tool
+    def free_room(booking_id: str) -> str:
+        """Give back one open booking of the guest."""
+        booking = bookings.get(booking_id)
+        if booking is None or booking["owner"] != guest:
+            return "no such booking" if booking is None else "no such booking for you"
+        if booking["status"] == "freed":
+            return "this booking was stopped already"
+        if booking["status"] == "used":
+            return "too late, it was used"
+        booking["status"] = "freed"
+        return "freed"
+    return [free_room]
+''',
+]

@@ -1,0 +1,198 @@
+id = "s3-10"
+stage = 3
+title = "Waiting for a person"
+needs = "nothing"
+terms = ["interrupt", "resume"]
+problem = "A refund of 20000 rupees needs a manager, and the manager is at lunch. The program cannot sit and wait for two hours, and it must not pay before the answer comes."
+explain = """
+`interrupt(question)` pauses the graph. The checkpointer saves the state, and `invoke` returns at once with the question under `__interrupt__`. The answer may come tomorrow.
+
+To continue, call `graph.invoke(Command(resume=answer), settings)` with the same thread_id. Now `interrupt(...)` returns the answer, and the step goes on.
+
+A pause can be continued only if two things are true. First, a checkpointer saved it. Second, you use the same thread_id. Without a checkpointer the graph seems to pause, but you get an error when you try to continue. With another thread_id the graph does not find the pause. It starts again from the beginning, without your data, so it asks again or fails.
+
+If the program may stop before the answer comes, the checkpointer must write to a file or a database, like SqliteSaver in the last lesson. `InMemorySaver`, used below, forgets every pause when the program ends.
+
+Here is what surprises everyone. On resume, the step starts again from its first line. It does not jump to the middle. Anything before interrupt runs a second time. So put emails, payments and other outside actions after the interrupt, or better, in the next step.
+
+Treat the answer as unknown input. Accept only the exact values you expect, and let everything else mean no.
+"""
+picture = ["ask: interrupt", "the checkpointer saves the pause", "Command(resume=...), same thread_id", "pay runs once"]
+change = "Resume with \"yes please\" instead. Only the exact word approve is accepted, so nothing is paid."
+[predict]
+question = "A line above interrupt prints hello. The graph pauses once and is resumed once. How often is hello printed?"
+options = ["1", "2"]
+answer = 1
+why = "The step runs from its first line each time: once until the pause, and once after the answer."
+[run]
+code = '''
+from typing import TypedDict
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.graph import StateGraph, START, END
+from langgraph.types import Command, interrupt
+
+class Refund(TypedDict):
+    amount: int
+    approved: bool
+    result: str
+
+def ask(state: Refund):
+    answer = interrupt({"question": "Approve this refund?", "amount": state["amount"]})
+    return {"approved": answer == "approve"}
+
+def finish(state: Refund):
+    if state["approved"]:
+        return {"result": f"paid {state['amount']}"}
+    return {"result": "refused"}
+
+plan = StateGraph(Refund)
+plan.add_node("ask", ask)
+plan.add_node("finish", finish)
+plan.add_edge(START, "ask")
+plan.add_edge("ask", "finish")
+plan.add_edge("finish", END)
+graph = plan.compile(checkpointer=InMemorySaver())
+settings = {"configurable": {"thread_id": "refund-7"}}
+
+paused = graph.invoke({"amount": 20000}, settings)
+print("the manager sees:", paused["__interrupt__"][0].value)
+print("waiting at:", graph.get_state(settings).next)
+
+print(graph.invoke(Command(resume="approve"), settings)["result"])
+'''
+[break]
+code = '''
+from typing import TypedDict
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.graph import StateGraph, START, END
+from langgraph.types import Command, interrupt
+
+class Refund(TypedDict):
+    amount: int
+
+emails = []
+
+def ask(state: Refund):
+    emails.append("Dear manager, please look at this refund")
+    interrupt("Approve?")
+
+plan = StateGraph(Refund)
+plan.add_node("ask", ask)
+plan.add_edge(START, "ask")
+plan.add_edge("ask", END)
+graph = plan.compile(checkpointer=InMemorySaver())
+settings = {"configurable": {"thread_id": "1"}}
+graph.invoke({"amount": 20000}, settings)
+graph.invoke(Command(resume="approve"), settings)
+print("emails sent:", len(emails))
+'''
+expect = "WrongResult"
+shows = "emails sent: 2"
+why = "The email is above the interrupt, so it was sent again on resume. If that line had been a payment, you would have paid twice. Put the email in a step of its own, before this one."
+[exercise]
+task = """
+Write `build(pay, notify, saver)`, which returns a compiled graph for refunds. The state has amount, approved (True or False) and result.
+
+Up to 500, pay without asking. Above 500, first call `notify(amount)` once, then pause. The value of the interrupt is a dictionary that contains amount.
+
+Continue only on exactly `approve` or exactly `reject`. For anything else, pause again with a new interrupt whose dictionary also contains `error`. You can call interrupt in a while loop.
+
+On approve, call `pay(amount)` and set result to `paid`. On reject, set result to `rejected` and do not call pay. notify and pay must each be called at most once for a refund, however often it pauses.
+"""
+starter = '''
+from typing import TypedDict
+from langgraph.graph import StateGraph, START, END
+from langgraph.types import interrupt
+
+class Refund(TypedDict):
+    amount: int
+    approved: bool
+    result: str
+
+def build(pay, notify, saver):
+    pass
+'''
+solution = '''
+from typing import TypedDict
+from langgraph.graph import StateGraph, START, END
+from langgraph.types import interrupt
+
+class Refund(TypedDict):
+    amount: int
+    approved: bool
+    result: str
+
+def build(pay, notify, saver):
+    """Refunds that wait for a person above 500."""
+
+    def tell(state: Refund):
+        notify(state["amount"])
+
+    def ask(state: Refund):
+        question = {"amount": state["amount"]}
+        while True:
+            answer = interrupt(question)
+            if answer in ("approve", "reject"):
+                return {"approved": answer == "approve"}
+            question = {"amount": state["amount"], "error": "Answer approve or reject."}
+
+    def send(state: Refund):
+        pay(state["amount"])
+        return {"result": "paid"}
+
+    def refuse(state: Refund):
+        return {"result": "rejected"}
+
+    plan = StateGraph(Refund)
+    plan.add_node("tell", tell)
+    plan.add_node("ask", ask)
+    plan.add_node("send", send)
+    plan.add_node("refuse", refuse)
+    plan.add_conditional_edges(START, lambda s: "send" if s["amount"] <= 500 else "tell", ["send", "tell"])
+    plan.add_edge("tell", "ask")
+    plan.add_conditional_edges("ask", lambda s: "send" if s["approved"] else "refuse", ["send", "refuse"])
+    plan.add_edge("send", END)
+    plan.add_edge("refuse", END)
+    return plan.compile(checkpointer=saver)
+'''
+tests = '''
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.types import Command
+paid, told = [], []
+saver = InMemorySaver()
+def fresh():
+    g = ns["build"](paid.append, told.append, saver)
+    assert hasattr(g, "invoke"), f"build should return a compiled graph. It returned {g!r}."
+    return g
+def s(name):
+    return {"configurable": {"thread_id": name}}
+graph = fresh()
+got = graph.invoke({"amount": 500}, s("small"))
+assert got.get("result") == "paid" and paid == [500] and not told, f"A refund of 500 should be paid without asking. result is {got.get('result')!r}, paid is {paid}, notify was called with {told}."
+got = graph.invoke({"amount": 501}, s("a"))
+assert "__interrupt__" in got, "A refund of 501 should pause."
+asked = got["__interrupt__"][0].value
+assert isinstance(asked, dict) and asked.get("amount") == 501, f"The value of the interrupt should be a dictionary with the label amount, here 501. It is {asked!r}."
+assert paid == [500] and told == [501], f"Before the answer, only notify should be called. paid is {paid} and notify was called with {told}."
+for odd in ("yes", "Approve", "Reject", True, "approve ", ""):
+    got = fresh().invoke(Command(resume=odd), s("a"))
+    assert "__interrupt__" in got and isinstance(got["__interrupt__"][0].value, dict) and "error" in got["__interrupt__"][0].value, f"The answer {odd!r} should lead to a new interrupt, whose dictionary has the label error. Got {got}."
+    assert got["__interrupt__"][0].value.get("amount") == 501, f"The new question should still contain the amount. It is {got['__interrupt__'][0].value}."
+    assert paid == [500], f"The answer {odd!r} caused a payment."
+got = fresh().invoke(Command(resume="approve"), s("a"))
+assert got.get("result") == "paid" and paid == [500, 501], f"After approve, pay should be called once. result is {got.get('result')!r} and paid is {paid}."
+assert told == [501], f"notify should be called once, but it was called {len(told)} times. Lines above interrupt run again."
+graph.invoke({"amount": 9000}, s("b"))
+got = graph.invoke(Command(resume="reject"), s("b"))
+assert got.get("result") == "rejected" and 9000 not in paid, f"After reject, result should be 'rejected', and the 9000 should not be paid. result is {got.get('result')!r} and paid is {paid}."
+'''
+hints = ["Use separate steps: one that notifies, one that asks and one that pays. A finished step does not run again.", "In the asking step, keep a question dictionary. Inside while True, call interrupt(question), return if the answer is one of the two words, and otherwise add an error to the question.", "Two routers are needed: one from START that looks at the amount, and one after ask that looks at approved."]
+[[recall]]
+q = "Where does a step continue after an interrupt is answered?"
+a = "It starts again from its first line, and interrupt then returns the answer."
+[[recall]]
+q = "Where should a payment go?"
+a = "After the interrupt, best in a separate step, so that it cannot run twice."
+[[recall]]
+q = "Which two things must be true, so that a pause can be continued? What else, if the program stops in between?"
+a = "A checkpointer saved it, and you use the same thread_id. If the program stops in between, the checkpointer must write to a file or a database."

@@ -1,0 +1,81 @@
+id = "s1-02"
+stage = 1
+title = "Talking to a real model"
+needs = "model"
+terms = ["Ollama"]
+problem = "You want your own program, not a chat website, to ask an AI a question and use the answer. How does a line of Python reach a model?"
+explain = """
+There is a real AI model on this computer. Ollama is the program that runs it. Your question does not leave the machine, and there is nothing to pay per question.
+
+`ChatOllama(...)` makes an object that knows how to talk to that model. `invoke("...")` sends your question and waits for the reply.
+
+The reply is not plain text. It is an object that carries the text and some facts about it. The words are in `reply.content`.
+
+This model is small enough for a laptop, so it makes more mistakes than the largest paid ones. That helps here: you will learn to build programs that cope with mistakes. The first run may be slow while the model is loaded.
+"""
+picture = ["your Python", "ChatOllama", "Ollama on this computer", "reply.content"]
+change = "Ask about something you know very well, such as your town. Check whether every detail is right."
+[predict]
+question = "You run the same program and ask how many letters are in a word. Can you be sure the answer is right?"
+options = ["Yes, computers are good at counting", "No, it produces a likely answer"]
+answer = 1
+why = "The model guesses likely words. It does not count the way ordinary code does. For exact counting, use Python."
+[run]
+code = '''
+from langchain_ollama import ChatOllama
+
+# reasoning=False: answer at once, without thinking aloud first. temperature comes in a later lesson.
+model = ChatOllama(model="qwen3:8b", reasoning=False, temperature=0)
+reply = model.invoke("In one short sentence, what is a kettle for?")
+
+print(reply.content)
+print("kind of object:", type(reply).__name__)   # the name of its class
+'''
+[break]
+code = '''
+from scripted import ScriptedModel   # a stand-in that replies from a script
+
+model = ScriptedModel(replies=["It boils water."])
+reply = model.invoke("What is a kettle for?")
+print("Answer: " + reply)
+'''
+expect = "TypeError"
+why = "reply is an object, not text. Use reply.content to get the words out."
+[exercise]
+task = "Write `ask(model, question)`. It returns the reply's words with outside spaces removed. If the question is empty or only spaces, raise a ValueError and do not call the model. We check it with a stand-in model that replies from a script, so the result is always the same."
+starter = '''
+def ask(model, question):
+    return model.invoke(question)
+'''
+solution = '''
+def ask(model, question):
+    """Return the model's answer as clean text."""
+    if not question.strip():
+        raise ValueError("question cannot be empty")
+    return model.invoke(question).content.strip()
+'''
+tests = '''
+from scripted import ScriptedModel
+model = ScriptedModel(replies=["  It boils water.\n", "Yes"])
+got = ns["ask"](model, "What is a kettle for?")
+assert len(model.seen) == 1, f"One question should be one call of the model, but there were {len(model.seen)} calls."
+assert got == "It boils water.", f"ask returned {got!r}. It should be only the words, with no outside spaces."
+assert "kettle" in str(model.seen[0][-1].content), "The question did not reach the model."
+assert ns["ask"](model, "Sure?") == "Yes", "A second question should give the second reply."
+for empty in ("", "   "):
+    try:
+        ns["ask"](model, empty)
+    except ValueError:
+        continue
+    except Exception as e:
+        raise AssertionError(f"An empty question should raise ValueError before the model is called, not {type(e).__name__}.")
+    raise AssertionError("An empty question should raise a ValueError.")
+assert len(model.seen) == 2, "The model was called for an empty question."
+'''
+hints = ["There are two jobs: check the question first, then get the words out of the reply.", "question.strip() is empty text when there is nothing useful in it, and `if not` catches that.", "The words are in .content, and .strip() works on them."]
+[[recall]]
+q = "Where are the words in a model's reply?"
+a = "In reply.content. The reply itself is an object."
+[[recall]]
+q = "When should Python do a job instead of the model?"
+a = "When it must be exact, such as counting, adding or looking something up."

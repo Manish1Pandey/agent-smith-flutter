@@ -1,0 +1,159 @@
+id = "s6-08"
+stage = 6
+title = "Going online, and coming back"
+needs = "nothing"
+terms = ["deployment", "rollback"]
+problem = "The new version is online. The start page looks fine, so you go to bed. In the morning you read that nobody got an answer all night."
+explain = """
+Going online means that a hosting service takes your files, builds the container image and gives it an address. Each time you do this is one deployment. The steps for Railway, and for Render with a Neon database, are in `online/README.md`. They were compared with the official pages of these services on 26 December 2026.
+
+One thing must be said plainly. This app has not yet been tried at a public address by the makers of this course. It was built and tested in containers on one computer, with half a gigabyte of memory. If a step at the hosting service looks different for you, trust their page and not ours.
+
+You need your own account there, and you decide about the money. A small app and its database cost a few dollars in a month, and the cloud model costs extra for each question. Both services have free offers with limits. Before you invite anybody, limit what you can lose: set a spending limit where the service has one, or pay only a small amount in advance.
+
+After each deployment, run the smoke test against the real address. The address `/health` says only that the program runs. It cannot say that the model has a valid key. The smoke test asks real questions.
+
+If it fails, go back first and search for the cause afterwards. This is a rollback: the service starts the previous image again, without building anything. It brings back the old code, but not the old data. So a new version must be able to read what the old one saved, and the other way round, as in Stage 4.
+
+Then read the log, which is everything your program prints. Ours writes one line for each question, with the user, the result, the seconds and the tokens. It never writes the question itself. When you stop using the app, take it down, delete the database, and delete the key of the model.
+"""
+picture = ["new version starts", "healthy?", "smoke test from outside", "good: stay | bad: roll back"]
+change = "Change questions to 200. Only the model's part grows, to ten times as much. The server costs the same if nobody asks anything."
+[predict]
+question = "After an update, /health answers 200, but every question fails, because the key was typed wrongly. What does the hosting service think?"
+options = ["Everything is fine", "It goes back by itself"]
+answer = 0
+why = "The service looks only at the health address. That questions work is something only your smoke test finds out."
+[run]
+code = '''
+# Prices in dollars, read on 26 December 2026. Look them up again before you decide.
+MEMORY = 10.00                # Railway: one GB of memory for a month
+MODEL_IN, MODEL_OUT = 0.14, 0.40      # Ollama cloud, gemma4: one million tokens in and out
+
+app_gb, database_gb = 0.10, 0.10      # the app was measured in its container, the database is a guess
+questions = 20                        # in one day
+tokens_in, tokens_out = 3000, 200     # for one question, with old messages and tool calls
+
+server = (app_gb + database_gb) * MEMORY
+model = questions * 30 * (tokens_in * MODEL_IN + tokens_out * MODEL_OUT) / 1_000_000
+print(f"memory of the server: {server:.2f} dollars in a month")
+print(f"cloud model: {model:.2f} dollars in a month")
+print("not counted: processor, storage, traffic and the fee of the plan")
+'''
+[break]
+code = '''
+def log(text):
+    print("LOG", text)
+
+address = "postgresql://agent:not-a-real-password@db.example/agent"
+try:
+    raise ConnectionError(f"cannot reach {address}")
+except ConnectionError as error:
+    log(f"start failed: {error}")          # helpful, we think
+'''
+expect = "WrongResult"
+shows = "not-a-real-password"
+why = "The words of an error can contain an address, and the address contains the password. Now it is in the log, which more people can read than you think. Write the kind of error, `type(error).__name__`, and the place where it happened."
+[exercise]
+task = """
+Write `put_online(server, version, smoke, tries, wait)`. It puts a new version online, tests it, and goes back when something is wrong.
+
+server is an object. `server.live` is the version that runs now, or None. `server.start(version)` starts a version in place of the old one. `server.healthy()` returns True or False. `server.stop()` takes everything offline.
+
+After starting, ask `healthy()` until it is True, at most `tries` times. Between two tries, and only there, call `wait()`. Then call `smoke()` once. It returns a list with the names of the failed checks, and an empty list means that all is well.
+
+If all is well, return `{"live": version, "failed": []}`.
+
+If the version never becomes healthy, do not call smoke, and use `["not healthy"]` as the failed list. If start, healthy or smoke raises an error, the failed list is `["error: "` and the kind of the error `"]`, such as `["error: TimeoutError"]`. The error's own words must not appear.
+
+After any failure, start the version that was live before. If there was none, call stop. Then return `{"live": the version that runs now, "failed": the list}`, with None when nothing runs.
+"""
+starter = '''
+def put_online(server, version, smoke, tries, wait):
+    server.start(version)
+    return {"live": version, "failed": []}
+'''
+solution = '''
+def try_version(server, version, smoke, tries, wait):
+    """Start a version and return what failed."""
+    server.start(version)
+    for number in range(tries):
+        if number > 0:
+            wait()
+        if server.healthy():
+            return list(smoke())
+    return ["not healthy"]
+
+def put_online(server, version, smoke, tries, wait):
+    """Put a version online, and go back to the old one if any check fails."""
+    before = server.live
+    try:
+        failed = try_version(server, version, smoke, tries, wait)
+    except Exception as error:
+        failed = [f"error: {type(error).__name__}"]
+    if not failed:
+        return {"live": version, "failed": []}
+    if before is None:
+        server.stop()
+    else:
+        server.start(before)
+    return {"live": before, "failed": failed}
+'''
+tests = '''
+put = ns["put_online"]
+class Server:
+    def __init__(self, live, healthy_after=1, fail=None):
+        self.live, self.healthy_after, self.fail, self.asked, self.log = live, healthy_after, fail, 0, []
+    def start(self, version):
+        self.log.append(f"start {version}")
+        self.live = version
+        self.asked = 0
+        if self.fail == "start" and version == "v2":
+            raise PermissionError("password hunter2")
+    def healthy(self):
+        self.log.append("healthy?")
+        self.asked += 1
+        if self.fail == "healthy" and self.live == "v2":
+            raise ConnectionError("password hunter2")
+        return self.live != "v2" or self.asked >= self.healthy_after
+    def stop(self):
+        self.log.append("stop")
+        self.live = None
+def go(server, checks=(), tries=3, about=""):
+    def smoke():
+        server.log.append("smoke")
+        if isinstance(checks, Exception):
+            raise checks
+        return list(checks)
+    try:
+        return put(server, "v2", smoke, tries, lambda: server.log.append("wait"))
+    except Exception as e:
+        raise AssertionError(f"{about}: put_online should return a dictionary, but it raised {type(e).__name__}.")
+def t(about, server, expected, log, checks=(), tries=3):
+    got = go(server, checks, tries, about)
+    assert got == expected, f"{about}: expected {expected}, got {got}."
+    assert server.live == expected["live"], f"{about}: {expected['live']} should be running at the end. The server runs {server.live}."
+    seen = server.log[:len(log)]
+    assert seen == log, f"{about}: the server should see {log}. It saw {server.log}."
+    rest = [x for x in server.log[len(log):] if x not in ("healthy?", "wait")]
+    assert not rest, f"{about}: after {log} nothing more should be started, stopped or tested. The server also saw {rest}."
+OK = {"live": "v2", "failed": []}
+t("A good version", Server("v1"), OK, ["start v2", "healthy?", "smoke"])
+t("A good first version", Server(None), OK, ["start v2", "healthy?", "smoke"])
+t("A version that is healthy at the third try", Server("v1", 3), OK, ["start v2", "healthy?", "wait", "healthy?", "wait", "healthy?", "smoke"])
+t("A version that needs 4 tries when only 3 are allowed", Server("v1", 4), {"live": "v1", "failed": ["not healthy"]}, ["start v2", "healthy?", "wait", "healthy?", "wait", "healthy?", "start v1"])
+t("One try, not healthy", Server("v1", 2), {"live": "v1", "failed": ["not healthy"]}, ["start v2", "healthy?", "start v1"], tries=1)
+t("Two failed checks", Server("v1"), {"live": "v1", "failed": ["answer", "limit"]}, ["start v2", "healthy?", "smoke", "start v1"], checks=["answer", "limit"])
+t("A failed check of the first version", Server(None), {"live": None, "failed": ["answer"]}, ["start v2", "healthy?", "smoke", "stop"], checks=["answer"])
+t("The first version is never healthy", Server(None, 9), {"live": None, "failed": ["not healthy"]}, ["start v2", "healthy?", "wait", "healthy?", "wait", "healthy?", "stop"])
+t("smoke raises an error", Server("v1"), {"live": "v1", "failed": ["error: TimeoutError"]}, ["start v2", "healthy?", "smoke", "start v1"], checks=TimeoutError("password hunter2"))
+t("start raises an error", Server("v1", fail="start"), {"live": "v1", "failed": ["error: PermissionError"]}, ["start v2", "start v1"])
+t("healthy raises an error", Server("v7", fail="healthy"), {"live": "v7", "failed": ["error: ConnectionError"]}, ["start v2", "healthy?", "start v7"])
+'''
+hints = ["Remember server.live before you start anything. Afterwards it is already the new version.", "Put start, the loop and smoke into one function that returns the failed list. Call it inside try, so that every error ends in the same place.", "In the loop, call wait() only when it is not the first try. After the loop, return [\"not healthy\"]. Going back is then written only once, at the end."]
+[[recall]]
+q = "Why is a healthy app not yet a working app?"
+a = "The health address only says that the program runs. A wrong key or a broken answer is found by a smoke test that asks real questions."
+[[recall]]
+q = "The new version is broken. What comes first?"
+a = "Go back to the old version. Look for the cause afterwards, when the users have a working app again."

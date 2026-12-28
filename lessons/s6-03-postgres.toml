@@ -1,0 +1,144 @@
+id = "s6-03"
+stage = 6
+title = "Conversations in Postgres"
+needs = "scripted"
+terms = ["PostgresSaver", "connection pool"]
+problem = "On a hosting service, each new version of your app starts in a fresh, empty place. A file called shop.db would be gone after every update, and all conversations with it."
+explain = """
+In Stage 3, SQLite kept the checkpoints in a file beside the program. On a hosting service such a file is lost with each new version, unless you add lasting storage. And several servers cannot share one file well. Postgres is a database that runs as a program of its own, on this computer or on another one. Your app reaches it over the network, by an address that also contains the password. So the address is a secret, and it comes from the setting DATABASE_URL.
+
+`PostgresSaver` writes the same checkpoints there. The graph, the thread_id and get_state work as before. Three things are new.
+
+First, the tables must be made once, with `saver.setup()`. Call it at every start. The tables and the conversations stay in Postgres when your app restarts, and when the tables are there already, setup changes nothing.
+
+Second, use a connection pool. Opening a connection takes time, and a database allows only a limited number. A pool keeps a few connections open and lends one to each request, like the few umbrellas at the door of a hotel. `with ConnectionPool(address, kwargs={...}) as pool:` closes them all at the end.
+
+Third, the connections need the setting `autocommit=True`, given in kwargs. It saves each change at once, and setup fails without it. In many examples you will also see `row_factory=dict_row`. The version that we use sets this by itself.
+
+This page has no Postgres. The lesson uses a stand-in from the course that keeps data outside the pool and refuses the same mistakes. In the lesson about containers you start the real one, and `online/memory.py` is the real code.
+"""
+picture = ["app starts", "pool: a few open connections", "setup() makes the tables once", "restart: a new pool, the same conversations"]
+change = "In the second call of talk, use another address: `\"postgresql://other\"`. That is another database, so the conversation starts from nothing: 1 message was sent to the model."
+[predict]
+question = "saver.setup() ran yesterday. Today the app starts again and calls it again. What happens to the conversations?"
+options = ["They are deleted", "Nothing, the tables are already there", "The app stops with an error"]
+answer = 1
+why = "setup only adds what is missing. That is why it is safe to call at every start."
+[run]
+code = '''
+from langchain.agents import create_agent
+from practice_postgres import PracticePool as ConnectionPool            # the real one: from psycopg_pool import ConnectionPool
+from practice_postgres import PracticePostgresSaver as PostgresSaver    # the real one: from langgraph.checkpoint.postgres import PostgresSaver
+from scripted import ScriptedModel
+
+def talk(address, text):
+    """One life of the program: open everything, answer one question, close everything."""
+    model = ScriptedModel(replies=["Hello Asha."])
+    with ConnectionPool(address, kwargs={"autocommit": True}) as pool:
+        saver = PostgresSaver(pool)
+        saver.setup()
+        agent = create_agent(model, checkpointer=saver)
+        agent.invoke({"messages": [("human", text)]}, {"configurable": {"thread_id": "asha"}})
+    print("messages sent to the model:", len(model.seen[0]))
+
+talk("postgresql://shop", "I am Asha")
+talk("postgresql://shop", "Who am I?")
+'''
+[break]
+code = '''
+from langchain.agents import create_agent
+from practice_postgres import PracticePool as ConnectionPool
+from practice_postgres import PracticePostgresSaver as PostgresSaver
+from scripted import ScriptedModel
+
+with ConnectionPool("postgresql://new-server", kwargs={"autocommit": True}) as pool:
+    saver = PostgresSaver(pool)
+    agent = create_agent(ScriptedModel(replies=["Hello."]), checkpointer=saver)
+    agent.invoke({"messages": [("human", "Hi")]}, {"configurable": {"thread_id": "asha"}})
+'''
+expect = "UndefinedTable"
+why = "Nobody called saver.setup(), so a new database has no tables. On your computer you may have made them weeks ago, and then this fault appears only on the server."
+[exercise]
+task = """
+Write `with_memory(address, work, Pool, Saver)`. It opens the memory, calls `work(saver)`, closes everything, and returns what work returned.
+
+Pool and Saver are the classes to use. The checks give you the stand-ins here, and online they would be ConnectionPool and PostgresSaver. Make them in the same way as in the example, with autocommit in kwargs, and call setup before work.
+
+The pool must also be closed when work raises an error. That error must go on to the caller.
+
+If address is an empty text, use neither of them. Give work an InMemorySaver instead, so that the app can be tried without a database.
+"""
+starter = '''
+from langgraph.checkpoint.memory import InMemorySaver
+
+def with_memory(address, work, Pool, Saver):
+    return work(InMemorySaver())
+'''
+solution = '''
+from langgraph.checkpoint.memory import InMemorySaver
+
+def with_memory(address, work, Pool, Saver):
+    """Open the memory for one piece of work, and always close it."""
+    if not address:
+        return work(InMemorySaver())
+    with Pool(address, kwargs={"autocommit": True}) as pool:
+        saver = Saver(pool)
+        saver.setup()
+        return work(saver)
+'''
+tests = '''
+import practice_postgres as pp
+from langchain.agents import create_agent
+from langgraph.checkpoint.memory import InMemorySaver
+from scripted import ScriptedModel
+start = ns["with_memory"]
+def run(address, work):
+    return start(address, work, pp.PracticePool, pp.PracticePostgresSaver)
+def talk(address, user, text):
+    model = ScriptedModel(replies=["ok"])
+    def work(saver):
+        create_agent(model, checkpointer=saver).invoke({"messages": [("human", text)]}, {"configurable": {"thread_id": user}})
+        return [m.content for m in model.seen[0]]
+    try:
+        return run(address, work)
+    except Exception as e:
+        raise AssertionError(f"Talking through with_memory raised {type(e).__name__}: {e}")
+got = talk("postgresql://one", "asha", "first")
+assert got == ["first"], f"with_memory should return what work returned. Expected ['first'], got {got}."
+got = talk("postgresql://one", "asha", "second")
+assert got == ["first", "ok", "second"], f"A second start with the same address should know the conversation. The model received {got}."
+assert talk("postgresql://two", "asha", "new") == ["new"], "Another address is another database, so it should know nothing."
+assert talk("postgresql://one", "ravi", "mine") == ["mine"], "Another thread_id should have its own conversation."
+assert len(pp.POOLS) >= 4, f"4 starts with an address should each make a Pool. {len(pp.POOLS)} were made."
+assert all(p.closed for p in pp.POOLS), "A pool is still open after with_memory has finished."
+kinds = []
+def look(saver):
+    kinds.append((type(saver).__name__, getattr(getattr(saver, "conn", None), "closed", None)))
+    return 7
+assert run("postgresql://three", look) == 7 and kinds == [("PracticePostgresSaver", False)], f"With an address, work should get a Saver whose pool is still open. It got {kinds}."
+class Mine(Exception):
+    pass
+def fail(saver):
+    raise Mine("from work")
+n = len(pp.POOLS)
+try:
+    run("postgresql://one", fail)
+except Mine:
+    pass
+except Exception as e:
+    raise AssertionError(f"The error from work should go on unchanged. {type(e).__name__} came instead.")
+else:
+    raise AssertionError("work raised an error, but with_memory hid it.")
+assert len(pp.POOLS) > n and all(p.closed for p in pp.POOLS), "After an error in work, the pool is still open."
+n = len(pp.POOLS)
+seen = []
+assert run("", lambda saver: seen.append(type(saver)) or "done") == "done" and seen == [InMemorySaver], f"With an empty address, work should get an InMemorySaver. It got {seen}."
+assert len(pp.POOLS) == n, "With an empty address no Pool should be made."
+'''
+hints = ["Look at talk in the example. Your function is the same, but work takes the place of the agent.", "with closes the pool at the end of its block, also after an error, and lets the error go on. So you need no try.", "Return from inside the with block: return work(saver). Handle the empty address first, above it."]
+[[recall]]
+q = "Why not SQLite on a small hosting service?"
+a = "Unless you add lasting storage, its file is lost with each new version. Postgres runs apart from the app and keeps the data."
+[[recall]]
+q = "What does a connection pool do?"
+a = "It keeps a few connections open and lends them to the requests, instead of opening one for each."

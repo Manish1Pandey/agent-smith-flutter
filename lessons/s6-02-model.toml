@@ -1,0 +1,165 @@
+id = "s6-02"
+stage = 6
+title = "A local or a cloud model, by a setting"
+needs = "nothing"
+terms = ["cloud model"]
+problem = "On your computer the agent uses qwen3:8b. The small server that you can rent has half a gigabyte of memory, and this model alone needs more than five."
+explain = """
+A server with 0.5 GB of memory cannot hold qwen3:8b. A server that can hold it costs much more. So most small apps online send each question to a cloud model: a model that runs on the computers of another company.
+
+Know what this means before you choose it. Everything that the agent sends leaves your computer: the question, the old messages and the results of the tools. Every call costs money. And your users have the right to know. For private text, stay with the local model.
+
+`init_chat_model("ollama:qwen3:8b", base_url=...)` makes the model from a text. The part before the first `:` is the provider, and the rest is the model's name. Provider, address and key now come from settings, and your agent stays the same.
+
+The cloud of Ollama speaks the same language as the Ollama on your computer. Its address is `https://ollama.com`, and it wants a key. You make the key on their website, and it goes into the environment variable OLLAMA_API_KEY. It is sent as a header, given in `client_kwargs`. One thing is missing there: structured output, the fixed form from Stage 1, does not work with these models. Tools do.
+
+A service that you pay for can refuse you. Its status code says why: 401 means the key is wrong, 402 means there is no money left, and 429 means too many requests. Trying again at once helps with none of them. It can help when the service was not reachable. Show your users a calm sentence, and write the code into your own log.
+
+The makers of this course have checked the address and the header in the library, but have not paid for calls to a cloud model.
+"""
+picture = ["settings: name, address, key", "init_chat_model", "local: free, private | cloud: paid, text leaves", "the same agent"]
+change = "In the second call, change `https://ollama.com` to `http://localhost:11434`. Only the address in the output changes. The rest of an agent would not notice."
+[predict]
+question = "The cloud service answers 402, no money left. The code tries three more times. What happens?"
+options = ["The third try works", "Three more refusals, and the user waits longer", "The key is deleted"]
+answer = 1
+why = "Nothing changed between the tries. Repeat only when waiting can help."
+[run]
+code = '''
+from langchain.chat_models import init_chat_model
+
+def make_model(name, address, key=""):
+    headers = {"Authorization": f"Bearer {key}"} if key else {}
+    return init_chat_model(name, base_url=address, temperature=0, client_kwargs={"headers": headers})
+
+# Making a model sends nothing. Only a question does.
+here = make_model("ollama:qwen3:8b", "http://localhost:11434")
+cloud = make_model("ollama:gemma4:31b", "https://ollama.com", key="not-a-real-key")
+
+for model in (here, cloud):
+    print(type(model).__name__, "|", model.model, "|", model.base_url)
+'''
+[break]
+code = '''
+from langchain.chat_models import init_chat_model
+
+key = "not-a-real-key"
+model = init_chat_model("ollama:gemma4:31b", base_url="https://ollama.com",
+                        client_kwargs={"headers": {"Authorization": f"Bearer {key}"}})
+
+print("starting with", model)       # looks useful in a log
+'''
+expect = "WrongResult"
+shows = "Bearer not-a-real-key"
+why = "Printing the model prints all its settings, and the key is one of them. It is now in the log of your server, where others may read it. Print the name of the model only: `model.model`."
+[exercise]
+task = """
+Write two functions.
+
+`make_model(env)` gets a dictionary of settings and returns a model made with init_chat_model and temperature 0. MODEL is the name with its provider, such as `ollama:qwen3:8b`. MODEL_URL is the address. OLLAMA_API_KEY may be missing or empty. If there is a key, send the header `Authorization` with `Bearer ` and the key. If there is none, send no such header.
+
+Raise ValueError in two cases, with a message that contains OLLAMA_API_KEY and never the key. First, the address is `https://ollama.com` and there is no key. Second, there is a key but the address begins with `http://`, because then the key would travel where others can read it.
+
+`ask(model, text)` calls `model.invoke(text)` and returns a dictionary with answer and problem. If it works, the answer is the text of the reply and problem is None. If it fails, answer is None and problem is one of these words: `key` for the codes 401 and 403, `money` for 402, `wait` for 429, and `down` for everything else.
+
+Only for `down`, try one more time before you give up. For the others, never call the model again.
+
+The errors of Ollama are of the class `ResponseError` from the library ollama, and the code is in `error.status_code`. If nothing answers at that address, a ConnectionError comes instead, and it has no status_code.
+"""
+starter = '''
+from langchain.chat_models import init_chat_model
+from ollama import ResponseError
+
+def make_model(env):
+    return init_chat_model(env["MODEL"])
+
+def ask(model, text):
+    return {"answer": model.invoke(text).text, "problem": None}
+'''
+solution = '''
+from langchain.chat_models import init_chat_model
+from ollama import ResponseError
+
+def make_model(env):
+    """Make the model that the settings describe. Never print it: it can hold the key."""
+    address, key = env["MODEL_URL"], env.get("OLLAMA_API_KEY", "")
+    if address.startswith("https://ollama.com") and not key:
+        raise ValueError("OLLAMA_API_KEY is missing.")
+    if key and address.startswith("http://"):
+        raise ValueError("OLLAMA_API_KEY must not be sent to an address without https.")
+    headers = {"Authorization": f"Bearer {key}"} if key else {}
+    return init_chat_model(env["MODEL"], base_url=address, temperature=0, client_kwargs={"headers": headers})
+
+PROBLEMS = {401: "key", 403: "key", 402: "money", 429: "wait"}
+
+def ask(model, text):
+    """Answer, or say in one word why there is no answer. Repeat only what may work the second time."""
+    problem = None
+    for attempt in range(2):
+        try:
+            return {"answer": model.invoke(text).text, "problem": None}
+        except Exception as error:
+            problem = PROBLEMS.get(getattr(error, "status_code", None), "down")
+            if problem != "down":
+                break
+    return {"answer": None, "problem": problem}
+'''
+tests = '''
+import os
+from langchain_core.messages import AIMessage
+from ollama import ResponseError
+os.environ.pop("OLLAMA_API_KEY", None)     # the library would add a key that is set on this computer
+make, ask = ns["make_model"], ns["ask"]
+def header(m):
+    return m._client._client.headers.get("authorization")
+for env in ({"MODEL": "ollama:qwen3:8b", "MODEL_URL": "http://localhost:11434"}, {"MODEL": "ollama:tiny:1b", "MODEL_URL": "http://10.0.0.5:11434", "OLLAMA_API_KEY": ""}):
+    m = make(env)
+    assert type(m).__name__ == "ChatOllama" and "ollama:" + m.model == env["MODEL"], f"MODEL was {env['MODEL']}, but the model is a {type(m).__name__} called {getattr(m, 'model', None)}."
+    assert m.base_url == env["MODEL_URL"], f"The address should be {env['MODEL_URL']}. It is {m.base_url}."
+    assert m.temperature == 0, f"The temperature should be 0. It is {m.temperature}."
+    assert header(m) is None, "Without a key there should be no Authorization header."
+for address in ("https://ollama.com", "https://models.example"):
+    m = make({"MODEL": "ollama:gemma4:31b", "MODEL_URL": address, "OLLAMA_API_KEY": "k-hidden-1"})
+    assert m.model == "gemma4:31b" and m.base_url == address, f"The model should be gemma4:31b at {address}. It is {m.model} at {m.base_url}."
+    assert header(m) == "Bearer k-hidden-1", "With a key, the header Authorization should be 'Bearer ' and the key. It was " + ("missing." if header(m) is None else "something else.")
+for env, why in [({"MODEL_URL": "https://ollama.com"}, "the cloud address without a key"), ({"MODEL_URL": "https://ollama.com", "OLLAMA_API_KEY": ""}, "the cloud address with an empty key"),
+                 ({"MODEL_URL": "http://localhost:11434", "OLLAMA_API_KEY": "k-hidden-2"}, "a key and an http:// address"), ({"MODEL_URL": "http://ollama.com", "OLLAMA_API_KEY": "k-hidden-2"}, "a key and an http:// address")]:
+    try:
+        make({"MODEL": "ollama:x", **env})
+    except ValueError as e:
+        assert "OLLAMA_API_KEY" in str(e) and "hidden" not in str(e), f"For {why}, the message should name OLLAMA_API_KEY and not show the key. It said: {str(e).replace('k-hidden-2', '(the key)')}"
+    else:
+        raise AssertionError(f"make_model accepted {why}. It should raise ValueError.")
+class Service:
+    def __init__(self, *results):
+        self.results, self.calls = list(results), []
+    def invoke(self, text, *a, **k):
+        self.calls.append(text)
+        r = self.results.pop(0) if self.results else AIMessage(content="one call too many")
+        if isinstance(r, Exception):
+            raise r
+        return AIMessage(content=r)
+def check(results, expected, calls, about):
+    s = Service(*results)
+    try:
+        got = ask(s, "How much is a lamp?")
+    except Exception as e:
+        raise AssertionError(f"{about}: ask should return a dictionary, but it raised {type(e).__name__}.")
+    assert got == expected, f"{about}: expected {expected}, got {got}."
+    assert len(s.calls) == calls, f"{about}: the model should be called {calls} time(s). It was called {len(s.calls)} times."
+    assert set(s.calls) == {"How much is a lamp?"}, f"{about}: the model received {s.calls}."
+check(["900 rupees."], {"answer": "900 rupees.", "problem": None}, 1, "A good answer")
+for code, word in ((401, "key"), (403, "key"), (402, "money"), (429, "wait")):
+    check([ResponseError("no", code)], {"answer": None, "problem": word}, 1, f"Code {code}")
+for error, name in ((ResponseError("busy", 503), "Code 503"), (ConnectionError("nobody"), "A ConnectionError"), (ResponseError("bad", 500), "Code 500"), (TimeoutError("slow"), "A TimeoutError")):
+    check([error, "Hello."], {"answer": "Hello.", "problem": None}, 2, f"{name}, then a good answer")
+    check([error, error], {"answer": None, "problem": "down"}, 2, f"{name} two times")
+check([ResponseError("busy", 503), ResponseError("no", 429)], {"answer": None, "problem": "wait"}, 2, "Code 503, then code 429")
+'''
+hints = ["Keep the rules in a dictionary from code to word, so that everything else becomes down.", "getattr(error, \"status_code\", None) gives None when an error has no such label. That covers a ConnectionError.", "Loop over range(2). Return at once when it works, leave the loop with break for key, money and wait, and return the problem after the loop."]
+[[recall]]
+q = "Why can a small rented server not run qwen3:8b?"
+a = "The model needs more than 5 GB of memory, and the server has about half a gigabyte."
+[[recall]]
+q = "What two things do you accept when you choose a cloud model?"
+a = "The text leaves your computer, and every call costs money."

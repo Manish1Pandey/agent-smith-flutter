@@ -1,0 +1,145 @@
+id = "s3-03"
+stage = 3
+title = "Joining instead of replacing"
+needs = "nothing"
+terms = ["reducer", "add_messages"]
+problem = "Three steps each add a note about a customer. At the end there is only one note. The first two have vanished, and nothing reported an error."
+explain = """
+Normally a new value replaces the old one. For a total that is right. For a list of notes it is wrong, because you want to add.
+
+A reducer is a function that decides how the old and the new value are joined. You attach it to a label: `notes: Annotated[list, operator.add]`. `Annotated` means "this kind of value, plus some extra information". `operator.add` is the + sign as a function, and for lists + means join.
+
+With a reducer, a node must return only the new part. If you return the old list plus your note, the old notes are added a second time.
+
+For chats there is `add_messages`. It adds new messages, and if a message has the same id as an old one, it takes its place. You need that to correct a message.
+
+You can write your own. A reducer takes the old value and the new one, and returns the joined value.
+"""
+picture = ["old: [a]", "node returns [b]", "reducer joins", "new: [a, b]"]
+change = "Change the notes line to notes: list, without the reducer. Only the last note is left."
+[predict]
+question = "notes has a reducer that joins. A node returns {\"notes\": []}. What happens?"
+options = ["The notes are cleared", "Nothing changes"]
+answer = 1
+why = "Joining an empty list adds nothing. With a joining reducer, returning an empty list does not clear anything."
+[run]
+code = '''
+import operator
+from typing import Annotated, TypedDict
+from langgraph.graph import StateGraph, START, END
+
+class Case(TypedDict):
+    notes: Annotated[list, operator.add]   # joined
+    status: str                            # replaced
+
+def look(state: Case):
+    return {"notes": ["lamp is broken"], "status": "looked at"}
+
+def decide(state: Case):
+    return {"notes": ["send a new one"], "status": "decided"}
+
+plan = StateGraph(Case)
+plan.add_node("look", look)
+plan.add_node("decide", decide)
+plan.add_edge(START, "look")
+plan.add_edge("look", "decide")
+plan.add_edge("decide", END)
+graph = plan.compile()
+print(graph.invoke({"notes": ["customer called"], "status": "new"}))
+'''
+[break]
+code = '''
+import operator
+from typing import Annotated, TypedDict
+from langgraph.graph import StateGraph, START, END
+
+class Case(TypedDict):
+    notes: Annotated[list, operator.add]
+
+def look(state: Case):
+    return {"notes": state["notes"] + ["lamp is broken"]}
+
+plan = StateGraph(Case)
+plan.add_node("look", look)
+plan.add_edge(START, "look")
+plan.add_edge("look", END)
+print(plan.compile().invoke({"notes": ["customer called"]}))
+'''
+expect = "WrongResult"
+shows = "['customer called', 'customer called', 'lamp is broken']"
+why = "The node returned the old notes too, and the reducer joined them again. In a loop, the list would double each time. Return only what is new."
+[exercise]
+task = """
+Several shops offer prices, and you want the lowest for each item.
+
+Write a reducer `keep_lowest(old, new)`. Both are dictionaries from item to price. It returns a new dictionary with every item from both, and the lower price where both have one. It must not change old or new.
+
+Then build a graph called graph. Its state has offers, which uses keep_lowest, and asked, a list that joins. Step `shop_a` offers lamp 900 and cup 150. Step `shop_b` offers lamp 850 and sofa 9000. Each step adds its own name to asked. Run shop_a first and then shop_b.
+"""
+starter = '''
+import operator
+from typing import Annotated, TypedDict
+from langgraph.graph import StateGraph, START, END
+
+def keep_lowest(old, new):
+    return new
+'''
+solution = '''
+import operator
+from typing import Annotated, TypedDict
+from langgraph.graph import StateGraph, START, END
+
+def keep_lowest(old, new):
+    """Join two price lists and keep the lower price for each item."""
+    best = {**old}
+    for item, price in new.items():
+        if item not in best or price < best[item]:
+            best[item] = price
+    return best
+
+class Search(TypedDict):
+    offers: Annotated[dict, keep_lowest]
+    asked: Annotated[list, operator.add]
+
+def shop_a(state: Search):
+    return {"offers": {"lamp": 900, "cup": 150}, "asked": ["shop_a"]}
+
+def shop_b(state: Search):
+    return {"offers": {"lamp": 850, "sofa": 9000}, "asked": ["shop_b"]}
+
+plan = StateGraph(Search)
+plan.add_node("shop_a", shop_a)
+plan.add_node("shop_b", shop_b)
+plan.add_edge(START, "shop_a")
+plan.add_edge("shop_a", "shop_b")
+plan.add_edge("shop_b", END)
+graph = plan.compile()
+'''
+tests = '''
+join = ns["keep_lowest"]
+old, new = {"a": 5, "b": 1}, {"a": 3, "b": 2, "c": 0}
+got = join(old, new)
+assert got == {"a": 3, "b": 1, "c": 0}, f"keep_lowest({old}, {new}) should give a 3, b 1, c 0. It gave {got}."
+assert old == {"a": 5, "b": 1} and new == {"a": 3, "b": 2, "c": 0}, "keep_lowest changed a dictionary it was given. Make a copy first."
+assert join({}, {"x": 1}) == {"x": 1} and join({"x": 1}, {}) == {"x": 1}, "It should also work when one side is empty."
+graph = ns.get("graph")
+assert graph is not None, "There is no compiled graph called graph yet."
+got = graph.invoke({"offers": {}, "asked": []})
+assert got["offers"] == {"lamp": 850, "cup": 150, "sofa": 9000}, f"offers should hold the lowest price for each item. It holds {got['offers']}."
+assert got["asked"] == ["shop_a", "shop_b"], f"asked should be ['shop_a', 'shop_b']. It is {got['asked']}."
+got = graph.invoke({"offers": {"lamp": 10}, "asked": ["me"]})
+assert got["offers"]["lamp"] == 10 and got["asked"] == ["me", "shop_a", "shop_b"], f"What was there at the start should be kept. Got {got}."
+for step in graph.stream({"offers": {"pen": 1}, "asked": ["me"]}, stream_mode="updates"):
+    for name, change in step.items():
+        assert change["asked"] == [name] and "pen" not in change["offers"], f"The step {name} should return only what is new. It returned {change}."
+'''
+hints = ["Write and test keep_lowest alone before you build the graph.", "Start with a copy, {**old}, then look at each item in new. Take it if it is missing or cheaper.", "In the state, write offers: Annotated[dict, keep_lowest]. Each shop returns only its own offers and its own name in a list."]
+[[recall]]
+q = "What does a reducer decide?"
+a = "How the old value and the new value of a label are joined."
+[[recall]]
+q = "What should a node return for a label that joins?"
+a = "Only the new part."
+[[recall]]
+q = "What does add_messages do when an id already exists?"
+a = "The new message takes the place of the old one."

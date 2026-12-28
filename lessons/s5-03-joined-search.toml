@@ -1,0 +1,215 @@
+id = "s5-03"
+stage = 5
+title = "Words and meaning together"
+needs = "model"
+models = ["embeddinggemma"]
+terms = ["BM25", "reciprocal rank fusion", "MMR", "lambda_mult"]
+problem = "The shop keeps a logbook. A colleague asks what happened with bill 4826, and the search by meaning puts the right note only in fourth place. Another colleague asks which order was a gift, and the search by words finds nothing."
+explain = """
+Search by meaning is strong when the words differ. It is weaker when one exact detail matters, such as a number inside a longer note. In short texts, the model we use found such numbers well. In our logbook notes of three sentences, the number is one small detail among many, and it put the right note first for only 8 of 12 numbers.
+
+BM25 is a well-known way to score texts by their words. A word that few texts contain counts a lot. A word that is everywhere counts little. A long text gets a little less for the same word. `BM25Okapi` from rank_bm25 does this. You give it each text as a list of words, and `get_scores` gives one score for each text. Leave out common words such as the and who, or they bring in notes that have nothing to do with the question.
+
+Now you have two lists of results. Adding their scores is risky: BM25 may give 2.0 where the meaning gives 0.3, so the words decide almost alone. Look only at the places instead. Reciprocal rank fusion gives each note 1 / (60 + its place) from every list it is in, and adds these up. A note that is high in both lists wins. The number 60 is the usual choice. It keeps one first place from deciding everything.
+
+Joining is not always better. In our 22 questions, meaning alone put the right note first 17 times, words alone 13 times, and both together 19 times. But for two questions the joined list was worse than meaning alone, because the words pointed at a wrong note. Only measuring tells you what helps with your texts. That is the next lesson.
+
+There is a second problem: near copies. If three pages say the same rule, they take all three places. MMR, short for maximal marginal relevance, picks results one by one. Each new one should fit the question and also differ from those already picked. `lambda_mult` sets the balance: 1 looks only at the question, and 0 looks only for difference.
+"""
+picture = ["question", "list by words (BM25) | list by meaning (embeddings)", "add 1 / (60 + place)", "one joined list"]
+change = "Set `lambda_mult` to 0.5, which is also the value you get if you leave it out. The second result is now the opening hours. They are very different from the first rule, and no help at all. Difference alone is not useful."
+[predict]
+question = "Note 3 says: he paid by card and then by UPI, and we gave the second payment back. The question is: Who was charged two times? What does the search by words find?"
+options = ["Note 3, about the second payment", "Nothing", "A note about something else"]
+answer = 2
+why = "It finds only note 7, about a sofa: `Two people carried it to the third floor.` The word two is there. Words that match by accident are the weak side of BM25."
+[run]
+code = '''
+import re
+from langchain_core.documents import Document
+from langchain_core.vectorstores import InMemoryVectorStore
+from langchain_ollama import OllamaEmbeddings
+from rank_bm25 import BM25Okapi
+from shopnotes import NOTES, QUESTIONS       # 12 notes from an invented logbook, and 22 questions with the right note
+
+COMMON = set("a an and at by did for had happened has in is it of on or the to was we what which who with".split())
+
+def words(text):
+    return [w for w in re.findall(r"\w+", text.lower()) if w not in COMMON]     # \w+ finds every word and number
+
+embeddings = OllamaEmbeddings(model="embeddinggemma")
+names = list(NOTES)
+bm25 = BM25Okapi([words(text) for text in NOTES.values()])
+store = InMemoryVectorStore(embeddings)
+store.add_documents([Document(page_content=text, metadata={"name": name}) for name, text in NOTES.items()])
+
+def by_words(question):
+    scores = dict(zip(names, bm25.get_scores(words(question))))    # a dictionary: name -> score
+    found = [name for name in names if scores[name] > 0]          # no shared word: not in the list
+    return sorted(found, key=scores.get, reverse=True)            # sort by the score of each name, highest first
+
+def by_meaning(question):
+    return [piece.metadata["name"] for piece in store.similarity_search(question, k=len(names))]
+
+def joined(question):
+    points = {}
+    for ranking in (by_words(question), by_meaning(question)):
+        for place, name in enumerate(ranking, start=1):
+            points[name] = points.get(name, 0) + 1 / (60 + place)
+    return sorted(points, key=points.get, reverse=True)
+
+for question in ("What happened with bill 4826?", "Which order was a gift?", "Who was charged two times?"):
+    print(question)
+    for search in (by_words, by_meaning, joined):
+        print("  ", search.__name__, search(question)[:3])       # __name__ is the name of the function
+print()
+for search in (by_words, by_meaning, joined):
+    first = sum(search(q["question"])[:1] == [q["note"]] for q in QUESTIONS)     # in a sum, True counts as 1
+    top3 = sum(q["note"] in search(q["question"])[:3] for q in QUESTIONS)
+    print(f"{search.__name__}: right note first {first} of {len(QUESTIONS)}, in the first three {top3}")
+
+rules = InMemoryVectorStore(embeddings)
+rules.add_texts(["A lamp can be returned within 7 days with the receipt.", "Lamps can be returned within 7 days with the receipt.",
+                 "You can return a lamp within 7 days if you have the receipt.", "The money for a returned lamp is paid back by UPI within 4 days.",
+                 "The shop opens at 10 and closes at 6."])
+question = "What happens when I return a lamp?"
+print("\nclosest two:")
+for piece in rules.similarity_search(question, k=2):
+    print("  ", piece.page_content)
+print("closest, but different:")
+for piece in rules.max_marginal_relevance_search(question, k=2, fetch_k=5, lambda_mult=0.7):    # picks 2 out of the 5 closest
+    print("  ", piece.page_content)
+'''
+[break]
+code = '''
+import re
+from rank_bm25 import BM25Okapi
+from recorded import RecordedEmbeddings       # real numbers, recorded earlier
+from shopnotes import NOTES
+
+COMMON = set("a an and at by did for had happened has in is it of on or the to was we what which who with".split())
+def words(text):
+    return [w for w in re.findall(r"\w+", text.lower()) if w not in COMMON]
+
+question = "Which buyer has a new home?"
+by_words = BM25Okapi([words(t) for t in NOTES.values()]).get_scores(words(question))
+asked = RecordedEmbeddings().embed_query(question)
+by_meaning = [sum(x * y for x, y in zip(asked, page)) for page in RecordedEmbeddings().embed_documents(list(NOTES.values()))]
+
+best, total = "", 0
+for name, w, m in zip(NOTES, by_words, by_meaning):
+    if w + m > total:
+        best, total = name, w + m             # adds two kinds of score
+        print(f"{name}: words {w:.2f} + meaning {m:.2f}")
+print("best:", best, "|", NOTES[best])
+'''
+expect = "WrongResult"
+shows = "best: note-11"
+why = "The right one is note 9: he moved to another town. By meaning it was first. But BM25 scores are much bigger numbers, so they decide alone when you add them, and note 11 only shares the word home. The two scores have different scales. Use the places in the lists instead. To be fair: over all 22 questions, adding the scores gave the same counts as joining by place, 19 first and 22 in the first three. It failed here, and joining failed on another question. So measure with your own texts."
+[exercise]
+task = """
+Write two functions.
+
+`join(rankings, most, c=60)` gets a list of rankings. Each ranking is a list of names, best first. A name gets 1 / (c + place) from every ranking it is in, and places start at 1. If a name is twice in one ranking, only its first place counts, and the places of the others do not move. Return at most `most` names, highest total first, and names with the same total in alphabetical order.
+
+`find(notes, embeddings, question, most=3)` gets a dictionary from names to texts, and an embedding model. It makes two rankings and returns the names from `join`. The first ranking is by BM25 with `words`, which is given, and has only notes with a score above 0. The second is by meaning and has all notes.
+
+We check `find` with the 12 notes of the logbook and all 22 questions, with recorded numbers from the real model. For every question the right note must be among the first 3. Words alone reach that for 14 of them, and meaning alone for 19.
+"""
+starter = '''
+import re
+from langchain_core.vectorstores import InMemoryVectorStore
+from rank_bm25 import BM25Okapi
+
+COMMON = set("a an and at by did for had happened has in is it of on or the to was we what which who with".split())
+
+def words(text):
+    return [w for w in re.findall(r"\w+", text.lower()) if w not in COMMON]
+
+def join(rankings, most, c=60):
+    return rankings[0][:most]
+
+def find(notes, embeddings, question, most=3):
+    return []
+
+# Try it:
+from recorded import RecordedEmbeddings
+from shopnotes import NOTES
+print(join([["a", "b"], ["b", "c"]], most=3))
+print(find(NOTES, RecordedEmbeddings(), "What happened with bill 4826?"))
+'''
+solution = '''
+import re
+from langchain_core.documents import Document
+from langchain_core.vectorstores import InMemoryVectorStore
+from rank_bm25 import BM25Okapi
+
+COMMON = set("a an and at by did for had happened has in is it of on or the to was we what which who with".split())
+
+def words(text):
+    return [w for w in re.findall(r"\w+", text.lower()) if w not in COMMON]
+
+def join(rankings, most, c=60):
+    """Join rankings by their places, not by their scores."""
+    points = {}
+    for ranking in rankings:
+        seen = set()
+        for place, name in enumerate(ranking, start=1):
+            if name not in seen:
+                seen.add(name)
+                points[name] = points.get(name, 0) + 1 / (c + place)
+    return sorted(sorted(points), key=points.get, reverse=True)[:most]
+
+def find(notes, embeddings, question, most=3):
+    names = list(notes)
+    scores = dict(zip(names, BM25Okapi([words(notes[n]) for n in names]).get_scores(words(question))))
+    by_words = sorted([n for n in names if scores[n] > 0], key=scores.get, reverse=True)
+    store = InMemoryVectorStore(embeddings)
+    store.add_documents([Document(page_content=notes[n], metadata={"name": n}) for n in names])
+    by_meaning = [p.metadata["name"] for p in store.similarity_search(question, k=len(names))]
+    return join([by_words, by_meaning], most)
+'''
+tests = '''
+from recorded import RecordedEmbeddings
+from shopnotes import NOTES, QUESTIONS
+join, find = ns["join"], ns["find"]
+for rankings, most, c, want, about in [
+    ([["a", "b"], ["c", "b"]], 3, 60, ["b", "a", "c"], "b is second in both lists, and that is worth more than one first place. a and c are equal, so they come in alphabetical order"),
+    ([["a", "b", "z"], ["c", "z", "b"]], 2, 60, ["b", "z"], "most=2 allows only two names, and b and z are in both lists"),
+    ([["d", "a"], ["b", "c", "a"]], 4, 0, ["b", "d", "a", "c"], "with c=0 the points are 1, 1, 1/2 + 1/3 and 1/2"),
+    ([["a", "b", "c"], ["e", "b"], ["c", "f"]], 2, 1, ["c", "b"], "with c=1, c gets 1/4 + 1/2 and b gets 1/3 + 1/3"),
+    ([["a", "a", "a", "b"], ["b", "c"]], 3, 1, ["b", "a", "c"], "a counts only once in the first list, so it gets 1/2. b is in place 4 there and gets 1/5 + 1/2"),
+    ([["x", "x", "y"], ["w", "z", "q"]], 6, 1, ["w", "x", "z", "q", "y"], "y stays in place 3, although x is there twice"),
+    ([[], ["b", "a"]], 5, 60, ["b", "a"], "one list is empty"),
+    ([], 3, 60, [], "there are no lists"),
+]:
+    try:
+        got = join(rankings, most, c)
+    except Exception as e:
+        raise AssertionError(f"join({rankings}, most={most}, c={c}) should give {want}: {about}. It stopped with {type(e).__name__}: {e}")
+    assert got == want, f"join({rankings}, most={most}, c={c}) should give {want}: {about}. It gave {got}."
+missed = []
+for q in QUESTIONS:
+    got = find(NOTES, RecordedEmbeddings(), q["question"])
+    assert isinstance(got, list) and len(got) == 3 and len(set(got)) == 3 and set(got) <= set(NOTES), f"find should return 3 different names of notes. For {q['question']!r} it returned {got}."
+    if q["note"] not in got:
+        missed.append((q["question"], q["note"], got))
+assert not missed, f"For {len(missed)} of 22 questions the right note is not among the first 3. The first one is {missed[0][0]!r}: it needs {missed[0][1]}, but find gave {missed[0][2]}. Are both rankings used, and is a note without a shared word left out of the ranking by words?"
+got = find(NOTES, RecordedEmbeddings(), "What happened with bill 4826?", most=1)
+assert got == ["note-07"], f"With most=1, the question about bill 4826 should give ['note-07']. It gave {got}."
+got = find(NOTES, RecordedEmbeddings(), "Which buyer has a new home?", most=1)
+assert got == ["note-09"], f"For 'Which buyer has a new home?' the joined list should start with note-09: it is third by words and first by meaning. find gave {got}. Did you join by places, and not add the scores?"
+few = {name: NOTES[name] for name in ("note-02", "note-12")}
+got = find(few, RecordedEmbeddings(), "Which order was a gift?", most=5)
+assert got == ["note-12", "note-02"], f"With only two notes, find should use just these. The question about a gift should give ['note-12', 'note-02']. It gave {got}."
+'''
+hints = ["Write join first and test it alone. It needs a dictionary of points and one loop inside another: for each ranking, for each place and name.", "For a name that comes twice in one ranking, keep a set of the names seen in this ranking, and make a new set for each ranking. For the order of equal names, sort by name first, and then by points: Python keeps the earlier order for equal values.", "find follows the example: by_words from BM25 with scores above 0, by_meaning from a store with similarity_search(question, k=len(notes)). Then return join([by_words, by_meaning], most)."]
+[[recall]]
+q = "When does a search by words beat a search by meaning?"
+a = "When one exact detail matters, such as a bill number inside a longer text."
+[[recall]]
+q = "Why join two rankings by place and not by score?"
+a = "The scores have different scales, so the bigger numbers would decide alone. Places can be compared."
+[[recall]]
+q = "What does MMR do against near copies?"
+a = "It picks results one by one, and each new one should also differ from those already picked."

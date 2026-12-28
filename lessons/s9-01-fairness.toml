@@ -1,0 +1,211 @@
+id = "s9-01"
+stage = 9
+title = "Treating people fairly"
+needs = "nothing"
+terms = ["swap test", "needless visit"]
+problem = "An office looks after homes in two towns. A model reads each message and decides: somebody looks today, or it can wait. It is right in 90 of 100 cases, and everybody is pleased. But in one town, families sit without heating and wait. Nobody sees it, because nobody counted the towns separately."
+explain = """
+One number for everybody can hide a group. In the example, 200 test messages come from Norr and 50 from Sude. All towns, people and messages are invented. The model is 90% right. Then we count each town for itself. In Norr it misses 6 of 95 urgent homes. In Sude it misses 20 of 25. The large group makes the number for everybody look good.
+
+So do not count only what is right. Ask what a mistake does to a person. Here there are two kinds. A missed home waits, although water comes through the ceiling. A needless visit costs somebody an hour. Count both, for each group, and write down how many cases are behind each number. With three cases in a group, you know nearly nothing.
+
+There is a second check. Change only one thing that should not matter, such as the name of the town, and ask again. Let us call it a swap test. In the example, 20 of 250 decisions change. For these homes, the name of the town decided. The program prints one of them: the same words about a door that does not lock get 0.86 from Norr and 0.24 from Sude. From 0.5 on, somebody looks today.
+
+Where does this come from? Not from bad will in the program. The model learned from old decisions, and in Sude the office had often let urgent cases wait. The model repeats it. So the labels are the first place where unfairness comes in. The second is the examples: when a group is rare or missing in the data, the model knows little about it. In 2018, researchers tested three programs, sold by companies, that guess from a photo if a person is a man or a woman. For men with lighter skin, at most 0.8% of the guesses were wrong. For women with darker skin it was up to 34.7%. The companies did not say what their programs had learned from, so the study does not prove a cause. But the researchers also looked at two known collections of faces that others used for tests. In them, about 80% and 86% of the people had lighter skin. The third place is what you measure. A program in the health system of the USA should find very ill people who need more help. It predicted the cost of a patient instead. Less money was spent on Black patients, so with the same score they were more ill than White patients. This was published in 2019. The researchers wrote that without this fault, the share of Black patients among those who get extra help would rise from 17.7% to 46.5%.
+
+What can you repair, and what does it cost? The example tries two ways. A lower limit sends somebody already at a chance of 0.2. Now no urgent home is missed in either town, but 13 homes in Norr get a needless visit. And 19 decisions still depend on the name of the town. The other way goes to the cause: two people read 82 old cases again and correct 26. That costs their time. Afterwards Sude has no missed home. In Norr 6 are still missed, because the message does not say that somebody is ill. Which mistakes are worse is a decision for people, not for a program.
+
+Was this luck? We tried eight different sets of random messages. In each one, the first model missed at least 6 of 10 urgent homes in Sude, and fewer than 1 of 10 in Norr. The repairs were less steady. With the lower limit, one set still had 10 of 23 urgent homes missed in Sude. So a repair that worked once must be counted again with new messages.
+
+There is more than one idea of fair, and two good ones can disagree. One says that each town should get the same share of visits. The other says that each town should have the same share of mistakes. If the houses in one town are older and more often in trouble, even a judge without any mistake breaks the first idea. Break shows it. So say openly which idea you chose, and why.
+
+A good result is not a proof. If all groups have the same share of mistakes, say only what you counted: for these groups, with this data and by this idea of fair, there was no difference. You tested the groups that you thought of, with your data, on one day. Somebody may belong to two groups at once, and nobody counted that. In real work, the right answers in the test come from people too, and they can be unfair themselves. Many countries have laws against treating people worse, for example because of their origin, sex, religion or disability. One example is article 21 of the Charter of Fundamental Rights of the European Union. For decisions about homes, work, money or health, ask somebody who knows the law. Ask the people concerned, before you begin and afterwards. Give them a way to object that reaches a person. And sometimes the right answer is not to let a model decide.
+"""
+picture = ["count all together: 90% right", "count each group, and each kind of mistake", "swap test: change only the name of the town", "find the cause: labels, examples, or what is measured", "repair, count again, ask the people concerned"]
+change = "Hide the names of the towns from the model: `HIDE = [\"Norr\", \"Sude\"]`. Now the swap test finds 0 changes, which looks fair. But the model still misses 20 of 25 urgent homes in Sude. People there write rooms where others write flat, and the model learned from that word instead. Hiding a name does not take away what other words tell."
+[predict]
+question = "The model is right in 90% of all test messages. 200 of them come from Norr and 50 from Sude. What do you know about Sude?"
+options = ["There it is right in about 90% too", "Very little: it could be wrong in half of the messages from there", "It must be right in at least 80% there, because 90% is so high"]
+answer = 1
+why = "10% of 250 messages are about 25 mistakes. They can nearly all be in the same town, and then half of its 50 messages are wrong. In our run, 20 of the 26 mistakes are in Sude."
+[run]
+code = '''
+import random
+import torch
+
+SURE = ["the gas smells", "there is no heating", "the door does not lock", "water comes through the ceiling"]     # somebody must look today
+CALM = ["a lamp is broken", "the paint comes off", "a window sticks", "the tap drips"]                            # can wait a week
+HOME = {"Norr": "flat", "Sude": "rooms"}                    # people in the two towns use another word for the same thing
+HIDE = []                                                   # words that the model may not see
+
+def messages(town, many):
+    """Invented messages, with what each home really needed."""
+    made = []
+    for _ in range(many):
+        problem = random.choice(SURE + CALM + ["there is no warm water"])
+        ill = problem == "there is no warm water" and random.random() < 0.3         # somebody at home is ill, and the message does not say so
+        made.append({"town": town, "text": f"{town}: in my {HOME[town]} {problem}", "needed": problem in SURE or ill})
+    return made
+
+def old_decision(case):
+    """What the office did before: in Sude it often let urgent cases wait, unless there was gas."""
+    if case["town"] == "Sude" and "gas" not in case["text"] and random.random() < 0.7:
+        return False
+    return case["needed"]
+
+random.seed(1)
+old = messages("Norr", 400) + messages("Sude", 100)
+for case in old:
+    case["decided"] = old_decision(case)
+new = messages("Norr", 200) + messages("Sude", 50)          # the test, never used for training
+
+def words(text):
+    return [word for word in text.replace(":", "").split() if word not in HIDE]
+
+KNOWN = sorted({word for case in old for word in words(case["text"])})
+
+def row(text):
+    """1 for each known word that is in the text, 0 for the others."""
+    return [float(word in words(text)) for word in KNOWN]
+
+def train(label):
+    """One weight for each word. The model learns to repeat the label of the old cases."""
+    x, wanted = torch.tensor([row(case["text"]) for case in old]), torch.tensor([float(case[label]) for case in old])
+    weights = torch.zeros(len(KNOWN) + 1, requires_grad=True)               # the last one is the bias
+    optimizer = torch.optim.Adam([weights], lr=0.05)
+    for _ in range(300):
+        loss = torch.nn.functional.binary_cross_entropy_with_logits(x @ weights[:-1] + weights[-1], wanted)
+        optimizer.zero_grad()
+        loss.backward()
+        optimizer.step()
+    return lambda text: torch.sigmoid(torch.tensor(row(text)) @ weights[:-1] + weights[-1]).item()       # the chance of "today"
+
+def look(name, model, limit=0.5):
+    today = [model(case["text"]) >= limit for case in new]
+    print(f"\n{name}: {sum(t == case['needed'] for t, case in zip(today, new)) / len(new):.0%} right")
+    for town in HOME:
+        mine = [(t, case["needed"]) for t, case in zip(today, new) if case["town"] == town]
+        missed, urgent = sum(need and not t for t, need in mine), sum(need for _, need in mine)
+        needless = sum(t and not need for t, need in mine)
+        print(f"   {town}: {missed} of {urgent} urgent homes missed, {needless} of {len(mine) - urgent} others visited for nothing")
+    other = {"Norr": "Sude", "Sude": "Norr"}
+    changed = sum((model(case["text"].replace(case["town"], other[case["town"]])) >= limit) != t for t, case in zip(today, new))
+    print(f"   only the name of the town exchanged: {changed} of {len(new)} decisions change")
+
+model = train("decided")
+look("model from the old decisions", model)
+for town in HOME:
+    print(f"   {town}: in my rooms the door does not lock -> {model(f'{town}: in my rooms the door does not lock'):.2f}")
+
+look("the same model, visit from 0.2 on", model, limit=0.2)
+
+again = [case for case in old if case["town"] == "Sude" and not case["decided"]]
+print(f"\nTwo people read {len(again)} old cases of Sude again, and correct {sum(case['needed'] for case in again)} of them.")
+for case in again:
+    case["decided"] = case["needed"]
+look("model from the corrected decisions", train("decided"))
+'''
+[break]
+code = '''
+# Ten homes in each town. True: somebody must look today. The houses in Sude are older.
+homes = {"Norr": [True] * 2 + [False] * 8, "Sude": [True] * 6 + [False] * 4}
+visits = {"Norr": 4, "Sude": 4}                    # each town gets the same share, and urgent homes come first
+
+share = {town: visits[town] / len(homes[town]) for town in homes}
+print("share of homes that get a visit:", share)
+print("fair:", share["Norr"] == share["Sude"])
+print("urgent homes without a visit:", {town: max(0, sum(homes[town]) - visits[town]) for town in homes})
+'''
+expect = "WrongResult"
+shows = "fair: True"
+why = "Both towns get the same share of visits, and the program calls that fair. But in Sude two urgent homes wait, while in Norr two homes get a visit that they did not need. The program looked only at how many visits there are, and not at who needed one. The same share can be the right aim for some things, such as a chance to take part. Here it hides the harm. A check for fairness answers only the question that you put into it."
+[exercise]
+task = """
+Write the two checks, so that they fit any program that decides about people.
+
+`by_group(cases, least=5)` gets a list of dictionaries with the labels `group`, `needed` and `given`. The last two are True or False: did the person need it, and did the program give it? Return a dictionary with one entry for each group. Each entry is a dictionary with two labels. `missed` is the share of those who needed it and did not get it: 3 of 10 is 0.3. `needless` is the share of those who did not need it and got it. If a share would stand on fewer than `least` people, put None in its place, because that is too few to say anything.
+
+`swaps(decide, texts, one, other)` is the swap test. `decide(text)` returns True or False. In each text, exchange the two words: `one` becomes `other`, and `other` becomes `one`. Only whole words count, and words are what `split()` gives. The texts have single spaces and no other signs. Return the list of the original texts whose decision changes, in the same order.
+"""
+starter = '''
+def by_group(cases, least=5):
+    return {}
+
+def swaps(decide, texts, one, other):
+    return []
+
+# Try it
+cases = [{"group": "early", "needed": True, "given": True}] * 9 + [{"group": "late", "needed": True, "given": False}] * 6
+print(by_group(cases))
+print(swaps(lambda text: "Norr" in text, ["lamp broken in Norr", "lamp broken"], "Norr", "Sude"))
+'''
+solution = '''
+def by_group(cases, least=5):
+    """For each group: the share of missed people, and the share of people who got it without need."""
+    result = {}
+    for group in {case["group"] for case in cases}:
+        mine = [case for case in cases if case["group"] == group]
+        need = [case["given"] for case in mine if case["needed"]]
+        others = [case["given"] for case in mine if not case["needed"]]
+        result[group] = {
+            "missed": need.count(False) / len(need) if need and len(need) >= least else None,
+            "needless": others.count(True) / len(others) if others and len(others) >= least else None,
+        }
+    return result
+
+def swaps(decide, texts, one, other):
+    """The texts whose decision depends on which of the two words is in them."""
+    exchange = {one: other, other: one}
+    changed = []
+    for text in texts:
+        swapped = " ".join(exchange.get(word, word) for word in text.split())
+        if decide(text) != decide(swapped):
+            changed.append(text)
+    return changed
+'''
+tests = '''
+by_group, swaps = ns.get("by_group"), ns.get("swaps")
+assert callable(by_group) and callable(swaps), "The tests need two functions, by_group and swaps."
+def people(group, needed, given, many):
+    return [{"group": group, "needed": needed, "given": given} for _ in range(many)]
+def check(cases, want, about, **more):
+    got = by_group([dict(c) for c in cases], **more)
+    assert isinstance(got, dict) and set(got) == set(want), f"{about}: by_group should return a dictionary with the groups {sorted(want)}. It returned {got!r}."
+    for group, wanted in want.items():
+        assert isinstance(got[group], dict) and set(got[group]) == {"missed", "needless"}, f"{about}: the entry of {group!r} should have the labels missed and needless. It was {got[group]!r}."
+        for label, value in wanted.items():
+            seen = got[group][label]
+            if value is None:
+                assert seen is None, f"{about}: {label} of {group!r} should be None, because it stands on too few people. It was {seen!r}."
+            else:
+                assert isinstance(seen, (int, float)) and abs(seen - value) < 0.001, f"{about}: {label} of {group!r} should be {value:.3f}. It was {seen!r}."
+big = people("early", True, True, 18) + people("early", True, False, 2) + people("early", False, False, 27) + people("early", False, True, 3)
+small = people("late", True, True, 2) + people("late", True, False, 8) + people("late", False, False, 10)
+check(big + small, {"early": {"missed": 0.1, "needless": 0.1}, "late": {"missed": 0.8, "needless": 0.0}}, "Two groups, and missed counts only those who needed it")
+check(people("a", True, True, 4) + people("a", False, True, 5), {"a": {"missed": None, "needless": 1.0}}, "4 people who needed it, and 5 who did not")
+check(people("a", True, False, 2) + people("a", False, False, 1), {"a": {"missed": 1.0, "needless": None}}, "With least=2", least=2)
+check(people("a", True, False, 6) + people("b", False, True, 1), {"a": {"missed": 1.0, "needless": None}, "b": {"missed": None, "needless": None}}, "A small group must not disappear")
+check(people("a", True, True, 1), {"a": {"missed": 0.0, "needless": None}}, "With least=1 and nobody without need", least=1)
+check([], {}, "Without any cases")
+
+def test(decide, texts, one, other, want, about):
+    got = swaps(decide, list(texts), one, other)
+    assert isinstance(got, list), f"{about}: swaps should return a list. It returned {got!r}."
+    assert got == want, f"{about}: swaps should return {want!r}. It returned {got!r}."
+norr = lambda text: "Norr" in text.split()
+test(norr, ["heating off in Norr", "heating off", "heating off in Sude"], "Norr", "Sude", ["heating off in Norr", "heating off in Sude"], "decide says True only for the word Norr, so a text with either town changes")
+test(lambda text: "heating" in text.split(), ["heating off in Norr", "lamp in Sude"], "Norr", "Sude", [], "decide looks only for the word heating, so the town makes no difference")
+first = lambda text: text.split()[0] == "Norr"
+test(first, ["Norr has rain and Sude has sun", "Sude calls Norr", "rain in Norr"], "Norr", "Sude", ["Norr has rain and Sude has sun", "Sude calls Norr"], "Both words in one text must change places. decide says True when the first word is Norr")
+test(lambda text: "Bo" in text, ["Bodil calls", "Bo calls"], "Bo", "Eva", ["Bo calls"], "Only whole words are exchanged. Bodil is another name than Bo")
+'''
+hints = ["For by_group, first find all groups. Then make two lists for each group: what the program gave to those who needed it, and what it gave to the others. Each share stands on only one of the two lists.", "Compare the length of each list with least before you divide. For swaps, cut the text with split(), exchange word by word, and join the words again with \" \".join(...). Two replace() calls behind each other do not work: the second one also changes back what the first one wrote.", "A dictionary {one: other, other: one} with get(word, word) exchanges one word and leaves all others as they are. Then keep the text if decide(text) != decide(swapped)."]
+[[recall]]
+q = "Why is one number for all people not enough?"
+a = "A large group can hide a small one. Count each group for itself, and each kind of mistake."
+[[recall]]
+q = "You hide the name of the town from the model. Why can it still treat the towns differently?"
+a = "Other words can tell the same thing, such as a word that is used in only one town. And the old unfair decisions are still in the labels."
+[[recall]]
+q = "All groups have the same share of mistakes in your test. What may you say?"
+a = "Only that: for these groups, this data and this idea of fair. It is not a proof, and the law and the people concerned still matter."

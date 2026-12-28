@@ -1,0 +1,155 @@
+id = "s3-02"
+stage = 3
+title = "What the steps share"
+needs = "nothing"
+terms = ["schema"]
+problem = "Your graph works out a price in three steps. One step writes totl instead of total. Nothing crashes. The customer is told the total is 0."
+explain = """
+The state is the only thing that steps share. Its TypedDict is the list of labels that exist. Such a description is called a schema.
+
+A node returns a small dictionary with its changes. Labels it does not mention stay as they are. If it changes nothing, it can return None.
+
+Here is a trap. If a node returns a label that is not in the schema, LangGraph ignores it without a warning. A spelling mistake becomes a missing value.
+
+You can also describe what goes in and what comes out. `StateGraph(Full, input_schema=Order, output_schema=Bill)` lets the steps use private labels that the caller never sees. The caller then depends on less, and you can change the inside later. The class after `state:` decides which labels a step receives, so write the full class there.
+
+Keep plain facts in the state, such as numbers, text and lists. If you can work something out from the rest, do not store it.
+"""
+picture = ["in: price, count", "inside: discount", "out: total only"]
+change = "Remove output_schema=Bill and run it. Now the caller sees every private label too."
+[predict]
+question = "The step called reduce returns only discount. What is count afterwards?"
+options = ["Empty", "The same as before"]
+answer = 1
+why = "A node returns only its changes. Everything else stays."
+[run]
+code = '''
+from typing import TypedDict
+from langgraph.graph import StateGraph, START, END
+
+class Order(TypedDict):          # what the caller gives
+    price: int
+    count: int
+
+class Bill(TypedDict):           # what the caller gets
+    total: int
+
+class Full(Order, Bill):         # everything the steps can use
+    discount: int
+
+def reduce(state: Full):
+    # an if in one line: the first value when it is true, otherwise the last
+    return {"discount": 100 if state["count"] >= 3 else 0}
+
+def add_up(state: Full):
+    return {"total": state["price"] * state["count"] - state["discount"]}
+
+plan = StateGraph(Full, input_schema=Order, output_schema=Bill)
+plan.add_node("reduce", reduce)
+plan.add_node("add_up", add_up)
+plan.add_edge(START, "reduce")
+plan.add_edge("reduce", "add_up")
+plan.add_edge("add_up", END)
+graph = plan.compile()
+print(graph.invoke({"price": 900, "count": 3}))
+'''
+[break]
+code = '''
+from typing import TypedDict
+from langgraph.graph import StateGraph, START, END
+
+class Bill(TypedDict):
+    price: int
+    total: int
+
+def add_up(state: Bill):
+    return {"totl": state["price"] * 2}
+
+plan = StateGraph(Bill)
+plan.add_node("add_up", add_up)
+plan.add_edge(START, "add_up")
+plan.add_edge("add_up", END)
+print(plan.compile().invoke({"price": 900, "total": 0}))
+'''
+expect = "WrongResult"
+shows = "{'price': 900, 'total': 0}"
+why = "totl is not in the schema, so it was thrown away and total kept its old value. When a value never changes, check the spelling of the label first."
+[exercise]
+task = """
+Build a graph called graph that prepares a parcel label.
+
+The caller gives name, city and weight (whole number, in grams). The caller gets back only label and cost.
+
+Step `clean` removes outside spaces from name and city, and writes the city with a capital first letter, using `.title()`. Step `weigh` sets a private value called heavy, which is True above 2000 grams. Step `finish` sets cost to 120 for a heavy parcel and 50 for others, and label to text such as `Asha, Pune`.
+
+The steps run in that order.
+"""
+starter = '''
+from typing import TypedDict
+from langgraph.graph import StateGraph, START, END
+
+class Parcel(TypedDict):
+    name: str
+    city: str
+    weight: int
+'''
+solution = '''
+from typing import TypedDict
+from langgraph.graph import StateGraph, START, END
+
+class Parcel(TypedDict):
+    name: str
+    city: str
+    weight: int
+
+class Label(TypedDict):
+    label: str
+    cost: int
+
+class Full(Parcel, Label):
+    heavy: bool
+
+def clean(state: Full):
+    return {"name": state["name"].strip(), "city": state["city"].strip().title()}
+
+def weigh(state: Full):
+    return {"heavy": state["weight"] > 2000}
+
+def finish(state: Full):
+    return {"cost": 120 if state["heavy"] else 50, "label": f"{state['name']}, {state['city']}"}
+
+plan = StateGraph(Full, input_schema=Parcel, output_schema=Label)
+plan.add_node("clean", clean)
+plan.add_node("weigh", weigh)
+plan.add_node("finish", finish)
+plan.add_edge(START, "clean")
+plan.add_edge("clean", "weigh")
+plan.add_edge("weigh", "finish")
+plan.add_edge("finish", END)
+graph = plan.compile()
+'''
+tests = '''
+graph = ns.get("graph")
+assert graph is not None, "There is no compiled graph called graph yet."
+assert hasattr(graph, "invoke"), "graph is there, but it is not compiled yet, so it cannot run."
+for name, city, weight, want in [(" Asha ", " pune", 2001, {"label": "Asha, Pune", "cost": 120}), ("Ravi", "NEW DELHI", 2000, {"label": "Ravi, New Delhi", "cost": 50})]:
+    try:
+        got = graph.invoke({"name": name, "city": city, "weight": weight})
+    except KeyError as e:
+        raise AssertionError(f"A step asked for the label {e}, but did not get it. Either no step before it returned this label, or the class that this step uses does not have it: the one after state:, or the one in StateGraph( ) when nothing stands after state. If {e} is not a label of the state, look at your own dictionary.")
+    extra = set(got) - {"label", "cost"}
+    assert not extra, f"The caller should get only label and cost, but also got {sorted(extra)}."
+    assert got == want, f"For {name!r}, {city!r}, {weight} the result should be {want}, but it was {got}."
+arrows = {(e.source, e.target) for e in graph.get_graph().edges}
+assert arrows == {("__start__", "clean"), ("clean", "weigh"), ("weigh", "finish"), ("finish", "__end__")}, f"The steps should be clean, weigh, finish. The arrows are {sorted(arrows)}."
+work = list(graph.stream({"name": "A", "city": "b", "weight": 5000}, stream_mode="updates"))
+did = [step["weigh"] for step in work if "weigh" in step]
+assert did == [{"heavy": True}], f"For 5000 grams the step weigh should return only heavy, which is True. It returned {did[0] or 'nothing'}."
+'''
+hints = ["You need three classes, as in the example: what goes in, what comes out, and everything together.", "heavy belongs only in the full class. The two smaller classes go in as input_schema and output_schema.", "class Full(Parcel, Label) joins both, and you add heavy: bool under it. Write state: Full in every step. Each step then returns only its own labels."]
+[[recall]]
+q = "What happens when a node returns a label that is not in the schema?"
+a = "It is ignored without a warning."
+[[recall]]
+q = "Why separate what goes in and out from what is inside?"
+a = "The caller depends on less, so you can change the inside later."

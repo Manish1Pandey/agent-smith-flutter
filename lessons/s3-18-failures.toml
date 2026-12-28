@@ -1,0 +1,196 @@
+id = "s3-18"
+stage = 3
+title = "When a step fails"
+needs = "nothing"
+terms = ["RetryPolicy", "error handler"]
+problem = "The delivery company's system fails about once in fifty calls and works again a second later. Your graph gives up the first time."
+explain = """
+Some failures pass by themselves, such as a lost connection. Others do not: a wrong order number stays wrong. Retry the first kind only.
+
+`plan.add_node("ask", ask, retry_policy=RetryPolicy(max_attempts=3))` tries a step up to three times and waits longer each time. By default it retries connection problems and unknown kinds of errors, but not ValueError, TypeError, KeyError and similar, because those are usually bugs. You can name the kinds yourself: `retry_on=ConnectionError`.
+
+A retry runs the whole step again, so it must be safe to repeat.
+
+When every try has failed, an error handler can step in: `error_handler=fallback`. It receives the state and can return a `Command` with an update and a goto. Always give it a goto. After a handler, the step's ordinary edge is not followed, so without one the graph simply ends there.
+
+`timeout=5` stops a step that takes too long. It works only for async steps. An ordinary function cannot be stopped safely from outside, so use the timeout of the library that it calls.
+"""
+picture = ["try 1 fails", "wait, try again", "still failing: handler", "tell the customer honestly"]
+change = "Let it fail 5 times instead of 2. The tries run out, and the handler answers."
+[predict]
+question = "A step raises a ValueError because the order number is wrong. RetryPolicy(max_attempts=3) is set. How often does the step run?"
+options = ["1", "3"]
+answer = 0
+why = "ValueError is not retried by default. Trying again would give the same error."
+[run]
+code = '''
+from typing import TypedDict
+from langgraph.graph import StateGraph, START, END
+from langgraph.types import Command, RetryPolicy
+
+class Case(TypedDict):
+    order: str
+    answer: str
+
+failures = {"left": 2}
+
+def ask(state: Case):
+    print("asking the delivery company")
+    if failures["left"] > 0:
+        failures["left"] -= 1
+        raise ConnectionError("no connection")
+    return {"answer": "arrives tomorrow"}
+
+def fallback(state: Case):
+    return Command(update={"answer": "We cannot check now. We will write to you."}, goto="tell")
+
+def tell(state: Case):
+    print("customer hears:", state["answer"])
+
+plan = StateGraph(Case)
+plan.add_node("ask", ask, error_handler=fallback,
+              retry_policy=RetryPolicy(max_attempts=3, initial_interval=0.1))
+plan.add_node("tell", tell)
+plan.add_edge(START, "ask")
+plan.add_edge("ask", "tell")
+plan.add_edge("tell", END)
+graph = plan.compile()
+graph.invoke({"order": "4411"})
+'''
+[break]
+code = '''
+from typing import TypedDict
+from langgraph.graph import StateGraph, START, END
+
+class Case(TypedDict):
+    answer: str
+
+told = []
+
+def ask(state: Case):
+    raise ConnectionError("no connection")
+
+def fallback(state: Case):
+    return {"answer": "We will write to you."}
+
+plan = StateGraph(Case)
+plan.add_node("ask", ask, error_handler=fallback)
+plan.add_node("tell", lambda state: told.append(state["answer"]))
+plan.add_edge(START, "ask")
+plan.add_edge("ask", "tell")
+plan.add_edge("tell", END)
+plan.compile().invoke({"answer": ""})
+print("customers told:", len(told))
+'''
+expect = "WrongResult"
+shows = "customers told: 0"
+why = "The handler returned a value but no place to go. The ordinary edge is not followed after a handler, so tell never ran. Use Command with goto=\"tell\"."
+[exercise]
+task = """
+Write `build(fetch, log)`. fetch(order) returns text or raises an error. log is a list.
+
+Return a compiled graph. The caller gives order, and the result has answer. Step `ask` calls fetch. A ConnectionError is tried up to 3 times in all, with a first wait of 0.01 seconds. No other kind is retried.
+
+If a ConnectionError remains, answer is `try later`. If fetch raises a ValueError, answer is `check the order number`. Every other error must stop the graph.
+
+In every case that gives an answer, a last step called `record` adds `(order, answer)` to log exactly once.
+
+A handler can also receive the error: `def fallback(state, error: NodeError)`, from langgraph.errors. The original error is in `error.error`, and you can raise it again. `isinstance(error.error, ValueError)` is True when it is of that kind.
+"""
+starter = '''
+from typing import TypedDict
+from langgraph.errors import NodeError
+from langgraph.graph import StateGraph, START, END
+from langgraph.types import Command, RetryPolicy
+
+class Case(TypedDict):
+    order: str
+    answer: str
+
+def build(fetch, log):
+    pass
+'''
+solution = '''
+from typing import TypedDict
+from langgraph.errors import NodeError
+from langgraph.graph import StateGraph, START, END
+from langgraph.types import Command, RetryPolicy
+
+class Case(TypedDict):
+    order: str
+    answer: str
+
+def build(fetch, log):
+    """Retry what may pass, explain what will not, and let bugs show."""
+
+    def ask(state: Case):
+        return {"answer": fetch(state["order"])}
+
+    def fallback(state: Case, error: NodeError):
+        if isinstance(error.error, ConnectionError):
+            answer = "try later"
+        elif isinstance(error.error, ValueError):
+            answer = "check the order number"
+        else:
+            raise error.error
+        return Command(update={"answer": answer}, goto="record")
+
+    def record(state: Case):
+        log.append((state["order"], state["answer"]))
+
+    plan = StateGraph(Case)
+    plan.add_node("ask", ask, error_handler=fallback,
+                  retry_policy=RetryPolicy(max_attempts=3, initial_interval=0.01, retry_on=ConnectionError))
+    plan.add_node("record", record)
+    plan.add_edge(START, "ask")
+    plan.add_edge("ask", "record")
+    plan.add_edge("record", END)
+    return plan.compile()
+'''
+tests = '''
+def go(fails, error):
+    calls, log = [], []
+    def fetch(order):
+        calls.append(order)
+        if len(calls) <= fails:
+            raise error
+        return "tomorrow"
+    graph = ns["build"](fetch, log)
+    assert graph is not None, "build should return a compiled graph."
+    steps = {n for n in graph.nodes if not n.startswith("__")}
+    assert {"ask", "record"} <= steps, f"The graph should have the steps ask and record. It has {sorted(steps)}."
+    return graph.invoke({"order": "7"}).get("answer"), len(calls), log
+for fails, error, want, tries in [(0, None, "tomorrow", 1), (2, ConnectionError("x"), "tomorrow", 3), (9, ConnectionError("x"), "try later", 3), (9, ValueError("x"), "check the order number", 1)]:
+    name = type(error).__name__ if error else "no error"
+    try:
+        answer, count, log = go(fails, error)
+    except (ConnectionError, ValueError) as e:
+        raise AssertionError(f"With {fails} failures of kind {name}, the graph stopped instead of giving an answer.")
+    assert answer == want, f"With {fails} failures of kind {name} the answer should be {want!r}, but it was {answer!r}."
+    assert count == tries, f"With {fails} failures of kind {name}, fetch should be called {tries} times, but it was called {count} times."
+    assert log == [("7", want)], f"With {fails} failures of kind {name}, record should run once and add ('7', {want!r}). log is {log}."
+class StockError(Exception):
+    pass
+for error in (KeyError("bug"), RuntimeError("bug"), StockError("bug")):
+    calls = []
+    def fetch(order):
+        calls.append(1)
+        raise error
+    log = []
+    try:
+        ns["build"](fetch, log).invoke({"order": "7"})
+    except type(error):
+        pass
+    except Exception as e:
+        raise AssertionError(f"A {type(error).__name__} should go upwards as it is, not as {type(e).__name__}.")
+    else:
+        raise AssertionError(f"A {type(error).__name__} is a bug and should stop the graph.")
+    assert len(calls) == 1 and log == [], f"A {type(error).__name__} should not be retried or recorded. fetch was called {len(calls)} times, and log is {log}."
+'''
+hints = ["There are two tools here: a retry policy for the kind that passes, and a handler for what remains.", "Name the kind in the policy with retry_on=ConnectionError. In the handler, use isinstance(error.error, ConnectionError) to tell the kinds apart.", "The handler returns Command(update=..., goto=\"record\"), and for unknown kinds it uses raise error.error."]
+[[recall]]
+q = "Which failures should be retried?"
+a = "Those that may pass by themselves, such as a lost connection. Not wrong input or bugs."
+[[recall]]
+q = "What must an error handler always say?"
+a = "Where to go next, because the ordinary edge is not followed."

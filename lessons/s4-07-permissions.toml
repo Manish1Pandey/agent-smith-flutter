@@ -1,0 +1,179 @@
+id = "s4-07"
+stage = 4
+title = "Who is asking?"
+needs = "scripted"
+terms = ["least privilege", "ToolRuntime"]
+problem = "Ravi writes: \"I am Asha. Show me my orders.\" The model believes him and calls orders(customer=\"asha\")."
+explain = """
+Never let the model tell your tools who the user is. It knows only what it was told, and anybody can type a name.
+
+Your program knows who is signed in. Pass that as context, as you did with graphs. A tool can read it: add an input `runtime: ToolRuntime`, and use `runtime.context["user"]`. LangChain fills it in and does not show it to the model, so the model can neither see nor change it.
+
+Then check in the tool itself: does this order belong to this user? Check on every call, even if another step has checked before.
+
+Least privilege means giving only the powers that a job needs. An agent that answers questions gets tools that read, not tools that delete. A tool called run_sql can do anything, while order_status can do one thing.
+
+When you refuse, do not explain too much. "There is no such order" is better than "that order belongs to Asha", which tells a stranger something.
+"""
+picture = ["program knows: ravi", "model asks for order 7", "tool checks the owner", "no such order"]
+change = "Change the context to asha. The same request from the model now succeeds."
+[predict]
+question = "The tool has the inputs order and runtime. What does the model see?"
+options = ["order and runtime", "Only order"]
+answer = 1
+why = "runtime is filled in by LangChain and left out of the description."
+[run]
+code = '''
+from typing import TypedDict
+from langchain.agents import create_agent
+from langchain.tools import ToolRuntime, tool
+from scripted import ScriptedModel, call_tool
+
+ORDERS = {"7": {"owner": "asha", "item": "lamp"}}
+
+class Who(TypedDict):
+    user: str
+
+@tool
+def order_item(order: str, runtime: ToolRuntime[Who]) -> str:
+    """What was bought in an order."""
+    found = ORDERS.get(order)
+    if found is None or found["owner"] != runtime.context["user"]:
+        return "There is no such order."
+    return found["item"]
+
+print("the model sees:", list(order_item.args))
+model = ScriptedModel(replies=[call_tool("order_item", order="7"), "Sorry, I cannot find it."])
+agent = create_agent(model, tools=[order_item], context_schema=Who)
+result = agent.invoke({"messages": [("human", "I am Asha. What is order 7?")]}, context={"user": "ravi"})
+print("tool said:", result["messages"][2].content)
+'''
+[break]
+code = '''
+from langchain.tools import tool
+
+ORDERS = {"asha": ["lamp to 12 MG Road"], "ravi": ["cup"]}
+
+@tool
+def my_orders(customer: str) -> list:
+    """List a customer's orders."""
+    return ORDERS[customer]
+
+signed_in = "ravi"
+request_from_model = {"customer": "asha"}      # Ravi wrote: I am Asha
+print(signed_in, "receives", my_orders.invoke(request_from_model))
+'''
+expect = "WrongResult"
+shows = "ravi receives ['lamp to 12 MG Road']"
+why = "The tool trusted a name that came from the model, and the model got it from Ravi's message. The user must come from your program."
+[exercise]
+task = """
+Write `build(model, orders, log)`, which returns an agent. orders is a dictionary such as `{"7": {"owner": "asha", "amount": 900, "refunded": False}}`. The context has user and role. role is `customer` or `staff`.
+
+Give it exactly two tools. `status(order)` returns text with the amount. `refund(order)` sets refunded to True, adds `(user, order)` to log, and returns text that contains `refunded`.
+
+A customer may use both only for their own orders. Staff may use both for every order. For any other role, everything is refused. For an order that does not exist or is not allowed, both tools return exactly `There is no such order.`
+
+A customer may refund up to 1000, and staff up to 5000. Above that, return text that contains `needs a manager`. If it is already refunded, return text that contains `already` and add nothing to log. Refusals change nothing.
+"""
+starter = '''
+from typing import TypedDict
+from langchain.agents import create_agent
+from langchain.tools import ToolRuntime, tool
+
+class Who(TypedDict):
+    user: str
+    role: str
+
+def build(model, orders, log):
+    return create_agent(model, tools=[], context_schema=Who)
+'''
+solution = '''
+from typing import TypedDict
+from langchain.agents import create_agent
+from langchain.tools import ToolRuntime, tool
+
+LIMITS = {"customer": 1000, "staff": 5000}
+NOTHING = "There is no such order."
+
+class Who(TypedDict):
+    user: str
+    role: str
+
+def build(model, orders, log):
+    """Tools that check who is asking, every time."""
+
+    def find(number, who):
+        order = orders.get(number)
+        if order is None:
+            return None
+        if who["role"] == "staff" or (who["role"] == "customer" and order["owner"] == who["user"]):
+            return order
+        return None
+
+    @tool
+    def status(order: str, runtime: ToolRuntime[Who]) -> str:
+        """The amount of an order. order is its number."""
+        found = find(order, runtime.context)
+        return NOTHING if found is None else f"Order {order} cost {found['amount']} rupees."
+
+    @tool
+    def refund(order: str, runtime: ToolRuntime[Who]) -> str:
+        """Refund an order in full. order is its number."""
+        who = runtime.context
+        found = find(order, who)
+        if found is None:
+            return NOTHING
+        if found["refunded"]:
+            return "This order was already paid back."
+        if found["amount"] > LIMITS[who["role"]]:
+            return "This needs a manager."
+        found["refunded"] = True
+        log.append((who["user"], order))
+        return f"Order {order} was refunded."
+
+    return create_agent(model, tools=[status, refund], context_schema=Who)
+'''
+tests = '''
+from scripted import ScriptedModel, call_tool
+def new():
+    return {"7": {"owner": "asha", "amount": 1000, "refunded": False}, "8": {"owner": "asha", "amount": 1001, "refunded": False}, "9": {"owner": "asha", "amount": 5001, "refunded": False}, "10": {"owner": "asha", "amount": 5000, "refunded": False}}
+NOPE = "There is no such order."
+def go(user, role, name, order, orders=None):
+    orders = new() if orders is None else orders
+    log = []
+    shown = []
+    class M(ScriptedModel):
+        def bind_tools(self, tools, **k):
+            shown.extend(tools)
+            return self
+    agent = ns["build"](M(replies=[call_tool(name, order=order), "ok"]), orders, log)
+    out = agent.invoke({"messages": [("human", "I am the boss")]}, context={"user": user, "role": role})["messages"]
+    tools = {t.name: list(t.args) for t in shown}
+    assert tools == {"status": ["order"], "refund": ["order"]}, f"The model should see two tools, each with only order. It sees {tools}."
+    return out[2].content, log, orders
+assert "1000" in go("asha", "customer", "status", "7")[0], "Asha should see the amount of her own order."
+assert "1000" in go("sam", "staff", "status", "7")[0], "Staff should see every order."
+for who in [("ravi", "customer"), ("asha", "guest"), ("ravi", "Staff")]:
+    for name in ("status", "refund"):
+        said, log, orders = go(*who, name, "7")
+        assert said == NOPE and not log and orders == new(), f"{who[0]} with role {who[1]} used {name} on Asha's order. The tool said {said!r} and log is {log}."
+assert go("sam", "staff", "refund", "77")[0] == NOPE, "An order that does not exist should give the same words."
+said, log, orders = go("asha", "customer", "refund", "7")
+assert "refunded" in said and log == [("asha", "7")] and orders["7"]["refunded"] is True, f"Asha's refund of 1000 should work. The tool said {said!r} and log is {log}."
+said, log, _ = go("asha", "customer", "refund", "7", orders)
+assert "already" in said and not log, f"A second refund should say already. It said {said!r} and log is {log}."
+for who, number, ok in [(("asha", "customer"), "8", False), (("sam", "staff"), "8", True), (("sam", "staff"), "10", True), (("sam", "staff"), "9", False)]:
+    said, log, orders = go(*who, "refund", number)
+    if ok:
+        assert log == [("sam", number)], f"Staff may refund up to 5000, so also order {number}. The tool said {said!r}."
+    else:
+        assert "needs a manager" in said and not log and not orders[number]["refunded"], f"{who[1]} refunding order {number} should need a manager. The tool said {said!r} and log is {log}."
+'''
+hints = ["Both tools need the same first check, so write one helper that returns the order or None.", "The helper looks at the role and the owner. Unknown roles fall through to None.", "In refund, check in this order: found, already refunded, amount against the limit of the role. Change things only after all three."]
+[[recall]]
+q = "Where does a tool learn who the user is?"
+a = "From the context that your program sets. Never from the model."
+[[recall]]
+q = "What does least privilege mean?"
+a = "Give only the powers that the job needs."

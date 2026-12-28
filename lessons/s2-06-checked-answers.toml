@@ -1,0 +1,133 @@
+id = "s2-06"
+stage = 2
+title = "Final answers in a fixed shape"
+needs = "scripted"
+terms = ["response_format"]
+problem = "Your agent finds the price and writes a friendly sentence. The payment page needs a number. Picking numbers out of sentences breaks the first time the wording changes."
+explain = """
+In Stage 1 you asked for JSON, checked it and asked again. An agent can do that for its final answer. Give `response_format` a Pydantic class.
+
+`ToolStrategy(Quote)` turns the class into something like a tool. The model gives its final answer by calling it. LangChain checks the values, and if they do not fit, it sends the error back and the model tries again.
+
+You find the checked object in `result["structured_response"]`. The messages are still there as well.
+
+Some providers can force the shape themselves. If you pass the class alone, LangChain picks a suitable way for the model.
+
+This fixes the shape, not the truth. The total below could be a perfect whole number and still be bad arithmetic. When you can work something out in Python, do that instead, or check it.
+"""
+picture = ["agent uses tools", "answers with Quote", "wrong shape: try again", "structured_response"]
+change = "Print the messages too. You can see the refused answer and the error that the model was given."
+[predict]
+question = "The model answers total=1700 for two lamps at 900. Will response_format reject it?"
+options = ["Yes, because the sum is wrong", "No, because 1700 is a whole number"]
+answer = 1
+why = "It checks only the shape. The sum should be 1800, and only your own code can notice."
+[run]
+code = '''
+from pydantic import BaseModel
+from langchain.agents import create_agent
+from langchain.agents.structured_output import ToolStrategy
+from scripted import ScriptedModel, call_tool
+
+class Quote(BaseModel):
+    """The final price for the customer."""
+    item: str
+    total: int
+
+model = ScriptedModel(replies=[
+    call_tool("Quote", item="lamp", total="about 900"),       # does not fit
+    call_tool("Quote", call_id="2", item="lamp", total=900),  # second try
+])
+agent = create_agent(model, response_format=ToolStrategy(Quote))
+result = agent.invoke({"messages": [("human", "Price of a lamp?")]})
+
+quote = result["structured_response"]
+print(quote.total + 40, "with delivery")
+print("the model was called", len(model.seen), "times")
+'''
+[break]
+code = '''
+from langchain.agents import create_agent
+from scripted import ScriptedModel
+
+agent = create_agent(ScriptedModel(replies=["It costs 900."]))
+result = agent.invoke({"messages": [("human", "Price of a lamp?")]})
+print(result["structured_response"])
+'''
+expect = "KeyError"
+why = "Nobody gave the agent a response_format, so there is no checked answer. There are only messages."
+[exercise]
+task = """
+Write `quote(model, prices, item, count)`. It asks an agent for a Quote and returns it, or None if it cannot be trusted.
+
+Use the Quote class given, with ToolStrategy. The human message must contain the item and the count.
+
+After the agent answers, check it in Python. Return the Quote only when its item is the one asked for, its count is the one asked for, and total equals the real price times count. Otherwise return None. If item is not in prices, return None without calling the model.
+"""
+starter = '''
+from pydantic import BaseModel
+from langchain.agents import create_agent
+from langchain.agents.structured_output import ToolStrategy
+
+class Quote(BaseModel):
+    item: str
+    count: int
+    total: int
+
+def quote(model, prices, item, count):
+    agent = create_agent(model, response_format=ToolStrategy(Quote))
+    result = agent.invoke({"messages": [("human", "Give me a quote")]})
+    return result["structured_response"]
+'''
+solution = '''
+from pydantic import BaseModel
+from langchain.agents import create_agent
+from langchain.agents.structured_output import ToolStrategy
+
+class Quote(BaseModel):
+    item: str
+    count: int
+    total: int
+
+def quote(model, prices, item, count):
+    """Return the agent's quote only when the numbers are right."""
+    if item not in prices:
+        return None
+    agent = create_agent(model, response_format=ToolStrategy(Quote))
+    question = f"Quote for {count} of {item}. One costs {prices[item]} rupees."
+    result = agent.invoke({"messages": [("human", question)]})
+    answer = result["structured_response"]
+    right = answer.item == item and answer.count == count and answer.total == prices[item] * count
+    return answer if right else None   # an if in one line: the first value when it is true, otherwise the last
+'''
+tests = '''
+from scripted import ScriptedModel, call_tool
+job, prices = ns["quote"], {"lamp": 900, "cup": 150}
+def q(i, item, count, total):
+    return call_tool("Quote", call_id=str(i), item=item, count=count, total=total)
+model = ScriptedModel(replies=[q(1, "lamp", 2, 1800)])
+got = job(model, prices, "lamp", 2)
+assert got is None or isinstance(got, ns["Quote"]), f"quote should return the Quote itself, or None. It returned {got!r}."
+assert got is not None and (got.item, got.count, got.total) == ("lamp", 2, 1800), f"A correct quote should be returned. Got {got!r}."
+asked = str(model.seen[0][-1].content)
+assert "lamp" in asked and "2" in asked, f"The message should contain the item and the count. It was {asked!r}."
+model = ScriptedModel(replies=[q(1, "cup", 3, "lots"), q(2, "cup", 3, 450)])
+got = job(model, prices, "cup", 3)
+assert got is not None and got.total == 450, f"The model's first try had no number as total. The second try fitted, so it should be returned. Got {got!r}."
+for name, reply in [("a wrong total", q(1, "lamp", 2, 1700)), ("the wrong item", q(1, "cup", 2, 1800)), ("the wrong count", q(1, "lamp", 1, 1800)), ("the wrong count, and a total that fits it", q(1, "lamp", 1, 900))]:
+    got = job(ScriptedModel(replies=[reply]), prices, "lamp", 2)
+    assert got is None, f"A quote with {name} should give None, but it returned {got!r}."
+model = ScriptedModel(replies=[])
+try:
+    got = job(model, prices, "sofa", 1)
+except Exception as e:
+    raise AssertionError(f"sofa is not in prices, so quote should return None without calling the model. It stopped with {type(e).__name__}: {e}")
+assert got is None and not model.seen, f"sofa is not in prices, so quote should return None without calling the model. It returned {got!r} after {len(model.seen)} calls."
+'''
+hints = ["There are three parts: a check before, the agent, and a check after.", "Put the item and count into the message with an f-string.", "Join the three comparisons with and. Return the answer if they are all true, and None if not."]
+[[recall]]
+q = "Where do you find the checked answer?"
+a = "In result[\"structured_response\"]."
+[[recall]]
+q = "What must your own code still check?"
+a = "Whether the values are true, such as whether a total adds up."
