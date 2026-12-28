@@ -1,12 +1,14 @@
 <div align="center">
 
-<img src="docs/pictures/banner.png" alt="AgentMaster. From no Python to your own AI agent. 126 lessons in LangChain and LangGraph where your code really runs, on your own computer, with a tutor beside you." width="100%">
+<img src="docs/pictures/banner.png" alt="AgentMaster. From no Python to your own AI agent. 126 lessons in LangChain and LangGraph where your code really runs, on your own computer, with a tutor beside you. The page is built with Flutter, its state is kept by Lucia, without setState." width="100%">
 
 <br><br>
 
 macOS &nbsp;·&nbsp; Windows &nbsp;·&nbsp; Linux &nbsp;&nbsp;—&nbsp;&nbsp; no account, no API key, no cost
 
-**[Start](#start)** &nbsp;·&nbsp; **[A lesson](#a-lesson-has-six-steps)** &nbsp;·&nbsp; **[The tutor](#a-tutor-that-explains-and-does-not-do-it-for-you)** &nbsp;·&nbsp; **[The route](#the-route)** &nbsp;·&nbsp; **[Built with](#built-with)** &nbsp;·&nbsp; **[Good to know](#good-to-know)** &nbsp;·&nbsp; **[Guide](docs/GUIDE.md)**
+**To learn:** &nbsp; [Start](#start) &nbsp;·&nbsp; [A lesson](#a-lesson-has-six-steps) &nbsp;·&nbsp; [The tutor](#a-tutor-that-explains-and-does-not-do-it-for-you) &nbsp;·&nbsp; [The route](#the-route) &nbsp;·&nbsp; [Good to know](#good-to-know)
+
+**To see how it is made:** &nbsp; [Flutter and Lucia](#how-the-page-is-built) &nbsp;·&nbsp; [Change the page](#change-the-page-yourself) &nbsp;·&nbsp; [Built with](#built-with) &nbsp;·&nbsp; [Guide](docs/GUIDE.md)
 
 </div>
 
@@ -16,6 +18,8 @@ You have never written a line of code, and you want to build AI agents. This cou
 
 Everything runs on your computer. You write real code, it really runs, and you see what happened.
 
+The whole page is a **Flutter** app: the code editor with its colours, the moving graphs, the tutor and the course map. [Lucia](https://pub.dev/packages/flutter_lucia) keeps all of its state, and there is not one `setState` in it.
+
 <br>
 
 <img src="docs/pictures/run.gif" alt="A learner presses Run. The program prints: It costs 900 rupees. Below, the graph of the agent plays step by step: ask_model, use_tools, ask_model again, end." width="100%">
@@ -24,7 +28,8 @@ Everything runs on your computer. You write real code, it really runs, and you s
 
 ## Start
 
-> **This is the Flutter version of AgentMaster.** Its page is built with Flutter and [Lucia](https://pub.dev/packages/flutter_lucia). The [original](https://github.com/Manish1Pandey/agent-smith) has the same lessons with a page in JavaScript. Both can run at the same time, each with its own progress. You need Flutter only if you want to change the page: `tools/build_page.sh` builds it again.
+> [!NOTE]
+> This is the Flutter version. The [original](https://github.com/Manish1Pandey/agent-smith) has the same lessons with a page in JavaScript. You can keep both: each has its own folder and its own progress. **You do not need Flutter to learn here.** The finished page is included.
 
 One file sets up everything. It downloads what is missing, tests every part by using it, and repairs what goes wrong.
 
@@ -70,7 +75,7 @@ Some lessons add a seventh, **Real**: your code works with a live model and gets
 
 ## A tutor that explains, and does not do it for you
 
-<img src="docs/pictures/tutor.png" alt="The learner asks: Why does my code not work? It says None. The tutor answers that line 4 does the check but does not send the answer back." width="100%">
+<img src="docs/pictures/tutor.png" alt="The learner asks: Why does my code not work? It says None. The tutor answers that the code checks for the words but does not return the result, and points to line 4." width="100%">
 
 The tutor sees your code and what happened when it ran. It names a cause only after a repair made from it has passed the checks. When it cannot find the cause, it says so. It is a language model on your own computer, so it can still be wrong, and nothing you write to it leaves your computer.
 
@@ -95,6 +100,75 @@ Each stage ends with a project. Pass it, and the next stage opens. If you know a
 
 A **skill check** before, after Stage 4 and two weeks later shows what you can write without any help.
 
+## How the page is built
+
+```mermaid
+flowchart LR
+    subgraph page [The page, in Flutter]
+        W[Widgets<br/>only draw] -->|a tap| S[Stores<br/>Lucia]
+        S -->|what changed| W
+        S --> A[Api<br/>lucia_net]
+    end
+    A <--> P[Course server<br/>FastAPI]
+    P --> R[Runs your code]
+    P --> T[Tutor<br/>Ollama]
+    P --> D[(Your progress<br/>SQLite)]
+```
+
+**Stores know, widgets draw.** Every widget is a `StatelessWidget`. What can change lives in a store. This is the review page, shortened:
+
+```dart
+/// Today's review, one card at a time. The state is the number of the card.
+class ReviewStore extends Store<int> {
+  ReviewStore(this.due) : super(0);
+  final List<Due> due;
+
+  /// True when the open card is answered and the next one can come.
+  late final answered = cell(false);
+
+  bool get over => state >= due.length;
+
+  void next() {
+    answered.value = false;
+    set(peek + 1);
+  }
+}
+
+// In the page: Watch draws again when something that it read has changed.
+Watch((context) => Column(children: [
+      Text('Question ${store.state + 1} of ${store.due.length}'),
+      if (store.answered.value) Btn('Next question', store.next),
+    ]))
+```
+
+| In `flutter_app/lib` | What is there |
+|:--|:--|
+| [`stores/`](flutter_app/lib/stores) | All state: the open page, lessons, the code, the graph player, the tutor, review and the skill check |
+| [`pages/`](flutter_app/lib/pages) | The pages, and the frame around them |
+| [`parts/`](flutter_app/lib/parts) | What the pages share. The [code editor](flutter_app/lib/parts/editor.dart), the [graph](flutter_app/lib/parts/graph.dart) and columns that [stay in view](flutter_app/lib/parts/sticky.dart) are drawn here, with no package for them |
+| [`look.dart`](flutter_app/lib/look.dart) | Colours, letters and sizes, in one place |
+
+### It fits a phone, too
+
+<img src="docs/pictures/phone.png" alt="Three iPhone screens: the course map, code being typed above the keyboard, and the graph of an agent after a run." width="100%">
+
+<p align="center"><sub>Safari in the iPhone simulator. The line that you type stays above the keyboard.</sub></p>
+
+## Change the page yourself
+
+You need [Flutter](https://docs.flutter.dev/get-started/install) 3.50 or newer. Set up the course first, then:
+
+```sh
+cd flutter_app
+flutter test              # 32 tests, also for a phone with its keyboard open
+cd ..
+tools/build_page.sh       # builds flutter_app/ into web/
+```
+
+Reload the page in the browser, and your change is there. The server can keep running.
+
+The tests need no server: they use answers that the real one gave, from [`test/data`](flutter_app/test/data). One of them fails as soon as somebody writes `setState`.
+
 ## Built with
 
 You need to know none of this to begin. The lessons explain what you use, when you use it.
@@ -107,15 +181,17 @@ You need to know none of this to begin. The lessons explain what you use, when y
 | **Training your own model** | PyTorch, Transformers, PEFT (LoRA), starting from SmolLM2-135M |
 | **Speech** | Whisper tiny |
 | **Course server** | Python, FastAPI, Uvicorn, SQLite |
-| **Course page** | Flutter for the web, with [Lucia](https://pub.dev/packages/flutter_lucia) for its state |
+| **Course page** | [Flutter](https://flutter.dev) for the web, [Lucia](https://pub.dev/packages/flutter_lucia) for its state, [lucia_net](https://pub.dev/packages/lucia_net) for talking to the server |
 | **The app you put online** | FastAPI, PostgreSQL 17, Docker Compose |
 | **Setup** | uv, shell scripts, PowerShell with WSL on Windows |
-| **Tests** | pytest |
+| **Tests** | pytest, flutter_test |
 
 ## Good to know
 
 - **Space:** About 17 GB with all models.
 - **Memory:** The tutor needs 11 GB or more. With less, the setup says so, and lessons that need no large model still work.
+- **The page:** About 40 MB, because Flutter's drawing engine and letters for many languages are included. So it needs no internet. It is tested in Chrome and in Safari of the iPhone simulator, not yet in Firefox or on a real phone.
+- **Only on this computer:** The course runs the code that you type, so it answers only the computer it runs on. Do not put it on the internet.
 - **Does not run on:** Macs with an Intel processor, and Alpine Linux.
 - **Internet:** For the setup, the videos and the optional online parts. Everything else works without it.
 - **Your data:** Your code, your progress and your talk with the tutor stay on your computer.
