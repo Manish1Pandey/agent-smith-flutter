@@ -8,7 +8,7 @@ macOS &nbsp;·&nbsp; Windows &nbsp;·&nbsp; Linux &nbsp;&nbsp;—&nbsp;&nbsp; no
 
 **To learn:** &nbsp; [Start](#start) &nbsp;·&nbsp; [A lesson](#a-lesson-has-six-steps) &nbsp;·&nbsp; [The tutor](#a-tutor-that-explains-and-does-not-do-it-for-you) &nbsp;·&nbsp; [The route](#the-route) &nbsp;·&nbsp; [Good to know](#good-to-know)
 
-**To see how it is made:** &nbsp; [Flutter and Lucia](#how-the-page-is-built) &nbsp;·&nbsp; [Change the page](#change-the-page-yourself) &nbsp;·&nbsp; [Built with](#built-with) &nbsp;·&nbsp; [Guide](docs/GUIDE.md)
+**To see how it is made:** &nbsp; [Flutter and Lucia](#how-the-page-is-built) &nbsp;·&nbsp; [The Mac app](#as-a-mac-app) &nbsp;·&nbsp; [Change the page](#change-the-page-yourself) &nbsp;·&nbsp; [Built with](#built-with) &nbsp;·&nbsp; [Guide](docs/GUIDE.md)
 
 </div>
 
@@ -55,7 +55,7 @@ curl -fsSL https://raw.githubusercontent.com/Manish1Pandey/agent-smith-flutter/m
 
 The page opens by itself. **You can begin while the rest still downloads.**
 
-Next time, open the folder `AgentMaster-Flutter` (on Windows, the one you extracted) and double-click `start.command` on a Mac or `start.cmd` on Windows, or run `./start.sh` on Linux.
+Next time, open the folder `AgentMaster-Flutter` (on Windows, the one you extracted) and double-click `start.command` on a Mac or `start.cmd` on Windows, or run `./start.sh` on Linux. On a Mac, the course can also be [an app](#as-a-mac-app).
 
 > [!TIP]
 > Something does not work any more? Run the setup again. It finds the broken part and repairs it. Your progress stays.
@@ -154,6 +154,35 @@ Watch((context) => Column(children: [
 
 <p align="center"><sub>Safari in the iPhone simulator. The line that you type stays above the keyboard.</sub></p>
 
+## As a Mac app
+
+<img src="docs/pictures/mac.png" alt="AgentMaster in its own window on a Mac. On the left the code of a refund agent, on the right what it printed and its graph: start, check, pay, end." width="100%">
+
+<p align="center"><sub>The same course in its own window. It needs no browser and no Terminal.</sub></p>
+
+The app starts the course when you open it and stops it when you quit. It is built on your own Mac, so you need [Flutter](https://docs.flutter.dev/get-started/install) 3.50 or newer and Xcode.
+
+1. Set up the course as in [Start](#start).
+2. In Terminal, go to the course folder and build the app:
+
+   ```sh
+   cd ~/AgentMaster-Flutter
+   tools/install_mac_app.sh
+   ```
+
+3. Open **AgentMaster** from Applications, Launchpad or Spotlight.
+
+- **Keep the course folder where it is.** The app runs the course from there. If you move the folder, run the script again.
+- **macOS may ask** whether the app can use the folder, for example when it is on your Desktop. Choose *Allow*. It can ask again after you build the app again.
+- **Your progress is shared.** A lesson that you pass in the app is also passed in the browser. Code that you have not finished stays where you typed it.
+- **To update the app,** quit it and run the script again.
+
+| Keys | |
+|:--|:--|
+| <kbd>⌘</kbd> <kbd>[</kbd> and <kbd>⌘</kbd> <kbd>]</kbd> | Back and forward |
+| <kbd>⇧</kbd> <kbd>⌘</kbd> <kbd>M</kbd> | Course map |
+| <kbd>⌘</kbd> <kbd>R</kbd> | Reload |
+
 ## Change the page yourself
 
 You need [Flutter](https://docs.flutter.dev/get-started/install) 3.50 or newer. Set up the course first, then:
@@ -181,7 +210,7 @@ You need to know none of this to begin. The lessons explain what you use, when y
 | **Training your own model** | PyTorch, Transformers, PEFT (LoRA), starting from SmolLM2-135M |
 | **Speech** | Whisper tiny |
 | **Course server** | Python, FastAPI, Uvicorn, SQLite |
-| **Course page** | [Flutter](https://flutter.dev) for the web, [Lucia](https://pub.dev/packages/flutter_lucia) for its state, [lucia_net](https://pub.dev/packages/lucia_net) for talking to the server |
+| **Course page** | [Flutter](https://flutter.dev) for the web and for the Mac app, [Lucia](https://pub.dev/packages/flutter_lucia) for its state, [lucia_net](https://pub.dev/packages/lucia_net) for talking to the server |
 | **The app you put online** | FastAPI, PostgreSQL 17, Docker Compose |
 | **Setup** | uv, shell scripts, PowerShell with WSL on Windows |
 | **Tests** | pytest, flutter_test |
