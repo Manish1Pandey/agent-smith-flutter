@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:flutter_lucia/flutter_lucia.dart';
 import 'package:lucia_net/lucia_net.dart';
 
+import 'platform.dart';
+
 typedef Json = Map<String, dynamic>;
 
 /// A message that can be shown to the learner as it is.
@@ -40,7 +42,7 @@ class Api {
       } catch (_) {}
       throw Trouble(detail is String ? detail : 'Something went wrong. Reload the page and try again.');
     } on NetOffline {
-      throw const Trouble('AgentMaster is not running. Double-click start.command, then press the button again. Your code is still here.');
+      throw Trouble('AgentMaster is not running. ${Browser.startHint}');
     } on NetError {
       throw const Trouble('Something went wrong. Reload the page and try again.');
     }

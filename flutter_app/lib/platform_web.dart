@@ -12,7 +12,13 @@ extension type _Date._(JSObject _) implements JSObject {
 
 class Browser {
   /// The course uses the address itself (#lesson/step), so Flutter must leave it alone.
-  static void start() => setUrlStrategy(null);
+  static Future<void> start() async => setUrlStrategy(null);
+
+  // A browser opens the page only when the course runs already.
+  static bool get isApp => false;
+  static VoidCallback? onReload;
+  static Future<String> launch() async => origin;
+  static String get startHint => 'Double-click start.command, then press the button again. Your code is still here.';
 
   static String get origin => web.window.location.origin;
   static String get hash => Uri.decodeComponent(web.window.location.hash.replaceFirst('#', ''));

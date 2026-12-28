@@ -594,11 +594,14 @@ def stay() -> None:
         say(f"\nAgentMaster runs already, in another window: http://127.0.0.1:{Course.port}")
 
 
-def start() -> int:
+def start(page: bool = True) -> int:
     """Every later start: only what is needed to begin."""
     try:
         Course().achieve()
-        show_page(Course.port)
+        if page:
+            show_page(Course.port)
+        else:  # the Mac app shows it, and waits for this line
+            print(f"PAGE http://127.0.0.1:{Course.port}", flush=True)
         if ollama_program():
             try:
                 Ollama().check()
@@ -633,7 +636,7 @@ def main(args: list[str]) -> int:
         os.environ.pop(name, None)
     OWN.mkdir(exist_ok=True)
     if "--start" in args:
-        return start()
+        return start("--no-page" not in args)
     only = (OWN / "lock").open("w")
     try:
         fcntl.flock(only, fcntl.LOCK_EX | fcntl.LOCK_NB)

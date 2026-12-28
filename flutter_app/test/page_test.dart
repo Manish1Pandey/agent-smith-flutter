@@ -3,7 +3,7 @@ import 'dart:io';
 
 import 'package:agentmaster/api.dart';
 import 'package:agentmaster/main.dart';
-import 'package:agentmaster/platform_stub.dart';
+import 'package:agentmaster/platform_native.dart';
 import 'package:agentmaster/stores/app.dart';
 import 'package:agentmaster/stores/lesson.dart';
 import 'package:agentmaster/stores/player.dart';

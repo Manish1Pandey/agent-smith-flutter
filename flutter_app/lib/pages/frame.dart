@@ -72,7 +72,7 @@ class CourseFrame extends StatelessWidget {
       });
 
   Widget _page(Page page) => switch (page) {
-        Opening(:final quiet) => quiet ? const SizedBox() : const _WaitLine(),
+        Opening(:final quiet) => quiet ? const SizedBox() : const WaitLine(),
         MapPage() => const CourseMap(),
         LessonPage(:final store) => LessonView(store, key: ObjectKey(store)),
         ReviewPage(:final store) => ReviewView(store, key: ObjectKey(store)),
@@ -139,7 +139,7 @@ class _Bar extends StatelessWidget {
               builder: (context, _) => SizedBox(
                 height: 40,
                 child: Row(mainAxisSize: MainAxisSize.min, spacing: 10, children: [
-                  const CustomPaint(size: Size(30, 21), painter: _Logo()),
+                  const CustomPaint(size: Size(30, 21), painter: Logo()),
                   if (names) Text('AgentMaster', style: titleStyle(17, spacing: -.01)),
                 ]),
               ),
@@ -175,8 +175,8 @@ class _Bar extends StatelessWidget {
       });
 }
 
-class _Logo extends CustomPainter {
-  const _Logo();
+class Logo extends CustomPainter {
+  const Logo();
   @override
   void paint(Canvas canvas, Size size) {
     canvas.scale(size.width / 28);
@@ -194,7 +194,7 @@ class _Logo extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_Logo old) => false;
+  bool shouldRepaint(Logo old) => false;
 }
 
 /// The lessons of the open stage, as a line with stops.
@@ -300,14 +300,15 @@ class Dialogue extends StatelessWidget {
       );
 }
 
-class _WaitLine extends StatelessWidget {
-  const _WaitLine();
+class WaitLine extends StatelessWidget {
+  const WaitLine({super.key, this.space});
+  final double? space;
   @override
   Widget build(BuildContext context) => Semantics(
         liveRegion: true,
         label: 'Opening the lesson',
         child: Padding(
-          padding: EdgeInsets.symmetric(vertical: windowHeight(context) * .18),
+          padding: EdgeInsets.symmetric(vertical: space ?? windowHeight(context) * .18),
           child: Center(
             child: SizedBox(
               width: 280,
